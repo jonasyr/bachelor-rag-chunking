@@ -207,6 +207,9 @@ def _own_set(p: dict) -> scoring_store.ScoringSet:
         p["key_points_file"],
         p["checks_file"],
         p["runs_file"],
+        # exploratory sets (ADR 0052): the main item file the key points were frozen on; absent
+        # from `paths`, so the main run and pilot sets check their own item file
+        freeze_items_file=p.get("freeze_items_file"),
     )
 
 

@@ -178,6 +178,62 @@ def _require_exists(path: Path, command: str) -> None:
         raise RuntimeError(f"{path} not found; run {command} first (ADR 0051)")
 
 
+def require_llm_run(p: dict[str, Path]) -> dict:
+    """The latest LLM run (scope "all") that built exactly the LLM's sheet and checks from the
+    current item file and key points; raise otherwise."""
+    for path in (p["llm_sheet_file"], p["llm_checks_file"]):
+        _require_exists(path, "src/llm_rater.py")
+    record = require_run(
+        p["runs_file"],
+        llm_rater.STEP,
+        llm_rater.STRATEGY,
+        [p["items_file"], p["key_points_file"]],
+        [p["llm_checks_file"], p["llm_sheet_file"]],
+    )
+    if record.get("scope") != "all":
+        raise RuntimeError(
+            f"the latest {llm_rater.STEP} run has scope {record.get('scope')!r}; the LLM must "
+            'rate every answer, ADR 0051 (LLM_RATER_SCOPE = "all")'
+        )
+    return record
+
+
+def checked_llm_sheet(p: dict[str, Path], freeze_items_file: Path | None = None) -> list[dict]:
+    """The LLM's sheet, refused unless every row equals what its checks derive under the frozen
+    key points (`evaluate_answers.check_derived`; `freeze_items_file` as there)."""
+    check_derived(
+        p["llm_sheet_file"],
+        p["llm_checks_file"],
+        p["key_points_file"],
+        p["runs_file"],
+        freeze_items_file=freeze_items_file,
+    )
+    return read_csv(p["llm_sheet_file"], SHEET_HEADER)
+
+
+def _qids(p: dict[str, Path]) -> list[str]:
+    questions = read_rows(
+        p["questions_file"], "question catalogue", QUESTIONS_HEADER, QUESTIONS_REQUIRED
+    )
+    return sorted(q["question_id"] for q in questions)
+
+
+def llm_only_rows(
+    p: dict[str, Path], llm_sheet: list[dict], key: list[dict], qids: list[str]
+) -> list[dict]:
+    """The LLM's values of every answer, unblinded with the key (rows of SCORES_HEADER): the
+    content of llm_rater/scores.csv."""
+    return unblind_rows(llm_sheet, key, qids, p["llm_sheet_file"], p["key_file"])
+
+
+def llm_scores(p: dict[str, Path], freeze_items_file: Path | None = None) -> list[dict]:
+    """The rows of llm_rater/scores.csv exactly as `run_summarise` derives them, without Jonas'
+    files (exploratory sets, ADR 0052: the LLM is the only rater there)."""
+    require_llm_run(p)
+    llm_sheet = checked_llm_sheet(p, freeze_items_file)
+    return llm_only_rows(p, llm_sheet, read_csv(p["key_file"], KEY_HEADER), _qids(p))
+
+
 def run_summarise(p: dict[str, Path]) -> dict[str, int]:
     """Guard, merge Jonas' values on his questions with the LLM's on the rest, unblind, write
     scores.csv (with `rater`) and llm_rater/scores.csv and log the run; return the answers per
@@ -193,20 +249,7 @@ def run_summarise(p: dict[str, Path]) -> dict[str, int]:
     _require_exists(p["extra_file"], "src/hybrid.py --mode draw")
     require_run(p["runs_file"], second_rater.DRAW_STEP, STRATEGY, [], [p["sample_file"]])
     require_run(p["runs_file"], DRAW_STEP, STRATEGY, [p["sample_file"]], [p["extra_file"]])
-    for path in (p["llm_sheet_file"], p["llm_checks_file"]):
-        _require_exists(path, "src/llm_rater.py")
-    record = require_run(
-        p["runs_file"],
-        llm_rater.STEP,
-        llm_rater.STRATEGY,
-        [p["items_file"], p["key_points_file"]],
-        [p["llm_checks_file"], p["llm_sheet_file"]],
-    )
-    if record.get("scope") != "all":
-        raise RuntimeError(
-            f"the latest {llm_rater.STEP} run has scope {record.get('scope')!r}; the LLM must "
-            'rate every answer, ADR 0051 (LLM_RATER_SCOPE = "all")'
-        )
+    require_llm_run(p)
 
     human = human_questions(p)
     sheet = read_csv(p["sheet_file"], SHEET_HEADER)
@@ -224,23 +267,19 @@ def run_summarise(p: dict[str, Path]) -> dict[str, int]:
     check_derived(
         p["sheet_file"], p["checks_file"], p["key_points_file"], p["runs_file"], codes=human_codes
     )
-    check_derived(p["llm_sheet_file"], p["llm_checks_file"], p["key_points_file"], p["runs_file"])
-    llm_sheet = read_csv(p["llm_sheet_file"], SHEET_HEADER)
+    llm_sheet = checked_llm_sheet(p)
     llm_by_code = {r["code"]: r for r in llm_sheet}
     if sorted(llm_by_code) != sorted(r["code"] for r in sheet):
         raise ValueError(f"{p['llm_sheet_file']}: the codes differ from {p['sheet_file']}")
 
-    questions = read_rows(
-        p["questions_file"], "question catalogue", QUESTIONS_HEADER, QUESTIONS_REQUIRED
-    )
-    qids = sorted(q["question_id"] for q in questions)
+    qids = _qids(p)
     key = read_csv(p["key_file"], KEY_HEADER)
     merged = [r if r["code"] in human_codes else llm_by_code[r["code"]] for r in sheet]
     mixed = [
         r | {"rater": RATER_HUMAN if r["question_id"] in human else RATER_LLM}
         for r in unblind_rows(merged, key, qids, p["sheet_file"], p["key_file"])
     ]
-    llm_only = unblind_rows(llm_sheet, key, qids, p["llm_sheet_file"], p["key_file"])
+    llm_only = llm_only_rows(p, llm_sheet, key, qids)
 
     write_csv(p["scores_file"], HYBRID_SCORES_HEADER, mixed)
     write_csv(p["llm_scores_file"], SCORES_HEADER, llm_only)
@@ -287,6 +326,13 @@ def run_summarise_control(p: dict[str, Path]) -> dict[tuple, dict]:
     with the LLM's values on both sides (ADR 0051). Refuses unless hybrid summarise and the LLM's
     control run happened and none of their files changed since."""
     require_summarise(p)  # the LLM's folder and the summarise record, files unchanged
+    return llm_control_scores(p)
+
+
+def llm_control_scores(p: dict[str, Path]) -> dict[tuple, dict]:
+    """K0 from the LLM's control checks against `p["llm_scores_file"]` (the LLM's C1-C3 values),
+    as `run_summarise_control` does after its summarise guard; refuses unless the LLM's control
+    run built exactly these files."""
     for path in (p["llm_control_sheet_file"], p["llm_control_checks_file"]):
         _require_exists(path, "src/llm_rater.py --control")
     require_run(

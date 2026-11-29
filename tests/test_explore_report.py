@@ -175,7 +175,13 @@ LAYOUT_KEYWORDS = {
 }  # fmt: skip
 # calls whose positional numbers are output parameters (tick steps, decimals)
 LAYOUT_CALLS = {"MultipleLocator", "fmt_de", "_de_axis"}
-EXPLORE_SOURCES = ["explore.py", "explore_report.py", "explore_retrieval.py", "explore_stats.py"]
+EXPLORE_SOURCES = [
+    "explore.py",
+    "explore_report.py",
+    "explore_retrieval.py",
+    "explore_sets.py",
+    "explore_stats.py",
+]
 
 
 def _literals(node: ast.AST) -> list:

@@ -16,7 +16,14 @@ and, given `out_file` (the CLI: `config.STRESS_PREFLIGHT_FILE`), stores its resu
 `generation_condition` checks everything a condition's generation builds on before any paid
 call: the stored preflight (it fixes the weak model, so a fallback is recorded, not decided
 again), that the condition belongs to it and its models are unchanged since, the prepared set
-and that its prefix comes from the latest main retrieval.
+and that its prefix comes from the latest main retrieval. `rating_condition` does the same
+before the judge runs (generated answers, one judge snapshot across the sets).
+
+Cost gate: the preflight's judge part uses the main run's answer lengths, which the weak
+model may exceed; so before any judge spend `rater_estimate` (and, for RAGAS,
+`ragas_estimate`) re-estimates from the set's actual answers and `require_budget` refuses
+unless that x STRESS_COST_MARGIN plus what the sets' records spent (`spent_usd`) stays within
+STRESS_BUDGET_USD.
 """
 
 from __future__ import annotations
@@ -65,6 +72,7 @@ from config import (
     RETRIEVED_RESULTS_FILE,
     ROOT,
     STRATEGY_IDS,
+    STRESS_BUDGET_USD,
     STRESS_COST_MARGIN,
     STRESS_PREFLIGHT_FILE,
     STRESS_RAGAS_ANSWER_METRICS,
@@ -304,13 +312,9 @@ def preflight(
     return result
 
 
-def generation_condition(
-    name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, client=None
-) -> dict:
-    """The condition `name` as the stored preflight fixes it; raise unless its generation may
-    run: preflight stored, condition part of it, set prepared from the latest main retrieval,
-    the weak model the one of the sets generated before, the model unchanged since the
-    preflight (one free lookup, after every local check)."""
+def _preflight_condition(name: str, sets_dir: Path) -> tuple[dict, dict]:
+    """The stored preflight and the condition `name` as it fixes it; raise unless the name is
+    known, the preflight stored, the condition part of it and its set prepared."""
     if name not in conditions(luna_k5=True):
         raise ValueError(f"unknown condition {name!r}; known: {sorted(conditions(luna_k5=True))}")
     pre_file = sets_dir / STRESS_PREFLIGHT_FILE.name
@@ -323,13 +327,24 @@ def generation_condition(
     conds = conditions(pre["weak_model"], pre["luna_changed"], pre["judge_changed"])
     if name not in conds:
         raise RuntimeError(f"{name} is not a condition of the preflight of {pre['time']}")
-    cond = conds[name]
     set_dir = sets_dir / name
     if not set_dir.is_dir():
         raise FileNotFoundError(
             f"{set_dir} not found: run `uv run python src/explore.py --mode prepare "
             f"--condition {name}` first"
         )
+    return pre, conds[name]
+
+
+def generation_condition(
+    name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, client=None
+) -> dict:
+    """The condition `name` as the stored preflight fixes it; raise unless its generation may
+    run: preflight stored, condition part of it, set prepared from the latest main retrieval,
+    the weak model the one of the sets generated before, the model unchanged since the
+    preflight (one free lookup, after every local check)."""
+    pre, cond = _preflight_condition(name, sets_dir)
+    set_dir = sets_dir / name
     prefix = latest_run(set_dir / PILOT_RUNS_FILE_NAME, PREFIX_STEP, EXPERIMENT)
     if prefix is None or (prefix.get("condition"), prefix.get("k")) != (name, cond["k"]):
         raise RuntimeError(f"{set_dir} holds no {PREFIX_STEP} record of {name} at k={cond['k']}")
@@ -377,6 +392,42 @@ def generation_condition(
     return cond
 
 
+def rating_condition(
+    name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, client=None
+) -> dict:
+    """The condition `name` as the stored preflight fixes it; raise unless its answers may be
+    judged: preflight stored, condition part of it, answers generated, and the judge the
+    snapshot the preflight saw and every set judged before used (one free lookup, after every
+    local check), so no comparison spans two judge snapshots."""
+    pre, cond = _preflight_condition(name, sets_dir)
+    if latest_run(sets_dir / name / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT) is None:
+        raise RuntimeError(
+            f"{sets_dir / name} has no generate record: run `uv run python src/explore.py "
+            f"--mode generate --condition {name}` first"
+        )
+    now = created_iso(_lookup(client, LLM_RATER_MODEL))
+    then = pre["created"].get(LLM_RATER_MODEL, {}).get("now")
+    if now != then:
+        raise RuntimeError(
+            f"the judge {LLM_RATER_MODEL} was created {now}, the preflight of {pre['time']} saw "
+            f"{then}: run `uv run python src/explore.py --mode preflight` again (model-change "
+            "rule, ADR 0052)"
+        )
+    stale = []
+    for other in conditions(pre["weak_model"], luna_k5=True):
+        runs = sets_dir / other / PILOT_RUNS_FILE_NAME
+        for step, strategy in (("llm_rater", EXPERIMENT), ("llm_rater_control", K0)):
+            done = latest_run(runs, step, strategy)
+            if other != name and done is not None and done.get("model_created") != now:
+                stale.append(f"{other} ({done.get('model_created')})")
+    if stale:
+        raise RuntimeError(
+            f"the judge is now the snapshot created {now}, but {', '.join(sorted(set(stale)))} "
+            "was judged by another one; restart the stress test (ADR 0052)"
+        )
+    return cond
+
+
 def summary(result: dict) -> str:
     """The preflight result as a readable German text."""
     lines = ["Vorabprüfung des Stresstests (explorativ, ADR 0052): nur kostenlose Abfragen", ""]
@@ -414,8 +465,13 @@ def summary(result: dict) -> str:
         f"{STRESS_COST_MARGIN:.2f}: {est['total_usd']:.2f} USD.",
         "  Annahmen: Prompt = fester Teil + Kontext x k / "
         f"{TOP_K} (Tokens des Hauptlaufs), jede Antwort mit {LLM_MAX_TOKENS} Ausgabe-Tokens; "
-        f"Bewerter und RAGAS mit den Tokens je Antwort des Hauptlaufs (k = {TOP_K}, also "
-        f"nach oben; Context Precision x k / {TOP_K}, ein Aufruf je Kontext).",
+        f"Bewerter und RAGAS mit den Tokens je Antwort des Hauptlaufs (k = {TOP_K}; Context "
+        f"Precision x k / {TOP_K}, ein Aufruf je Kontext) und den Antwortlängen des "
+        "Hauptlaufs: für diesen Teil keine Obergrenze, das schwächere Modell kann länger "
+        "antworten.",
+        "  Vor jeder Bewertung (LLM-Bewerter, RAGAS) wird aus den tatsächlichen Antworten des "
+        "Sets neu geschätzt; mit dem bisher Ausgegebenen muss sie unter "
+        f"STRESS_BUDGET_USD = {STRESS_BUDGET_USD:.2f} USD bleiben, sonst bricht der Schritt ab.",
         "  Es wurde nichts ausgegeben.",
     ]
     return "\n".join(lines)
@@ -543,3 +599,110 @@ def estimate(conds: dict[str, dict], root: Path = ROOT, rerate_main_k5: bool = F
         r["total_usd"] = r["generation_usd"] + r["rater_usd"] + r["ragas_usd"]
     raw = sum(r["total_usd"] for r in rows)
     return {"rows": rows, "raw_usd": raw, "total_usd": raw * STRESS_COST_MARGIN}
+
+
+# ---------------------------------------------------------------------------
+# Cost gate before any judge spend (LLM rater here, RAGAS in its mode)
+# ---------------------------------------------------------------------------
+
+
+def _completion_tokens(path: Path) -> list[int]:
+    rows = read_rows(path, "answers", ANSWERS_HEADER, [], False)
+    return [int(r["completion_tokens"]) for r in rows]
+
+
+def _length_factors(set_file: Path, main_file: Path) -> tuple[list[int], float]:
+    """The set's answer lengths (completion tokens, model-reported) and the main run's mean."""
+    if not set_file.exists():
+        raise RuntimeError(f"{set_file} not found: generate the condition first")
+    main = _completion_tokens(main_file)
+    return _completion_tokens(set_file), sum(main) / len(main)
+
+
+def _rater_part_usd(set_file: Path, main_file: Path, root: Path, step: str, strategy: str) -> float:
+    """Judge cost of rating the answers of `set_file`: per answer the main run's judge tokens
+    (record `step`), the prompt longer or shorter by the answer's length over the main mean,
+    the completion (reasoning grows with what it checks) scaled up, never down, by that ratio.
+    The excerpts stay those of the main run (a prefix of its top-k: never more)."""
+    record = latest_run(_at(GENERATION_RUNS_FILE, root), step, strategy)
+    if record is None:
+        raise RuntimeError(f"the main run has no {step} record")
+    n = record["answers"]
+    prompt, completion = record["prompt_tokens"] / n, record["completion_tokens"] / n
+    lengths, main_mean = _length_factors(set_file, _at(main_file, root))
+    p = sum(prompt + a - main_mean for a in lengths)
+    c = sum(completion * max(1.0, a / main_mean) for a in lengths)
+    return _judge(max(p, 0.0), c)
+
+
+def rater_estimate(
+    name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, control: bool | None = None
+) -> float:
+    """USD (no margin) of the LLM rater on the set of `name`, from the set's actual answers
+    (generated_answers.csv; K0: generated_answers_control.csv) instead of the main-run
+    lengths. `control` None: C1-C3 and, where the condition holds it, K0; False: C1-C3 only;
+    True: K0 only."""
+    cond = conditions(luna_k5=True)[name]
+    set_dir = sets_dir / name
+    total = 0.0
+    if control is not True:
+        set_file = set_dir / GENERATED_ANSWERS_FILE.name
+        total += _rater_part_usd(set_file, GENERATED_ANSWERS_FILE, root, "llm_rater", EXPERIMENT)
+    if control is True or (control is None and cond["with_control"]):
+        set_file = set_dir / GENERATED_ANSWERS_CONTROL_FILE.name
+        total += _rater_part_usd(
+            set_file, GENERATED_ANSWERS_CONTROL_FILE, root, "llm_rater_control", K0
+        )
+    return total
+
+
+def ragas_estimate(
+    name: str,
+    sets_dir: Path = EXPLORE_DIR,
+    root: Path = ROOT,
+    metrics: tuple[str, ...] | None = None,
+) -> float:
+    """USD (no margin) of RAGAS on the set of `name` (default: its condition's metrics): the
+    main run's cost per answer and metric (`_ragas_per_answer`), context precision x k /
+    TOP_K, and the answer metrics (STRESS_RAGAS_ANSWER_METRICS: their statements and question
+    variants come from the answer) scaled up, never down, by each answer's length over the main
+    mean (the set's generated_answers.csv)."""
+    cond = conditions(luna_k5=True)[name]
+    per = _ragas_per_answer(root)
+    lengths, main_mean = _length_factors(
+        sets_dir / name / GENERATED_ANSWERS_FILE.name, _at(GENERATED_ANSWERS_FILE, root)
+    )
+    scale = sum(max(1.0, a / main_mean) for a in lengths)
+    total = 0.0
+    for m in cond["ragas_metrics"] if metrics is None else metrics:
+        weight = scale if m in STRESS_RAGAS_ANSWER_METRICS else len(lengths)
+        total += weight * per[m] * (cond["k"] / TOP_K if m == PER_CONTEXT_METRIC else 1)
+    return total
+
+
+def spent_usd(sets_dir: Path = EXPLORE_DIR) -> float:
+    """USD the stress test spent so far: the `cost_usd` of every record in the sets' run logs
+    (generate, llm_rater, ragas, ...). An aborted run has no record: its spend is not counted,
+    the re-estimate of its rerun covers it."""
+    total = 0.0
+    for runs in sorted(sets_dir.glob(f"*/{PILOT_RUNS_FILE_NAME}")):
+        for line in runs.read_text(encoding="utf-8").splitlines():
+            cost = json.loads(line).get("cost_usd") if line.strip() else None
+            if isinstance(cost, int | float):
+                total += cost
+    return total
+
+
+def require_budget(estimate_usd: float, sets_dir: Path = EXPLORE_DIR, what: str = "") -> dict:
+    """Refuse unless what the sets spent plus `estimate_usd` x STRESS_COST_MARGIN fits within
+    STRESS_BUDGET_USD; return the three numbers."""
+    spent = spent_usd(sets_dir)
+    planned = estimate_usd * STRESS_COST_MARGIN
+    if spent + planned > STRESS_BUDGET_USD:
+        raise RuntimeError(
+            f"{what}: Schätzung {planned:.2f} USD (aus den Antworten des Sets, mit Aufschlag "
+            f"{STRESS_COST_MARGIN:.2f}) plus bisher ausgegeben {spent:.2f} USD ergibt "
+            f"{spent + planned:.2f} USD und liegt über dem Budget von {STRESS_BUDGET_USD:.2f} USD "
+            "(config.STRESS_BUDGET_USD); es wurde nichts ausgegeben (ADR 0052)"
+        )
+    return {"spent_usd": spent, "estimate_usd": planned, "budget_usd": STRESS_BUDGET_USD}

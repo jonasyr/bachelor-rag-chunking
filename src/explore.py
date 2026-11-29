@@ -12,13 +12,15 @@ the answer model, the judge and the weak model against the main run's records) a
 cost estimate, and stores its result in `preflight.json` of the sets folder; `--mode prepare`
 creates the set folder of one condition (`--condition NAME`) or of every condition below
 `config.EXPLORE_DIR` (`--sets DIR` elsewhere); `--mode generate --condition NAME` writes the
-condition's answers into its set (`generate_condition`). The modes rate, ragas and analyse
-follow.
+condition's answers into its set (`generate_condition`); `--mode rate --condition NAME` has
+the LLM judge them and writes the set's LLM-only scores (`rate_condition`, behind a cost gate
+from the set's own answers). The modes ragas and analyse follow.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode preflight [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode prepare [--condition NAME] [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode generate --condition NAME [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode rate --condition NAME [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
@@ -26,14 +28,20 @@ from __future__ import annotations
 import argparse
 import functools
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import analysis_data
+import control_k0
+import evaluate_answers
 import explore_report
 import explore_sets
 import generate
+import hybrid
 import llm_client
+import llm_rater
+from atomic_csv import read_csv, write_csv
 from config import (
     CHUNK_FILES,
     CONTROL_CHUNK_FILES,
@@ -49,15 +57,19 @@ from config import (
     QUERY_EMBEDDINGS_FILE,
     RETRIEVED_RESULTS_FILE,
     ROOT,
+    SCORES_FILE,
+    SCORING_ITEMS_FILE,
     STRATEGY_IDS,
     STRESS_PREFLIGHT_FILE,
     TABLES_DIR,
 )
 from embed import load_jsonl
+from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
-from run_log import require_clean_tree, require_run
+from run_log import append_step_run, require_clean_tree, require_run
 
 MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
+EXPERIMENT = ",".join(STRATEGY_IDS)
 (K1,) = CONTROL_STRATEGIES  # "K1"
 
 
@@ -202,6 +214,106 @@ def generate_condition(
     )
 
 
+SCORES_STEP = "explore_scores"  # the set's scores.csv: the LLM's values, unblinded (ADR 0052)
+SCAFFOLD_SKIPS = (
+    "scores_file",
+    "checks_file",
+    "key_points_file",
+)  # pilot_paths keys scaffold lacks
+
+
+def _done(check: Callable[[], object]) -> bool:
+    """Whether a step's record covers its files as they are now (`require_run` passes)."""
+    try:
+        check()
+    except (RuntimeError, FileNotFoundError):
+        return False
+    return True
+
+
+def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
+    """Judge the answers of condition `name` with the LLM rater and write the set's LLM-only
+    scores; return the counts and the budget check.
+
+    Order: the checks of `explore_sets.rating_condition` (preflight, generated answers, one
+    judge snapshot); the cost gate from the set's own answers (`explore_sets.rater_estimate`,
+    `require_budget`) before any paid call; the blind scaffold of the set; `llm_rater.run` with
+    the key-point freeze checked on the main item file below `root` (the set's runs carry that
+    freeze); scores.csv in the format of llm_rater/scores.csv via `hybrid.llm_scores` (record
+    SCORES_STEP); with K0 (mini-k5 only) its scaffold, the judge's control run and
+    scores_control.csv as `hybrid.llm_control_scores`. A step whose record already covers its
+    files is not run again (a restart after a stop pays for nothing twice); a set whose scores
+    are complete is refused."""
+    cond = explore_sets.rating_condition(name, sets_dir, root, client)
+    set_dir = sets_dir / name
+    freeze_items = root / SCORING_ITEMS_FILE.relative_to(ROOT)
+    p = llm_rater.paths(set_dir) | {"freeze_items_file": freeze_items}
+    h = hybrid.paths(set_dir) | {"llm_scores_file": set_dir / SCORES_FILE.name}
+    c = control_k0.control_paths(set_dir)
+    runs = p["runs_file"]
+    final = [h["llm_scores_file"]] + ([c["control_scores_file"]] if cond["with_control"] else [])
+    if all(f.exists() for f in final):
+        raise FileExistsError(
+            f"{set_dir}: {', '.join(f.name for f in final)} exist; a condition is rated once "
+            "(ADR 0046, 0050, 0052)"
+        )
+    rated = _done(lambda: hybrid.require_llm_run(h))
+    k0_rated = not cond["with_control"] or _done(
+        lambda: require_run(
+            runs,
+            llm_rater.CONTROL_STEP,
+            control_k0.CODE_SUFFIX,
+            [p["control_items_file"], p["key_points_file"]],
+            [h["llm_control_checks_file"], h["llm_control_sheet_file"]],
+        )
+    )
+    estimate = (0.0 if rated else explore_sets.rater_estimate(name, sets_dir, root, False)) + (
+        0.0 if k0_rated else explore_sets.rater_estimate(name, sets_dir, root, True)
+    )
+    budget = explore_sets.require_budget(estimate, sets_dir, f"{name}: LLM-Bewerter")
+    if not rated:
+        scaffold_args: dict[str, Any] = {
+            k: v
+            for k, v in evaluate_answers.pilot_paths(set_dir).items()
+            if k not in SCAFFOLD_SKIPS
+        }
+        scaffold_args["chunk_files"] = {
+            k: root / f.relative_to(ROOT) for k, f in CHUNK_FILES.items()
+        }
+        evaluate_answers.scaffold(**scaffold_args)
+        llm_rater.run(p, client)
+    scores_inputs = [h["llm_sheet_file"], h["llm_checks_file"], h["key_file"], h["key_points_file"]]
+    if not _done(
+        lambda: require_run(runs, SCORES_STEP, EXPERIMENT, scores_inputs, [h["llm_scores_file"]])
+    ):
+        write_csv(h["llm_scores_file"], SCORES_HEADER, hybrid.llm_scores(h, freeze_items))
+        append_step_run(
+            SCORES_STEP,
+            EXPERIMENT,
+            scores_inputs,
+            [h["llm_scores_file"]],
+            runs,
+            extra={"condition": name, "rater": hybrid.RATER_LLM, "label": "explorativ"},
+        )
+    out = {"condition": name, "answers": len(read_csv(h["llm_scores_file"], SCORES_HEADER))}
+    if cond["with_control"]:
+        if not k0_rated:
+            if not _done(
+                lambda: require_run(
+                    runs, "scaffold", control_k0.CODE_SUFFIX, [], [p["control_items_file"]]
+                )
+            ):
+                control_k0.scaffold_control(
+                    **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS}
+                )
+            llm_rater.run(p, client, control=True)
+        hybrid.llm_control_scores(h)  # no closed-book verdicts: the set is no main catalogue
+        out["control_answers"] = len(
+            read_csv(c["control_scores_file"], control_k0.CONTROL_SCORES_HEADER)
+        )
+    return out | {"budget": budget}
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -213,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         "--condition",
         choices=sorted(explore_sets.conditions(luna_k5=True)),
         help="prepare: one condition (default: every condition of explore_sets.CONDITIONS); "
-        "generate: the condition (required)",
+        "generate, rate: the condition (required)",
     )
     p.add_argument("--sets", type=Path, default=EXPLORE_DIR, help="folder of the sets")
     args = p.parse_args(argv)
@@ -227,6 +339,19 @@ def main(argv: list[str] | None = None) -> int:
         count = generate_condition(args.condition, sets_dir=args.sets, root=args.root)
         print(f"{args.condition}: {count} answers -> {args.sets / args.condition}")
         return 0
+    if args.mode == "rate":
+        if not args.condition:
+            p.error("--mode rate needs --condition NAME")
+        require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
+        done = rate_condition(args.condition, sets_dir=args.sets, root=args.root)
+        print(
+            f"{args.condition}: {done['answers']} LLM-only scores -> "
+            f"{args.sets / args.condition / SCORES_FILE.name}"
+            + (f", K0 {done['control_answers']}" if "control_answers" in done else "")
+            + f" (bisher {done['budget']['spent_usd']:.2f} USD, Budget "
+            f"{done['budget']['budget_usd']:.2f} USD)"
+        )
+        return 0
     if args.mode == "prepare":
         for name in [args.condition] if args.condition else sorted(explore_sets.CONDITIONS):
             print(f"{name} -> {explore_sets.prepare(name, args.root, args.sets)}")
@@ -234,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode != "reanalyse":
         raise NotImplementedError(
             f"--mode {args.mode}: not built yet (PR B, ADR 0052); "
-            "reanalyse, preflight, prepare and generate exist"
+            "reanalyse, preflight, prepare, generate and rate exist"
         )
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:

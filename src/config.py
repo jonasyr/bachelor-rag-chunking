@@ -565,6 +565,9 @@ STRESS_SEED = 20261129  # sampling seed of the weak model; fixed, never tuned (D
 # surcharge on the preflight cost estimate (D52): covers what its upper bounds miss, e.g. longer
 # answers of the weak model that lengthen the rater and RAGAS prompts
 STRESS_COST_MARGIN = 1.25
+# spending limit of the stress test (D52, ~30 USD credits): before any judge spend (LLM rater,
+# RAGAS) the set's re-estimate (x STRESS_COST_MARGIN) plus what the sets' records spent must fit
+STRESS_BUDGET_USD = 30.0
 # result of the preflight (weak model incl. fallback, flags, estimate); generate refuses without it
 STRESS_PREFLIGHT_FILE = EXPLORE_DIR / "preflight.json"
 # RAGAS scope (D52): answer metrics in every new condition; context metrics depend only on the

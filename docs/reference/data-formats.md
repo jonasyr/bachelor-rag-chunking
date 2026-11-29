@@ -687,7 +687,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 29.11.2026: `reanalyse`, `preflight`, `prepare` und `generate` umgesetzt, übriger Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 29.11.2026: `reanalyse`, `preflight`, `prepare`, `generate` und `rate` umgesetzt, übriger Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -777,8 +777,30 @@ oder das Ersatzmodell, das alle `mini-*`-Bedingungen verwenden), `estimate_usd`,
 `created` (je Modell Erstellzeit im Hauptlauf und jetzt) und `estimate` (Zeilen je Bedingung, `raw_usd`,
 `total_usd`).
 
-Danach kommen die Bewertung des Sprachmodells und `ragas_scores.csv` mit ihren Einträgen hinzu (Modi `rate`,
-`ragas`).
+`explore.py --mode rate --condition NAME` bewertet die Antworten des Sets allein mit dem Sprachmodell (dieselben
+Einstellungen, Prompts und Regeln wie `llm_rater.py`, Umfang `all`) und schreibt, in den Formaten des Hauptlaufs:
+`scoring_sheet.csv`, `scoring_key.csv`, `scoring_packet.md`, `scoring_items.jsonl` und einen `scaffold`-Eintrag
+(Blindgerüst, `evaluate_answers.scaffold`; Paket und Item-Datei wie im Hauptlauf nicht versioniert);
+`llm_rater/scoring_checks.csv`, `llm_rater/scoring_sheet.csv`, `llm_rater/llm_rater_journal.jsonl` und einen
+`llm_rater`-Eintrag; `scores.csv` im Format von `data/evaluation/llm_rater/scores.csv` (`SCORES_HEADER`, abgeleitet
+wie dort mit `hybrid.llm_scores`: jede Zeile des Bogens gleich dem, was ihre Prüfungen ergeben) und einen
+`explore_scores`-Eintrag (`inputs_sha256`: Bogen und Prüfungen des Sprachmodells, Schlüssel, Kernpunkte;
+`outputs_sha256`: `scores.csv`; `condition`, `rater` `llm`, `label` `explorativ`). Nur `mini-k5` zusätzlich K0:
+`scoring_items_control.jsonl`, `scoring_sheet_control.csv` und `scaffold`-Eintrag über K0
+(`control_k0.scaffold_control`), `llm_rater/scoring_checks_control.csv`, `llm_rater/scoring_sheet_control.csv`,
+`llm_rater/llm_rater_control_journal.jsonl` und `llm_rater_control`-Eintrag, `scores_control.csv` und
+`summarise_control`-Eintrag (`hybrid.llm_control_scores`, wie `hybrid.py --mode summarise-control`).
+Die Kernpunkte gelten als eingefroren, wenn der übernommene `key_points`-Eintrag die `scoring_items.jsonl` des
+Hauptlaufs (unter `--root`, per Pfad, keine Kopie) und die `key_points.csv` des Sets so hasht, wie sie jetzt sind
+(`freeze_items_file`; Hauptlauf und Pilot-Sets prüfen weiter ihre eigene Item-Datei). Vor dem ersten bezahlten
+Aufruf prüft `rate`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; ein `generate`-Eintrag liegt vor;
+der Richter hat die Erstellzeit der Vorabprüfung und jedes schon bewertete Set lief mit ihr; die Neuschätzung aus den
+Antwortlängen des Sets (`completion_tokens` in `generated_answers.csv` gegen den Mittelwert des Hauptlaufs) ×
+`config.STRESS_COST_MARGIN` plus die `cost_usd` aller Einträge der Sets bleibt unter `config.STRESS_BUDGET_USD`.
+Ein Schritt, dessen Eintrag seine Dateien schon deckt, läuft nach einem Abbruch nicht noch einmal; ein fertig
+bewertetes Set wird verweigert.
+
+Danach kommt `ragas_scores.csv` mit seinem Eintrag hinzu (Modus `ragas`).
 
 ## Pilot-Sets
 
@@ -836,7 +858,7 @@ und alles, was Jonas schreibt oder entscheidet.
 | `output/tables/*.tex`, `output/analysis.json`, `output/second_rater_disagreements.csv`, `output/intra_rater_disagreements.csv`, `output/llm_rater_disagreements.csv` | Tabellen, Kennzahlen und Abweichungslisten der Auswertung | [Auswertung](#auswertung-output), [Zweitbewertung](#zweitbewertung) | versioniert (nicht in `.gitignore`) |
 | `output/figures/*.pdf` | Abbildungen der Auswertung | [Auswertung](#auswertung-output) | versioniert (Ausnahme von `*.pdf`) |
 | `output/explore/` | explorative Tabellen, Abbildungen und `explore.json` ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert wie `output/`; `.gitignore` nimmt `output/explore/figures/*.pdf` von `*.pdf` aus |
-| `data/explore/<Bedingung>/` | Set-Ordner des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert (keine eigene Regel in `.gitignore`; ob die Bewertungsdateien wie bei `data/pilot/**/` ignoriert werden, legt der Modus `rate` fest) |
+| `data/explore/<Bedingung>/` | Set-Ordner des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie in `data/evaluation/`: das Blindgerüst baut sie neu, sein Eintrag hasht sie) |
 | `data/corpus_probe/docs/`, `probes/`, `sources/`, `questions/*-sections.json` | nachgebaute Seiten, Proben mit Abschnittstext, Klone der Kandidaten | [Korpusauswahl](corpus-selection.md#dateien-und-befehle) | ignoriert; übrige Dateien in `data/corpus_probe/` versioniert |
 | `*.pdf` | erzeugte Dokumente | – | ignoriert, außer `output/figures/*.pdf` (siehe oben) |
 | `.env`, `.venv/`, `venv/`, `env/`, `__pycache__/`, `*.py[cod]`, `*.pyo`, `.vscode/`, `.DS_Store` | Geheimnisse, Umgebung, Editor | – | ignoriert |
