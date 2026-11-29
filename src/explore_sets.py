@@ -10,8 +10,11 @@ its own, `explore_copy` and `explore_prefix`; it never holds a record of a step 
 
 `preflight` makes free lookups only (`client.models.retrieve`): the creation times of the
 answer model, the judge and the weak model, compared with the main run's records (model-change
-rule of ADR 0052), and a conservative cost estimate. It prints a German summary, spends nothing
-and, given `out_file` (the CLI: `config.STRESS_PREFLIGHT_FILE`), stores its result there.
+rule of ADR 0052), and a conservative cost estimate with its verdict against STRESS_BUDGET_USD
+(`over_budget`). `drop` N leaves out the first N conditions of STRESS_DROP_ORDER and estimates
+the rest (`dropped`). It prints a German summary, spends nothing and, given `out_file` (the CLI:
+`config.STRESS_PREFLIGHT_FILE`), stores its result there. While the stored result is over budget,
+`prepare` and every paid step refuse; a dropped condition is refused for good (`require_runnable`).
 
 `generation_condition` checks everything a condition's generation builds on before any paid
 call: the stored preflight (it fixes the weak model, so a fallback is recorded, not decided
@@ -20,7 +23,8 @@ and that its prefix comes from the latest main retrieval. `rating_condition` doe
 before the judge runs (generated answers, one judge snapshot across the sets), and
 `ragas_condition` before RAGAS (one RAGAS judge snapshot across the sets).
 
-Cost gate: the preflight's judge part uses the main run's answer lengths, which the weak
+Cost gate: before a generation its row of the estimate (`generation_estimate`) must fit
+(`require_budget`). The preflight's judge part uses the main run's answer lengths, which the weak
 model may exceed; so before any judge spend `rater_estimate` (and, for RAGAS,
 `ragas_estimate`) re-estimates from the set's actual answers and `require_budget` refuses
 unless that x STRESS_COST_MARGIN plus what the sets' records spent (`spent_usd`) stays within
@@ -78,11 +82,14 @@ from config import (
     STRATEGY_IDS,
     STRESS_BUDGET_USD,
     STRESS_COST_MARGIN,
+    STRESS_DROP_ORDER,
+    STRESS_DROPPED_NOTE,
     STRESS_MAIN_K5_CONDITION,
     STRESS_PREFLIGHT_FILE,
     STRESS_RAGAS_ANSWER_METRICS,
     STRESS_RAGAS_CONTEXT_METRICS,
     STRESS_SEED,
+    STRESS_SUPERSEDED_DIR_NAME,
     STRESS_TOP_KS,
     STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK,
     STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK,
@@ -226,9 +233,11 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
     if set_dir.exists():
         raise FileExistsError(f"{set_dir} exists; a condition set is prepared once (ADR 0052)")
     copied = known[condition]["answers_step"] == MAIN_ANSWERS_STEP
+    pre_file = out_dir / STRESS_PREFLIGHT_FILE.name
+    pre = json.loads(pre_file.read_text(encoding="utf-8")) if pre_file.exists() else {}
+    if pre:
+        require_runnable(pre, condition)
     if copied:
-        pre_file = out_dir / STRESS_PREFLIGHT_FILE.name
-        pre = json.loads(pre_file.read_text(encoding="utf-8")) if pre_file.exists() else {}
         if not pre.get("rerate_main_k5"):
             raise RuntimeError(
                 f"{condition} exists only when the stored preflight ({pre_file}) finds the judge "
@@ -273,8 +282,10 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
             shutil.copyfile(_at(path, root), tmp / path.name)
             copies.append(tmp / path.name)
         runs = tmp / PILOT_RUNS_FILE_NAME
-        # carried, not re-made: the freeze of the key points happened once, in the main run
-        append_record(latest_run(_at(GENERATION_RUNS_FILE, root), "key_points", EXPERIMENT), runs)
+        # carried, not re-made: the freeze of the key points happened once, in the main run; the
+        # record is the main one plus copied_from (require_frozen_key_points reads its hashes)
+        freeze = latest_run(_at(GENERATION_RUNS_FILE, root), "key_points", EXPERIMENT)
+        append_record(freeze | {"copied_from": "main"}, runs)
         append_step_run(COPY_STEP, EXPERIMENT, [_at(p, root) for p in COPIED], copies, runs)
         prefix = tmp / RETRIEVED_RESULTS_FILE.name
         if copied:
@@ -359,9 +370,19 @@ def preflight(
     root: Path = ROOT,
     out: Callable[[str], None] = print,
     out_file: Path | None = None,
+    drop: int = 0,
 ) -> dict:
     """Free lookups and the cost estimate of the stress test; prints a German summary and, given
-    `out_file`, stores the result there (with the time and the label "explorativ")."""
+    `out_file`, stores the result there (with the time and the label "explorativ").
+
+    `drop` N leaves out the first N conditions of STRESS_DROP_ORDER (`dropped`), the estimate
+    covers the rest; `over_budget` says whether that estimate (x STRESS_COST_MARGIN) exceeds
+    STRESS_BUDGET_USD (then `prepare` and the paid steps refuse, `require_runnable`)."""
+    if not 0 <= drop <= len(STRESS_DROP_ORDER):
+        raise ValueError(
+            f"--drop {drop}: between 0 and {len(STRESS_DROP_ORDER)}, the length of "
+            f"STRESS_DROP_ORDER {STRESS_DROP_ORDER} (ADR 0052)"
+        )
     runs = _at(GENERATION_RUNS_FILE, root)
     luna_then = _recorded(runs, "generate", EXPERIMENT)
     judge_then = {_recorded(runs, "llm_rater", EXPERIMENT), _recorded(runs, "ragas", EXPERIMENT)}
@@ -373,12 +394,20 @@ def preflight(
     judge_changed = set(judge_now.values()) != judge_then or len(judge_then) != 1
     rerate = judge_changed and not luna_changed
     conds = conditions(weak, luna_changed, judge_changed, rerate)
+    dropped = list(STRESS_DROP_ORDER[:drop])
+    for name in dropped:
+        if name not in conds:
+            raise ValueError(f"STRESS_DROP_ORDER names {name!r}, no condition of this preflight")
+        del conds[name]
     est = estimate(conds, root)  # the re-rate is the row of its condition
     result = {
         "luna_changed": luna_changed,
         "judge_changed": judge_changed,
         "weak_model": weak,
         "estimate_usd": est["total_usd"],
+        "budget_usd": STRESS_BUDGET_USD,
+        "over_budget": est["total_usd"] > STRESS_BUDGET_USD,
+        "dropped": dropped,
         "conditions": sorted(conds),
         "rerate_main_k5": rerate,
         "created": {
@@ -400,6 +429,29 @@ def preflight(
     return result
 
 
+BUDGET_ADVICE = (
+    "Entweder STRESS_BUDGET_USD in src/config.py erhöhen (nach dem Aufladen des Guthabens) und "
+    "die Vorabprüfung wiederholen, oder sie mit `--drop N` wiederholen: das verwirft die ersten N "
+    f"Bedingungen von STRESS_DROP_ORDER ({', '.join(STRESS_DROP_ORDER)}) und hält sie in "
+    "preflight.json fest (ADR 0052)."
+)
+
+
+def require_runnable(pre: dict, name: str) -> None:
+    """Refuse condition `name` when the stored preflight `pre` dropped it for the budget
+    (`dropped`), or any condition while that preflight is over budget (`over_budget`)."""
+    if name in pre.get("dropped", []):
+        raise RuntimeError(
+            f"{name}: {STRESS_DROPPED_NOTE}; die Vorabprüfung von {pre.get('time')} hat die "
+            "Bedingung verworfen (--drop, ADR 0052)"
+        )
+    if pre.get("over_budget"):
+        raise RuntimeError(
+            f"Schätzung über Budget: {pre['estimate_usd']:.2f} USD > {pre['budget_usd']:.2f} USD "
+            f"(Vorabprüfung von {pre.get('time')}); es wurde nichts ausgegeben. {BUDGET_ADVICE}"
+        )
+
+
 def _preflight_condition(name: str, sets_dir: Path) -> tuple[dict, dict]:
     """The stored preflight and the condition `name` as it fixes it; raise unless the name is
     known, the preflight stored, the condition part of it and its set prepared."""
@@ -412,6 +464,7 @@ def _preflight_condition(name: str, sets_dir: Path) -> tuple[dict, dict]:
             "it fixes the weak model (ADR 0052)"
         )
     pre = json.loads(pre_file.read_text(encoding="utf-8"))
+    require_runnable(pre, name)
     conds = conditions(
         pre["weak_model"],
         pre["luna_changed"],
@@ -484,7 +537,9 @@ def generation_condition(
     if stale:
         raise RuntimeError(
             f"{model} is now the snapshot created {now}, but {', '.join(stale)} was generated "
-            "with another one: regenerate those sets (move them aside and prepare them again) or "
+            "with another one: regenerate those sets (move them into "
+            f"{STRESS_SUPERSEDED_DIR_NAME}/ of the sets folder, so their cost still counts, and "
+            "prepare them again) or "
             "restart the stress test, so no comparison spans two snapshots (ADR 0052)"
         )
     return cond
@@ -672,8 +727,25 @@ def summary(result: dict) -> str:
         "  Vor jeder Bewertung (LLM-Bewerter, RAGAS) wird aus den tatsächlichen Antworten des "
         "Sets neu geschätzt; mit dem bisher Ausgegebenen muss sie unter "
         f"STRESS_BUDGET_USD = {STRESS_BUDGET_USD:.2f} USD bleiben, sonst bricht der Schritt ab.",
-        "  Es wurde nichts ausgegeben.",
     ]
+    dropped = result.get("dropped") or []
+    if dropped:
+        lines.append(
+            f"  Verworfen (--drop {len(dropped)}, Reihenfolge STRESS_DROP_ORDER): "
+            f"{', '.join(dropped)}: {STRESS_DROPPED_NOTE}."
+        )
+    budget = result.get("budget_usd", STRESS_BUDGET_USD)
+    if result.get("over_budget"):
+        lines.append(
+            f"  Schätzung über Budget: {est['total_usd']:.2f} USD > {budget:.2f} USD "
+            f"(STRESS_BUDGET_USD); prepare und generate verweigern. {BUDGET_ADVICE}"
+        )
+    else:
+        lines.append(
+            f"  Schätzung im Budget: {est['total_usd']:.2f} USD ≤ {budget:.2f} USD "
+            "(STRESS_BUDGET_USD)."
+        )
+    lines.append("  Es wurde nichts ausgegeben.")
     return "\n".join(lines)
 
 
@@ -747,58 +819,63 @@ def _rater_per_answer(root: Path, step: str, strategy: str) -> float:
     return _judge(record["prompt_tokens"] / n, record["completion_tokens"] / n)
 
 
-def estimate(conds: dict[str, dict], root: Path = ROOT, rerate_main_k5: bool = False) -> dict:
-    """Conservative cost of the stress test from the main run's token counts (USD).
-
-    Generation, per answer of the main run (prompt P, question q): fixed part F = K0 prompt
-    tokens of q + the extra tokens of the RAG prompt over the closed-book one (counted with
-    src/tokens.py), context = P - F, estimate F + context x k / TOP_K (rounded up); every
-    completion at LLM_MAX_TOKENS; K0 (closed-book) at its main prompt tokens. LLM rater and
-    RAGAS: the main run's tokens per answer and metric (k = TOP_K, more excerpts than any smaller
-    k), context precision x k / TOP_K (one judge call per context); answer metrics everywhere,
-    context metrics where the condition runs them. `rerate_main_k5`
-    adds re-rating the main k = TOP_K cell (C1-C3 and K0) and its four RAGAS metrics. The sum
-    is multiplied by STRESS_COST_MARGIN."""
+def _generation_inputs(root: Path) -> tuple[list[dict], dict[str, int], int]:
+    """The main run's answers, K0 prompt tokens per question and the extra tokens of the RAG
+    prompt over the closed-book one (src/tokens.py)."""
     answers = read_rows(_at(GENERATED_ANSWERS_FILE, root), "answers", ANSWERS_HEADER, [], False)
     control = read_rows(
         _at(GENERATED_ANSWERS_CONTROL_FILE, root), "answers", ANSWERS_HEADER, [], False
     )
     k0 = {r["question_id"]: int(r["prompt_tokens"]) for r in control}
     extra = max(0, _tokens(messages("", "")) - _tokens(closed_book_messages("")))
+    return answers, k0, extra
+
+
+def generation_estimate(
+    cond: dict, root: Path = ROOT, inputs: tuple[list[dict], dict[str, int], int] | None = None
+) -> float:
+    """USD (no margin) of generating condition `cond`, the generation row of `estimate`: per
+    answer of the main run (prompt P, question q) the fixed part F = K0 prompt tokens of q + the
+    extra tokens of the RAG prompt, context = P - F, prompt F + context x k / TOP_K (rounded
+    up); every completion at LLM_MAX_TOKENS; K0 (closed-book) at its main prompt tokens; a
+    condition of copied answers (main-k5) generates nothing."""
+    if cond["answers_step"] != "generate":
+        return 0.0
+    answers, k0, extra = inputs or _generation_inputs(root)
+    total = 0
+    for r in answers:
+        p = int(r["prompt_tokens"])
+        fixed = min(p, k0[r["question_id"]] + extra)
+        total += fixed + math.ceil((p - fixed) * cond["k"] / TOP_K)
+    usd = _cost(total, len(answers) * LLM_MAX_TOKENS, cond["price"])
+    if cond["with_control"]:
+        usd += _cost(sum(k0.values()), len(k0) * LLM_MAX_TOKENS, cond["price"])
+    return usd
+
+
+def estimate(conds: dict[str, dict], root: Path = ROOT) -> dict:
+    """Conservative cost of the stress test from the main run's token counts (USD), one row per
+    condition (a re-rated main k = TOP_K cell is the row of main-k5).
+
+    Generation: `generation_estimate`. LLM rater and RAGAS: the main run's tokens per answer and
+    metric (k = TOP_K, more excerpts than any smaller k), context precision x k / TOP_K (one
+    judge call per context); answer metrics everywhere, context metrics where the condition
+    runs them; K0 rated where the condition holds it. The sum is multiplied by
+    STRESS_COST_MARGIN."""
+    inputs = _generation_inputs(root)
+    answers, k0, _ = inputs
     rater = _rater_per_answer(root, "llm_rater", EXPERIMENT)
     rater_k0 = _rater_per_answer(root, "llm_rater_control", K0)
     ragas = _ragas_per_answer(root)
-
-    def prompt_tokens(k: int) -> int:
-        total = 0
-        for r in answers:
-            p = int(r["prompt_tokens"])
-            fixed = min(p, k0[r["question_id"]] + extra)
-            total += fixed + math.ceil((p - fixed) * k / TOP_K)
-        return total
-
     rows = []
     for name, c in conds.items():
-        copied = c["answers_step"] != "generate"  # main-k5: the main answers, nothing generated
-        gen = (
-            0.0
-            if copied
-            else _cost(prompt_tokens(c["k"]), len(answers) * LLM_MAX_TOKENS, c["price"])
-        )
-        rate = rater * len(answers)
-        if c["with_control"]:
-            if not copied:
-                gen += _cost(sum(k0.values()), len(control) * LLM_MAX_TOKENS, c["price"])
-            rate += rater_k0 * len(control)
-        rag = len(answers) * _ragas_cost(ragas, c["ragas_metrics"], c["k"])
-        rows.append({"condition": name, "generation_usd": gen, "rater_usd": rate, "ragas_usd": rag})
-    if rerate_main_k5:
+        rate = rater * len(answers) + (rater_k0 * len(k0) if c["with_control"] else 0.0)
         rows.append(
             {
-                "condition": f"neu k{TOP_K}",
-                "generation_usd": 0.0,
-                "rater_usd": rater * len(answers) + rater_k0 * len(control),
-                "ragas_usd": len(answers) * _ragas_cost(ragas, RAGAS_METRICS, TOP_K),
+                "condition": name,
+                "generation_usd": generation_estimate(c, root, inputs),
+                "rater_usd": rate,
+                "ragas_usd": len(answers) * _ragas_cost(ragas, c["ragas_metrics"], c["k"]),
             }
         )
     for r in rows:
@@ -921,12 +998,18 @@ def _journal_usd(journal: Path) -> float:
 
 def spent_usd(sets_dir: Path = EXPLORE_DIR) -> float:
     """USD the stress test spent so far: the `cost_usd` of every record in the sets' run logs
-    (generate, llm_rater, ragas, ...), plus every journal no record covers yet (a run that
-    stopped and was not rerun: its answers are paid). A record covers a journal when its
+    (generate, llm_rater, ragas, ...), also of the stale sets moved aside into
+    STRESS_SUPERSEDED_DIR_NAME (their answers were paid; a set moved anywhere else no longer
+    counts), plus every journal no record covers yet (a run that stopped and was not rerun: its
+    answers are paid). A record covers a journal when its
     `outputs_sha256` holds the journal as it is now; its `cost_usd` counts every journaled
     answer, also those of earlier sessions, so nothing is counted twice."""
     total = 0.0
-    for runs in sorted(sets_dir.glob(f"*/{PILOT_RUNS_FILE_NAME}")):
+    patterns = (
+        f"*/{PILOT_RUNS_FILE_NAME}",
+        f"{STRESS_SUPERSEDED_DIR_NAME}/*/{PILOT_RUNS_FILE_NAME}",
+    )
+    for runs in sorted(p for pattern in patterns for p in sets_dir.glob(pattern)):
         covered: set[tuple[str, str]] = set()
         for line in runs.read_text(encoding="utf-8").splitlines():
             record = json.loads(line) if line.strip() else {}

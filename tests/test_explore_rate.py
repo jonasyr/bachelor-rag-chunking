@@ -147,7 +147,8 @@ def test_rate_uses_frozen_key_points_of_set(sets, main_root):  # noqa: F811 (fix
     assert "core" in user  # the frozen key point of the main catalogue
     # the freeze is the main one: the set's runs carry it, the main item file is unchanged
     carried = latest_run(sets / "luna-k1" / PILOT_RUNS_FILE_NAME, "key_points", EXPERIMENT)
-    assert carried == latest_run(at(main_root, GENERATION_RUNS_FILE), "key_points", EXPERIMENT)
+    main = latest_run(at(main_root, GENERATION_RUNS_FILE), "key_points", EXPERIMENT)
+    assert carried == main | {"copied_from": "main"}  # marked, require_frozen_key_points passes
 
 
 def test_rate_refuses_changed_key_points_of_set(sets, main_root):  # noqa: F811 (fixture)
@@ -501,3 +502,15 @@ def test_a_rater_record_of_another_scope_is_an_error(sets, main_root, monkeypatc
 def test_prepare_all_follows_the_stored_preflight(judge_sets, sets):  # noqa: F811 (fixture)
     assert MAIN_K5 in explore_sets.planned(judge_sets)
     assert explore_sets.planned(sets) == sorted(explore_sets.CONDITIONS)
+
+
+def test_spent_counts_superseded_sets_kept_below_the_sets_folder(sets, main_root):  # noqa: F811
+    """A stale set moved aside into config.STRESS_SUPERSEDED_DIR_NAME (below the sets folder)
+    still counts toward what the stress test spent: its answers were paid."""
+    generated("mini-k1", sets, main_root)
+    spent = explore_sets.spent_usd(sets)
+    assert spent > 0
+    aside = sets / config.STRESS_SUPERSEDED_DIR_NAME / "mini-k1.20261201"
+    aside.parent.mkdir()
+    (sets / "mini-k1").rename(aside)
+    assert explore_sets.spent_usd(sets) == pytest.approx(spent)

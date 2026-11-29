@@ -546,3 +546,87 @@ def test_cli_analyse(tmp_path):
     argv = ["--mode", "analyse", "--out", str(out), "--sets", str(sets), "--root", str(root)]
     assert explore.main(argv) == 0
     assert (out / "tables" / "explore_stress_answers.tex").exists()
+
+
+def test_dropped_condition_is_reported_as_not_run(tmp_path):
+    """A condition the preflight dropped for the budget (`--drop N`) is noted as not run, never
+    as missing; its cell and, for luna-k3, the context metrics at k = 3 stay empty."""
+    root, sets, _ = stress_fixture(tmp_path)
+    pre_file = sets / STRESS_PREFLIGHT_FILE.name
+    pre = json.loads(pre_file.read_text(encoding="utf-8"))
+    pre["dropped"] = ["mini-k3", "luna-k3"]
+    pre["conditions"] = [c for c in pre["conditions"] if c not in pre["dropped"]]
+    pre_file.write_text(json.dumps(pre), encoding="utf-8")
+    for name in pre["dropped"]:
+        for f in (sets / name).iterdir():
+            f.unlink()
+        (sets / name).rmdir()
+    block = explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+    assert block["conditions"]["mini-k3"]["missing"] is True
+    assert "mini-k3: nicht durchgeführt (Budget)" in block["notes"]
+    assert "luna-k3: nicht durchgeführt (Budget)" in block["notes"]
+    assert any(n.startswith("Kontext k = 3") and "nicht durchgeführt (Budget)" in n
+               for n in block["notes"])  # fmt: skip
+    assert not any("fehlt" in n and ("mini-k3" in n or "luna-k3" in n) for n in block["notes"])
+    assert block["preflight"]["dropped"] == ["mini-k3", "luna-k3"]
+
+
+def test_generation_snapshots_are_checked_again_at_analysis(tmp_path):
+    """Two sets of one model generated against two creation times are refused (one snapshot
+    per model across the cells), also when the preflight does not name the model's time."""
+    root, sets, _ = stress_fixture(tmp_path)
+    for name, created in (("mini-k1", "2024-07-18T00:00:00+00:00"),
+                          ("mini-k3", "2024-07-18T00:00:00+00:00")):  # fmt: skip
+        extra = {"model": STRESS_WEAK_MODEL, "model_created": created}
+        append_step_run(
+            "generate", "C1,C2,C3", [], [], sets / name / PILOT_RUNS_FILE_NAME, extra=extra
+        )
+    explore.analyse_stress(tmp_path / "ok", sets_dir=sets, root=root)  # one snapshot: fine
+    extra = {"model": STRESS_WEAK_MODEL, "model_created": "2025-01-01T00:00:00+00:00"}
+    append_step_run(
+        "generate", "C1,C2,C3", [], [], sets / "mini-k5" / PILOT_RUNS_FILE_NAME, extra=extra
+    )
+    with pytest.raises(RuntimeError, match="snapshot") as error:
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+    assert "mini-k5" in str(error.value)
+
+
+def test_generation_snapshot_must_match_the_preflight(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    pre_file = sets / STRESS_PREFLIGHT_FILE.name
+    pre = json.loads(pre_file.read_text(encoding="utf-8"))
+    pre["created"][STRESS_WEAK_MODEL] = {"main_run": None, "now": "2024-07-18T00:00:00+00:00"}
+    pre_file.write_text(json.dumps(pre), encoding="utf-8")
+    extra = {"model": STRESS_WEAK_MODEL, "model_created": "2025-01-01T00:00:00+00:00"}
+    append_step_run(
+        "generate", "C1,C2,C3", [], [], sets / "mini-k1" / PILOT_RUNS_FILE_NAME, extra=extra
+    )
+    with pytest.raises(RuntimeError, match="snapshot"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_rag_minus_k0_pairs_over_the_questions_of_all_three_strategies(tmp_path):
+    """RAG minus K0 at a k is paired over the questions with values of C1, C2, C3 and K0, so
+    the table's single n holds for every strategy."""
+    root, sets, _ = stress_fixture(tmp_path)
+    path = sets / "mini-k3" / SCORES_FILE.name
+    rows = [r for r in read_csv(path, SCORES_HEADER)
+            if not (r["strategy"] == "C2" and r["question_id"] == "Q5")]  # fmt: skip
+    write_csv(path, SCORES_HEADER, rows)
+    runs = sets / "mini-k3" / PILOT_RUNS_FILE_NAME
+    append_step_run(explore.SCORES_STEP, "C1,C2,C3", [], [path], runs)
+    block = explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+    diffs = block["k0"]["mini"]["rag_minus_k0"][3]
+    assert {diffs[s]["n"] for s in STRATEGY_IDS} == {len(STRESS_QIDS) - 1}
+    k0 = read_csv(sets / "mini-k5" / SCORES_CONTROL_FILE.name, CONTROL_SCORES_HEADER)
+    four_k0 = {r["question_id"]: sum(float(r[c]) for c in CONTROL_CRITERIA) / 4 for r in k0}
+    common = STRESS_QIDS[:-1]
+    c1 = {r["question_id"]: sum(float(r[c]) for c in CONTROL_CRITERIA) / 4
+          for r in rows if r["strategy"] == "C1"}  # fmt: skip
+    expected = stats.mean_diff_ci(
+        [c1[q] for q in common], [four_k0[q] for q in common],
+        ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_CI_LEVEL, ANALYSIS_SEED,
+    )  # fmt: skip
+    assert diffs["C1"] == expected
+    table = (tmp_path / "out" / "tables" / "explore_stress_k0.tex").read_text(encoding="utf-8")
+    assert "Fragen mit Werten aller drei Strategien und K0" in table

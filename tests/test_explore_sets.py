@@ -310,7 +310,8 @@ def test_prepare_records(main_root, tmp_path):
     runs = set_dir / PILOT_RUNS_FILE_NAME
     # the main key-point freeze is carried verbatim; the copy step is logged with both hashes
     main_kp = latest_run(at(main_root, GENERATION_RUNS_FILE), "key_points", EXPERIMENT)
-    assert latest_run(runs, "key_points", EXPERIMENT) == main_kp
+    carried = latest_run(runs, "key_points", EXPERIMENT)
+    assert {k: v for k, v in carried.items() if k != "copied_from"} == main_kp
     copy = latest_run(runs, "explore_copy", EXPERIMENT)
     assert copy["inputs_sha256"] == copy["outputs_sha256"]
     # the prefix record is what generate(retrieval_step="explore_prefix") will check (Task 6)
@@ -461,3 +462,91 @@ def test_cli_prepare_and_preflight(main_root, tmp_path, monkeypatch, capsys):
     assert explore.main(argv) == 0
     assert "Vorabprüfung" in capsys.readouterr().out
     assert json.loads((out / "preflight.json").read_text(encoding="utf-8"))["weak_model"]
+
+
+def test_preflight_under_budget_says_so_and_stores_the_verdict(main_root, tmp_path, capsys):
+    out_file = tmp_path / "sets" / "preflight.json"
+    result = explore_sets.preflight(FakeClient(), root=main_root, out_file=out_file)
+    assert result["over_budget"] is False and result["dropped"] == []
+    assert result["budget_usd"] == explore_sets.STRESS_BUDGET_USD
+    stored = json.loads(out_file.read_text(encoding="utf-8"))
+    for key in ("over_budget", "estimate_usd", "budget_usd", "dropped"):
+        assert stored[key] == result[key]
+    assert "Schätzung im Budget:" in capsys.readouterr().out
+
+
+def test_preflight_over_budget_prints_the_verdict(main_root, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", 1e-9)
+    out_file = tmp_path / "sets" / "preflight.json"
+    result = explore_sets.preflight(FakeClient(), root=main_root, out_file=out_file)
+    assert result["over_budget"] is True
+    assert json.loads(out_file.read_text(encoding="utf-8"))["over_budget"] is True
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if "Schätzung über Budget:" in x)
+    assert f"{result['estimate_usd']:.2f} USD > {1e-9:.2f} USD" in line
+    assert "STRESS_BUDGET_USD" in out and "--drop" in out
+
+
+def test_preflight_drop_removes_the_first_conditions_of_the_order(main_root, tmp_path):
+    full = explore_sets.preflight(FakeClient(), root=main_root, out=lambda _: None)
+    out_file = tmp_path / "sets" / "preflight.json"
+    result = explore_sets.preflight(
+        FakeClient(), root=main_root, out=lambda _: None, out_file=out_file, drop=2
+    )
+    order = explore_sets.STRESS_DROP_ORDER
+    assert result["dropped"] == list(order[:2])
+    assert set(result["conditions"]) == set(full["conditions"]) - set(order[:2])
+    assert {r["condition"] for r in result["estimate"]["rows"]} == set(result["conditions"])
+    assert result["estimate_usd"] < full["estimate_usd"]
+    assert json.loads(out_file.read_text(encoding="utf-8"))["dropped"] == list(order[:2])
+    assert explore_sets.planned(tmp_path / "sets") == sorted(result["conditions"])
+
+
+def test_preflight_drop_can_bring_the_estimate_within_budget(main_root, monkeypatch):
+    full = explore_sets.preflight(FakeClient(), root=main_root, out=lambda _: None)
+    by = {r["condition"]: r["total_usd"] for r in full["estimate"]["rows"]}
+    first = explore_sets.STRESS_DROP_ORDER[0]
+    budget = full["estimate_usd"] - by[first] * explore_sets.STRESS_COST_MARGIN / 2
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", budget)
+    assert explore_sets.preflight(FakeClient(), root=main_root, out=lambda _: None)["over_budget"]
+    dropped = explore_sets.preflight(FakeClient(), root=main_root, out=lambda _: None, drop=1)
+    assert dropped["over_budget"] is False
+
+
+@pytest.mark.parametrize("drop", [-1, 4])  # the order has three conditions
+def test_preflight_refuses_a_drop_outside_the_order(main_root, drop):
+    with pytest.raises(ValueError, match="STRESS_DROP_ORDER"):
+        explore_sets.preflight(FakeClient(), root=main_root, out=lambda _: None, drop=drop)
+
+
+def test_cli_preflight_drop(main_root, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "sets"
+    monkeypatch.setattr(explore_sets.llm_client, "_openai_client", lambda: FakeClient())
+    argv = ["--mode", "preflight", "--root", str(main_root), "--sets", str(out), "--drop", "1"]
+    assert explore.main(argv) == 0
+    stored = json.loads((out / "preflight.json").read_text(encoding="utf-8"))
+    assert stored["dropped"] == [explore_sets.STRESS_DROP_ORDER[0]]
+    assert "nicht durchgeführt (Budget)" in capsys.readouterr().out
+
+
+def test_estimate_has_no_extra_rerate_row(main_root):
+    import inspect
+
+    assert "rerate_main_k5" not in inspect.signature(explore_sets.estimate).parameters
+    est = explore_sets.estimate(explore_sets.CONDITIONS, root=main_root)
+    assert [r["condition"] for r in est["rows"]] == list(explore_sets.CONDITIONS)
+
+
+def test_generation_estimate_is_the_generation_row(main_root):
+    est = explore_sets.estimate(explore_sets.CONDITIONS, root=main_root)
+    for row in est["rows"]:
+        cond = explore_sets.CONDITIONS[row["condition"]]
+        got = explore_sets.generation_estimate(cond, main_root)
+        assert got == pytest.approx(row["generation_usd"])
+
+
+def test_prepare_marks_the_key_point_freeze_as_copied(main_root, tmp_path):
+    set_dir = explore_sets.prepare("luna-k1", root=main_root, out_dir=tmp_path / "explore")
+    carried = latest_run(set_dir / PILOT_RUNS_FILE_NAME, "key_points", EXPERIMENT)
+    main_kp = latest_run(at(main_root, GENERATION_RUNS_FILE), "key_points", EXPERIMENT)
+    assert carried == main_kp | {"copied_from": "main"}

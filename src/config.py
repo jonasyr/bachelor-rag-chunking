@@ -552,6 +552,10 @@ FIGURE_STRESS_K_PAD = (0.4, 1.9)  # effect figure: x room left of the first and 
 FIGURE_STRESS_END_LABEL_OFFSET = (6, 0)  # generator label right of a line's last point (points)
 FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
 FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
+# effect figure: horizontal offset of each generator's line and points (in k), so the two
+# generators' markers at one k never cover each other
+FIGURE_STRESS_DODGE = {"luna": -0.1, "mini": 0.1}
+FIGURE_STRESS_LEGEND_COLUMNS = 2  # its legend above the panel: generators | filled/hollow marker
 # one line per generator: the strategy hues stay reserved for C1-C3, so ink and grey with their own
 # dash and marker carry the generator, plus a direct label at the line's end
 FIGURE_STRESS_GENERATOR_STYLE = {
@@ -588,6 +592,15 @@ STRESS_COST_MARGIN = 1.25
 # spending limit of the stress test (D52, ~30 USD credits): before any judge spend (LLM rater,
 # RAGAS) the set's re-estimate (x STRESS_COST_MARGIN) plus what the sets' records spent must fit
 STRESS_BUDGET_USD = 30.0
+# planned order in which conditions are dropped when the preflight estimate exceeds the budget
+# (D52, `--mode preflight --drop N` drops the first N, recorded in preflight.json): never luna-k1,
+# mini-k5 or a re-rated k = TOP_K cell (luna-k5, main-k5), which carry the core comparisons
+STRESS_DROP_ORDER = ("mini-k3", "luna-k3", "mini-k1")
+# how the analysis notes a condition dropped for the budget (D52)
+STRESS_DROPPED_NOTE = "nicht durchgeführt (Budget)"
+# folder below EXPLORE_DIR for stale sets moved aside (e.g. generated with an earlier model
+# snapshot): never read by the analysis, but their records still count toward the spent budget
+STRESS_SUPERSEDED_DIR_NAME = "superseded"
 # set of the re-rated main k = TOP_K cell (D52): only when the preflight finds the judge changed
 # since the main run; byte copies of the main answers (C1-C3 and K0), rated by the current judge
 STRESS_MAIN_K5_CONDITION = "main-k5"

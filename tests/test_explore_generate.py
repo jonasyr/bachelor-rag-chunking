@@ -347,3 +347,65 @@ def test_preflight_keeps_the_previous_result(main_root, tmp_path):  # noqa: F811
     kept = sorted(tmp_path.glob("preflight.*.json"))
     assert len(kept) == 1 and json.loads(kept[0].read_text(encoding="utf-8"))["weak_model"]
     assert out_file.exists()
+
+
+def _preflight(sets, main_root, **kwargs):  # noqa: F811 (fixture)
+    return explore_sets.preflight(
+        FakeOpenAI(),
+        root=main_root,
+        out=lambda _: None,
+        out_file=sets / STRESS_PREFLIGHT_FILE.name,
+        **kwargs,
+    )
+
+
+def test_generate_refuses_while_the_preflight_is_over_budget(sets, main_root, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", 1e-9)
+    assert _preflight(sets, main_root)["over_budget"] is True
+    client = FakeOpenAI()
+    with pytest.raises(RuntimeError, match="STRESS_BUDGET_USD") as error:
+        gen("luna-k1", sets, main_root, client)
+    assert "--drop" in str(error.value)
+    assert client.requests == [] and client.log == []
+
+
+def test_prepare_refuses_while_the_preflight_is_over_budget(main_root, tmp_path, monkeypatch):  # noqa: F811
+    out = tmp_path / "sets"
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", 1e-9)
+    _preflight(out, main_root)
+    with pytest.raises(RuntimeError, match="--drop"):
+        explore_sets.prepare("luna-k1", main_root, out)
+    assert not (out / "luna-k1").exists()
+
+
+def test_dropped_condition_is_refused_everywhere(main_root, tmp_path):  # noqa: F811 (fixture)
+    out = tmp_path / "sets"
+    explore_sets.prepare("mini-k3", main_root, out)  # prepared before the drop was decided
+    pre = _preflight(out, main_root, drop=1)
+    assert pre["dropped"] == ["mini-k3"] and pre["over_budget"] is False
+    _preflight(tmp_path / "other", main_root, drop=1)
+    with pytest.raises(RuntimeError, match=r"nicht durchgeführt \(Budget\)"):
+        explore_sets.prepare("mini-k3", main_root, tmp_path / "other")
+    client = FakeOpenAI()
+    with pytest.raises(RuntimeError, match=r"nicht durchgeführt \(Budget\)"):
+        gen("mini-k3", out, main_root, client)
+    for check in (explore_sets.rating_condition, explore_sets.ragas_condition):
+        with pytest.raises(RuntimeError, match=r"nicht durchgeführt \(Budget\)"):
+            check("mini-k3", out, main_root, client)
+    assert client.requests == [] and client.log == []
+    explore_sets.prepare("luna-k1", main_root, out)  # a kept condition still prepares
+
+
+def test_generate_checks_the_budget_before_the_paid_call(sets, main_root, monkeypatch):  # noqa: F811
+    cond = explore_sets.CONDITIONS["mini-k5"]
+    needed = explore_sets.generation_estimate(cond, main_root) * explore_sets.STRESS_COST_MARGIN
+    spent = explore_sets.spent_usd(sets)
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", spent + needed * 0.99)
+    client = FakeOpenAI()
+    with pytest.raises(RuntimeError, match="Generierung") as error:
+        gen("mini-k5", sets, main_root, client)
+    assert f"{needed:.2f} USD" in str(error.value)
+    assert client.requests == []
+    assert not (sets / "mini-k5" / GENERATED_ANSWERS_FILE.name).exists()
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", spent + needed * 1.01)
+    gen("mini-k5", sets, main_root)  # just within the budget: runs

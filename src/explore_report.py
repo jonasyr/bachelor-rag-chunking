@@ -78,12 +78,14 @@ from config import (  # noqa: E402
     FIGURE_STRESS_CELL_DECIMALS,
     FIGURE_STRESS_CELL_GAP,
     FIGURE_STRESS_COLORBAR,
+    FIGURE_STRESS_DODGE,
     FIGURE_STRESS_END_LABEL_OFFSET,
     FIGURE_STRESS_GENERATOR_STYLE,
     FIGURE_STRESS_HEAT_HEIGHT_CM,
     FIGURE_STRESS_HEAT_KNOCKOUT,
     FIGURE_STRESS_HEAT_STEP,
     FIGURE_STRESS_K_PAD,
+    FIGURE_STRESS_LEGEND_COLUMNS,
     FIGURE_STRESS_MARKER_EDGE,
     FIGURE_STRESS_NO_LINE,
     FIGURE_STRESS_W_DECIMALS,
@@ -706,8 +708,9 @@ def _ragas_cells(block: dict | None) -> dict:
 
 def _k0_block(k0: dict[str, dict[str, float]], answers: dict, generator: str, ks: list) -> dict:
     """K0 of one generator: its means and, at every k with answers, RAG minus K0 per strategy on
-    the four shared criteria (paired over the questions with both, bootstrap CI), plus the
-    per-criterion mean differences (descriptive, as the main K0 table)."""
+    the four shared criteria (paired over the questions with values of all three strategies
+    and K0, so one n holds for C1-C3 at that k; bootstrap CI), plus the per-criterion mean
+    differences (descriptive, as the main K0 table)."""
     qids = sorted(k0)
     means = {c: _mean([k0[q][c] for q in qids]) for c in [*CONTROL_CRITERIA, "total_score"]}
     means["total_four"] = _mean([_four(k0[q]) for q in qids])
@@ -717,8 +720,8 @@ def _k0_block(k0: dict[str, dict[str, float]], answers: dict, generator: str, ks
         if scores is None:
             continue
         diffs[k], criteria[k] = {}, {}
+        common = sorted(set(k0).intersection(*(scores[s] for s in STRATEGY_IDS)))
         for s in STRATEGY_IDS:
-            common = sorted(set(scores[s]) & set(k0))
             diffs[k][s] = _ci_diff(
                 [_four(scores[s][q]) for q in common], [_four(k0[q]) for q in common]
             )
@@ -927,7 +930,7 @@ def _stress_k0_table(block: dict) -> str:
                 rows.append([str(k), *[DASH] * (columns - 1)])
                 continue
             rows.append([str(k), *(_diff(diffs[s]) for s in STRATEGY_IDS),
-                         str(min(diffs[s]["n"] for s in STRATEGY_IDS))])  # fmt: skip
+                         str(diffs[next(iter(STRATEGY_IDS))]["n"])])  # fmt: skip
             rows.append(["", *(_ci(diffs[s]) for s in STRATEGY_IDS), ""])
     return latex_table(
         "explore_stress_k0",
@@ -938,7 +941,8 @@ def _stress_k0_table(block: dict) -> str:
         f"{EXPLORATIVE}. Gesamtwert über die vier Kriterien, die K0 und C1 bis C3 teilen (ohne "
         "Quellenbezug); Mittel der gepaarten Differenzen Strategie minus K0 (Antwort ohne "
         f"Retrieval, für jedes k dieselbe) mit {_pct()}-%-Bootstrap-Intervall, deskriptiv, ohne "
-        "p-Werte. In Klammern: Mittel von K0. Nur Werte des Sprachmodells "
+        "p-Werte; gepaart über die Fragen mit Werten aller drei Strategien und K0 (n). In "
+        "Klammern: Mittel von K0. Nur Werte des Sprachmodells "
         f"({block['rater']}). {_k5_source(block)}; K0 von {block['generators']['luna']}: "
         f"{block['k0']['luna']['source']}.",
     )
@@ -1032,28 +1036,38 @@ def _stress_heatmap(block: dict, path: Path) -> Path:
 def _stress_effect(block: dict, path: Path) -> Path:
     """Kendall's W over C1-C3 per condition against k, one line per generator (ink and grey with
     their own dash and marker, labelled at the line's end); a filled marker: p below
-    ANALYSIS_ALPHA (uncorrected), hollow: not. A missing cell breaks the line."""
+    ANALYSIS_ALPHA (uncorrected), hollow: not. A missing cell breaks the line. Each generator
+    is shifted by its FIGURE_STRESS_DODGE (in k) so markers at one k never overlap; the ticks
+    stay at the k themselves."""
     ks = block["ks"]
     fig, ax = plt.subplots()
     top = 0.0
     for g, model in block["generators"].items():
         style = FIGURE_STRESS_GENERATOR_STYLE[g]
         ws = [block["effect"][g][k] for k in ks]
-        ax.plot(ks, [np.nan if w is None else w for w in ws], color=style["color"],
+        xs = [k + FIGURE_STRESS_DODGE[g] for k in ks]
+        ax.plot(xs, [np.nan if w is None else w for w in ws], color=style["color"],
                 linestyle=style["linestyle"], linewidth=FIGURE_LINE_WIDTH, zorder=2)  # fmt: skip
-        for k, w in zip(ks, ws, strict=True):
+        for k, x, w in zip(ks, xs, ws, strict=True):
             if w is None:
                 continue
             top = max(top, w)
             p = block["conditions"][_cell_name(g, k)]["friedman"].get("p")
             filled = p is not None and p < ANALYSIS_ALPHA
-            ax.plot([k], [w], marker=style["marker"], markersize=FIGURE_MARKER_SIZE,
-                    color=style["color"],
-                    markerfacecolor=style["color"] if filled else FIGURE_EXPLORE_KNOCKOUT,
-                    markeredgecolor=style["color"],
-                    markeredgewidth=FIGURE_STRESS_MARKER_EDGE, zorder=3)  # fmt: skip
+            ax.plot(
+                [x],
+                [w],
+                marker=style["marker"],
+                markersize=FIGURE_MARKER_SIZE,
+                color=style["color"],
+                markerfacecolor=style["color"] if filled else FIGURE_EXPLORE_KNOCKOUT,
+                markeredgecolor=style["color"],
+                markeredgewidth=FIGURE_STRESS_MARKER_EDGE,
+                zorder=3,
+                clip_on=False,  # a W of 0 sits on the axis: drawn whole
+            )
         last = next(
-            ((k, w) for k, w in reversed(list(zip(ks, ws, strict=True))) if w is not None), None
+            ((x, w) for x, w in reversed(list(zip(xs, ws, strict=True))) if w is not None), None
         )
         if last is not None:
             ax.annotate(model, last, xytext=FIGURE_STRESS_END_LABEL_OFFSET,
@@ -1088,8 +1102,10 @@ def _stress_effect(block: dict, path: Path) -> Path:
                               marker=point["marker"], markersize=FIGURE_MARKER_SIZE,
                               markerfacecolor=face, markeredgewidth=FIGURE_STRESS_MARKER_EDGE,
                               label=label))  # fmt: skip
-    # above the panel, flush with the top edge (as the win/loss figure): never over a point
-    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
+    # above the panel, flush with the top edge (as the win/loss figure): never over a point; in
+    # two rows (generators | marker fill) so it stays narrower than the panel
+    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC,
+               ncols=FIGURE_STRESS_LEGEND_COLUMNS,
                borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
                borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
     return _save(fig, path)
