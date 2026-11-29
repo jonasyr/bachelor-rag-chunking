@@ -449,5 +449,7 @@ def test_cli_prepare_and_preflight(main_root, tmp_path, monkeypatch, capsys):
     )
     assert (out / "luna-k1" / RETRIEVED_RESULTS_FILE.name).exists()
     monkeypatch.setattr(explore_sets.llm_client, "_openai_client", lambda: FakeClient())
-    assert explore.main(["--mode", "preflight", "--root", str(main_root)]) == 0
+    argv = ["--mode", "preflight", "--root", str(main_root), "--sets", str(out)]
+    assert explore.main(argv) == 0
     assert "Vorabprüfung" in capsys.readouterr().out
+    assert json.loads((out / "preflight.json").read_text(encoding="utf-8"))["weak_model"]

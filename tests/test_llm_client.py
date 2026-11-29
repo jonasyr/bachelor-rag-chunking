@@ -128,3 +128,20 @@ def test_complete_overrides_settings_and_sends_response_format():
 def test_complete_overrides_are_keyword_only():
     with pytest.raises(TypeError):
         complete([], FakeOpenAI(), "gpt-6-sol")
+
+
+def test_weak_model_sends_no_reasoning_effort():
+    """reasoning_effort=None (a model that is no reasoning model) omits the field entirely; the
+    other pinned settings stay (ADR 0052)."""
+    client = FakeOpenAI()
+    messages = [{"role": "user", "content": "Q?"}]
+    complete(messages, client=client, model="weak-model", reasoning_effort=None, seed=7)
+    assert client.requests == [
+        {
+            "model": "weak-model",
+            "messages": messages,
+            "temperature": LLM_TEMPERATURE,
+            "max_completion_tokens": LLM_MAX_TOKENS,
+            "seed": 7,
+        }
+    ]

@@ -10,8 +10,13 @@ its own, `explore_copy` and `explore_prefix`; it never holds a record of a step 
 
 `preflight` makes free lookups only (`client.models.retrieve`): the creation times of the
 answer model, the judge and the weak model, compared with the main run's records (model-change
-rule of ADR 0052), and a conservative cost estimate. It prints a German summary and spends
-nothing.
+rule of ADR 0052), and a conservative cost estimate. It prints a German summary, spends nothing
+and, given `out_file` (the CLI: `config.STRESS_PREFLIGHT_FILE`), stores its result there.
+
+`generation_condition` checks everything a condition's generation builds on before any paid
+call: the stored preflight (it fixes the weak model, so a fallback is recorded, not decided
+again), that the condition belongs to it and its models are unchanged since, the prepared set
+and that its prefix comes from the latest main retrieval.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ import os
 import shutil
 import tempfile
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import openai
@@ -60,6 +66,7 @@ from config import (
     ROOT,
     STRATEGY_IDS,
     STRESS_COST_MARGIN,
+    STRESS_PREFLIGHT_FILE,
     STRESS_RAGAS_ANSWER_METRICS,
     STRESS_RAGAS_CONTEXT_METRICS,
     STRESS_SEED,
@@ -251,8 +258,14 @@ def _recorded(runs: Path, step: str, strategy: str) -> str:
     return record["model_created"]
 
 
-def preflight(client=None, root: Path = ROOT, out: Callable[[str], None] = print) -> dict:
-    """Free lookups and the cost estimate of the stress test; prints a German summary."""
+def preflight(
+    client=None,
+    root: Path = ROOT,
+    out: Callable[[str], None] = print,
+    out_file: Path | None = None,
+) -> dict:
+    """Free lookups and the cost estimate of the stress test; prints a German summary and, given
+    `out_file`, stores the result there (with the time and the label "explorativ")."""
     runs = _at(GENERATION_RUNS_FILE, root)
     luna_then = _recorded(runs, "generate", EXPERIMENT)
     judge_then = {_recorded(runs, "llm_rater", EXPERIMENT), _recorded(runs, "ragas", EXPERIMENT)}
@@ -280,7 +293,69 @@ def preflight(client=None, root: Path = ROOT, out: Callable[[str], None] = print
         "estimate": est,
     }
     out(summary(result))
+    if out_file is not None:
+        stored = {"label": "explorativ", "time": datetime.now(UTC).isoformat(), **result}
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_text(json.dumps(stored, indent=2, ensure_ascii=False) + "\n", "utf-8")
     return result
+
+
+def generation_condition(
+    name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, client=None
+) -> dict:
+    """The condition `name` as the stored preflight fixes it; raise unless its generation may
+    run: preflight stored, condition part of it, set prepared from the latest main retrieval,
+    the weak model the one of the sets generated before, the model unchanged since the
+    preflight (one free lookup, after every local check)."""
+    if name not in conditions(luna_k5=True):
+        raise ValueError(f"unknown condition {name!r}; known: {sorted(conditions(luna_k5=True))}")
+    pre_file = sets_dir / STRESS_PREFLIGHT_FILE.name
+    if not pre_file.exists():
+        raise RuntimeError(
+            f"{pre_file} not found: run `uv run python src/explore.py --mode preflight` first; "
+            "it fixes the weak model (ADR 0052)"
+        )
+    pre = json.loads(pre_file.read_text(encoding="utf-8"))
+    conds = conditions(pre["weak_model"], pre["luna_changed"], pre["judge_changed"])
+    if name not in conds:
+        raise RuntimeError(f"{name} is not a condition of the preflight of {pre['time']}")
+    cond = conds[name]
+    set_dir = sets_dir / name
+    if not set_dir.is_dir():
+        raise FileNotFoundError(
+            f"{set_dir} not found: run `uv run python src/explore.py --mode prepare "
+            f"--condition {name}` first"
+        )
+    prefix = latest_run(set_dir / PILOT_RUNS_FILE_NAME, PREFIX_STEP, EXPERIMENT)
+    if prefix is None or (prefix.get("condition"), prefix.get("k")) != (name, cond["k"]):
+        raise RuntimeError(f"{set_dir} holds no {PREFIX_STEP} record of {name} at k={cond['k']}")
+    # require_run cannot check this: the main ranking shares its file name with the prefix
+    main = latest_run(_at(EMBEDDING_RUNS_FILE, root), "retrieve", EXPERIMENT)
+    main_hash = (main or {}).get("outputs_sha256", {}).get(RETRIEVED_RESULTS_FILE.name)
+    if prefix.get("source_sha256") != main_hash:
+        raise RuntimeError(
+            f"{set_dir}: the source_sha256 of its prefix differs from the output of the latest "
+            "main retrieve run; prepare the set again from the current main ranking"
+        )
+    model = cond["model"]
+    if model != LLM_MODEL:  # every weak-model condition with one and the same model
+        for other, c in conditions(luna_k5=True).items():
+            if other == name or c["model"] == LLM_MODEL:
+                continue
+            done = latest_run(sets_dir / other / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
+            if done is not None and done["model"] != model:
+                raise RuntimeError(
+                    f"{other} was generated with {done['model']}, the preflight now names "
+                    f"{model}; the weak-model conditions must share one model (ADR 0052)"
+                )
+    now = created_iso(_lookup(client, model))
+    then = pre["created"].get(model, {}).get("now")
+    if now != then:
+        raise RuntimeError(
+            f"{model} was created {now}, the preflight of {pre['time']} saw {then}: run "
+            "`uv run python src/explore.py --mode preflight` again (model-change rule, ADR 0052)"
+        )
+    return cond
 
 
 def summary(result: dict) -> str:

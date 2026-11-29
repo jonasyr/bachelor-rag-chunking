@@ -1,6 +1,7 @@
 import csv
 import dataclasses
 import json
+from pathlib import Path
 
 import pytest
 
@@ -89,8 +90,9 @@ def result_rows(strategies=STRATEGIES, qids=("Q002", "Q001")):
     ]
 
 
-@pytest.fixture
-def files(tmp_path):
+def make_files(tmp_path):
+    """The inputs of one generation run below `tmp_path` (also used by other test modules)."""
+
     def empty(name):
         (tmp_path / name).write_text("", encoding="utf-8")
         return tmp_path / name
@@ -131,6 +133,11 @@ def files(tmp_path):
         "retrieval_runs_file": tmp_path / "retrieval_runs.jsonl",
         "control_chunk_file": chunk_files["K1"],
     }
+
+
+@pytest.fixture
+def files(tmp_path):
+    return make_files(tmp_path)
 
 
 def record_retrieval(files, strategy=EXPERIMENT, outputs=True, **changed):
@@ -589,3 +596,205 @@ def test_record_holds_code_environment_and_prompt_checksum(files):
     for key in ("git_commit", "git_dirty", "python", "uv_lock_sha256", "prompts_sha256"):
         assert key in record
     assert record["by_strategy"]["C1"]["reasoning_tokens"] == 0
+
+
+DEFAULTS_FIXTURE = Path(__file__).parent / "fixtures" / "generate_defaults.json"
+VOLATILE = ("time", "date", "openai_sdk")  # clock and installed SDK, not settings
+
+
+def default_run_snapshot(files, monkeypatch) -> dict:
+    """Journal start header, first journal item and run record of a default run, with the clock,
+    the SDK version and the environment masked (they vary by machine, never by settings)."""
+    import generate as generate_module
+    import run_log
+
+    env = {"git_commit": "c0ffee", "git_dirty": False, "python": "3.x", "uv_lock_sha256": "u"}
+    monkeypatch.setattr(generate_module, "environment", lambda: env)
+    monkeypatch.setattr(run_log, "environment", lambda: env)
+    run(files)
+
+    def mask(entry):
+        return {k: ("<masked>" if k in VOLATILE else v) for k, v in entry.items()}
+
+    entries = journal_entries(files)
+    record = mask(runs(files)[0])
+    # the journal's checksum covers its timestamps; its entries are compared one by one instead
+    record["outputs_sha256"] = record["outputs_sha256"] | {journal(files).name: "<masked>"}
+    return {
+        "journal_start": mask(entries[0]),
+        "journal": [mask(e) for e in entries],
+        "run_record": record,
+        "answers_sha256": sha256_of(files["out_file"]),
+        "control_sha256": sha256_of(files["control_file"]),
+    }
+
+
+def test_defaults_unchanged(files, monkeypatch):
+    """A run with default arguments writes exactly the journal header, journal items and run
+    record recorded before the exploratory parameters were added (key order included)."""
+    expected = json.loads(DEFAULTS_FIXTURE.read_text(encoding="utf-8"))
+    actual = json.loads(json.dumps(default_run_snapshot(files, monkeypatch)))
+    assert actual == expected
+    for part in ("journal_start", "run_record"):
+        assert list(actual[part]) == list(expected[part])
+
+
+# ---------------------------------------------------------------------------
+# Exploratory parameters (ADR 0052): additive, defaults above unchanged
+# ---------------------------------------------------------------------------
+
+
+class KwargsCompleter(FakeCompleter):
+    """Also records the keyword arguments of every call (the settings generate passes)."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.kwargs: list[dict] = []
+
+    def __call__(self, prompt, **kwargs):
+        self.kwargs.append(kwargs)
+        return super().__call__(prompt)
+
+
+def prefix_results(files, k):
+    """Keep only the rows of rank 1..k in the results file (an exploratory prefix set)."""
+    rows = [r for r in read(files["results_file"]) if int(r["rank"]) <= k]
+    write_csv(files["results_file"], HEADER, [list(r.values()) for r in rows])
+
+
+def test_default_run_passes_no_settings_to_the_completer(files):
+    completer = KwargsCompleter()
+    run(files, completer)
+    assert completer.kwargs and all(kw == {} for kw in completer.kwargs)
+
+
+def test_chosen_model_is_sent_and_recorded(files):
+    completer = KwargsCompleter()
+    run(
+        files,
+        completer,
+        model="weak-model",
+        reasoning_effort=None,
+        seed=7,
+        price=(1.0, 2.0),
+        strict_fingerprint=False,
+    )
+    assert all(
+        kw == {"model": "weak-model", "reasoning_effort": None, "seed": 7}
+        for kw in completer.kwargs
+    )
+    start = journal_entries(files)[0]
+    (record,) = runs(files)
+    for entry in (start, record):
+        assert (entry["model"], entry["reasoning_effort"], entry["seed"]) == ("weak-model", None, 7)
+        assert entry["temperature"] == LLM_TEMPERATURE
+    expected = (record["prompt_tokens"] * 1.0 + record["completion_tokens"] * 2.0) / 1_000_000
+    assert record["cost_usd"] == pytest.approx(expected)
+    assert record["price_per_mtok"] == [1.0, 2.0]
+    assert sum(s["cost_usd"] for s in record["by_strategy"].values()) == pytest.approx(expected)
+
+
+def test_fingerprint_change_recorded_when_not_strict(files):
+    run(files, FakeCompleter(fingerprints={3: "fp_b"}), strict_fingerprint=False)
+    calls = len(QUESTIONS) * (len(STRATEGIES) + 1)
+    assert len(read(files["out_file"])) == len(QUESTIONS) * len(STRATEGIES)
+    (record,) = runs(files)
+    assert record["system_fingerprints"] == {"fp_a": calls - 1, "fp_b": 1}
+    assert record["system_fingerprint"] is None  # no single backend configuration
+    assert record["strict_fingerprint"] is False
+
+
+def test_fingerprint_change_stops_when_strict(files):
+    with pytest.raises(RuntimeError, match="system_fingerprint"):
+        run(files, FakeCompleter(fingerprints={3: "fp_b"}))
+    assert not files["out_file"].exists() and not files["control_file"].exists()
+
+
+def test_not_strict_still_stops_on_another_model(files):
+    with pytest.raises(RuntimeError, match="models"):
+        run(files, FakeCompleter(models={2: "other"}), strict_fingerprint=False)
+
+
+def test_prefix_set_needs_its_k(files):
+    prefix_results(files, 1)
+    with pytest.raises(ValueError, match=f"ranks 1-{TOP_K}"):
+        run(files)  # the default k stays TOP_K: a prefix set never passes by accident
+    files["runs_file"].unlink(missing_ok=True)
+    completer = FakeCompleter()
+    run(files, completer, record=False, k=1)
+    assert all(len(r["sources"].split(";")) == 1 for r in read(files["out_file"]))
+    chunks = {chunk_id("C1", TOP_K): {"text": f"C1 text {TOP_K}"}}
+    assert completer.calls[0] == messages(
+        QUESTIONS["Q001"], context([chunk_id("C1", TOP_K)], chunks)
+    )
+    assert runs(files)[0]["top_k"] == 1
+
+
+def test_ranked_results_k_parameter(files):
+    from evaluate_retrieval import ranked_results
+
+    prefix_results(files, 3)
+    chunks = {
+        c["chunk_id"]: c
+        for f in files["chunk_files"].values()
+        for c in map(json.loads, f.read_text().splitlines())
+    }
+    grouped = ranked_results(files["results_file"], list(QUESTIONS), STRATEGIES, chunks, k=3)
+    assert all(len(g) == 3 for g in grouped.values())
+    with pytest.raises(ValueError, match=f"ranks 1-{TOP_K}"):
+        ranked_results(files["results_file"], list(QUESTIONS), STRATEGIES, chunks)
+
+
+def test_retrieval_step_names_the_record_to_check(files):
+    record_retrieval(files)
+    lines = files["retrieval_runs_file"].read_text().replace('"retrieve"', '"explore_prefix"')
+    files["retrieval_runs_file"].write_text(lines)
+    with pytest.raises(RuntimeError, match="has no retrieve run"):
+        run(files, record=False)
+    run(files, record=False, retrieval_step="explore_prefix")
+    assert runs(files)[0]["retrieval_step"] == "explore_prefix"
+
+
+def test_without_control_no_k0(files):
+    completer = FakeCompleter()
+    run(files, completer, with_control=False)
+    assert len(completer.calls) == len(QUESTIONS) * len(STRATEGIES)
+    assert not files["control_file"].exists()
+    (record,) = runs(files)
+    assert record["control_answers"] == 0
+    assert set(record["by_strategy"]) == set(STRATEGIES)
+    assert set(record["outputs_sha256"]) == {"generated_answers.csv", "generation_journal.jsonl"}
+
+
+def test_model_change_message_names_the_chosen_model(files):
+    with pytest.raises(RuntimeError, match="the model behind weak-model changed"):
+        run(
+            files,
+            KwargsCompleter(),
+            created=FakeCreated(CREATED, CREATED + 1),
+            model="weak-model",
+            reasoning_effort=None,
+        )
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"k": 1},
+        {"model": "weak-model"},
+        {"reasoning_effort": None},
+        {"seed": 1},
+        {"price": (1.0, 2.0)},
+        {"retrieval_step": "explore_prefix"},
+        {"with_control": False},
+        {"strict_fingerprint": False},
+    ],
+)
+def test_main_answers_only_with_the_pinned_settings(files, changed):
+    """The main answer file is written only with the defaults (TOP_K, LLM_MODEL, ... ADR 0033)."""
+    import config
+
+    completer = FakeCompleter()
+    with pytest.raises(ValueError, match="main answer file"):
+        run(files, completer, out_file=config.GENERATED_ANSWERS_FILE, **changed)
+    assert completer.calls == []

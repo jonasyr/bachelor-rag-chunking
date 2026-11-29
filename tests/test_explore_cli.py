@@ -50,7 +50,7 @@ def test_reanalyse_returns_block(inputs, tmp_path):
     assert result["label"] == "explorativ"
 
 
-@pytest.mark.parametrize("mode", ["generate", "rate", "ragas", "analyse"])
+@pytest.mark.parametrize("mode", ["rate", "ragas", "analyse"])
 def test_stress_modes_not_yet_implemented(mode):
     with pytest.raises(NotImplementedError, match="PR B"):
         explore.main(["--mode", mode])

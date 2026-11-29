@@ -687,7 +687,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 29.11.2026: `reanalyse`, `preflight` und `prepare` umgesetzt, übriger Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 29.11.2026: `reanalyse`, `preflight`, `prepare` und `generate` umgesetzt, übriger Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -753,8 +753,28 @@ Ordner und erst am Ende umbenannt) und prüft vorher, dass Fragen und Ground Tru
   (`retrieved_results.csv` des Sets), `condition`, `k` und `source_sha256` (die `retrieved_results.csv` des
   Hauptlaufs). Einen `retrieve`- oder `generate`-Eintrag gibt es nicht: diese Schritte liefen für das Set nicht.
 
-Danach kommen Antworten, die Bewertung des Sprachmodells und `ragas_scores.csv` mit ihren Einträgen hinzu (Modi
-`generate`, `rate`, `ragas`).
+`explore.py --mode generate --condition NAME` schreibt `generated_answers.csv` (nur `mini-k5` auch
+`generated_answers_control.csv` mit K0, Closed-Book-Prompt), `generation_journal.jsonl` und einen `generate`-Eintrag
+in `runs.jsonl`, im Format des Hauptlaufs ([Laufprotokoll](#laufprotokoll)); `sources` nennt die k Chunks des Präfixes.
+Kopf des Journals und Eintrag tragen das tatsächlich verwendete `model`, `reasoning_effort` (`null` beim schwachen
+Modell: das Feld wird nicht gesendet) und `seed`, `cost_usd` zum Preis des Modells der Bedingung, und zusätzlich
+`top_k`, `retrieval_step` (`explore_prefix`), `with_control`, `strict_fingerprint`, `price_per_mtok` (Eingabe, Ausgabe
+in USD je 1 Mio. Tokens), `condition` und `label` (`explorativ`); beim schwachen Modell (`strict_fingerprint`
+`false`) zählt `system_fingerprints` die Antworten je gemeldetem Fingerprint (`system_fingerprint` ist dann `null`,
+sobald es mehrere gab). Diese Felder fehlen im Eintrag des Hauptlaufs; mit den Standardwerten schreibt `generate.py`
+Journal und Eintrag unverändert (der Hauptlauf verweigert andere Werte). Vor dem ersten bezahlten Aufruf prüft
+`generate`: `preflight.json` liegt vor und nennt die Bedingung; das Modell hat dieselbe Erstellzeit wie dort; das
+`source_sha256` des `explore_prefix`-Eintrags gleicht der Ausgabe des letzten `retrieve`-Eintrags des Hauptlaufs; alle
+Bedingungen des schwachen Modells laufen mit demselben Modell.
+
+`preflight.json` (`config.STRESS_PREFLIGHT_FILE`, im Ordner der Sets; `explore.py --mode preflight` überschreibt es):
+`label` (`explorativ`), `time` (UTC, ISO 8601), `luna_changed`, `judge_changed`, `weak_model` (das schwache Modell
+oder das Ersatzmodell, das alle `mini-*`-Bedingungen verwenden), `estimate_usd`, `conditions`, `rerate_main_k5`,
+`created` (je Modell Erstellzeit im Hauptlauf und jetzt) und `estimate` (Zeilen je Bedingung, `raw_usd`,
+`total_usd`).
+
+Danach kommen die Bewertung des Sprachmodells und `ragas_scores.csv` mit ihren Einträgen hinzu (Modi `rate`,
+`ragas`).
 
 ## Pilot-Sets
 

@@ -9,24 +9,31 @@ another checkout (e.g. the one that holds the main run) while the code runs from
 
 Stress test (`explore_sets`): `--mode preflight` makes free lookups only (creation times of
 the answer model, the judge and the weak model against the main run's records) and prints a
-cost estimate; `--mode prepare` creates the set folder of one condition (`--condition NAME`) or
-of every condition below `config.EXPLORE_DIR` (`--sets DIR` elsewhere). The modes generate,
-rate, ragas and analyse follow.
+cost estimate, and stores its result in `preflight.json` of the sets folder; `--mode prepare`
+creates the set folder of one condition (`--condition NAME`) or of every condition below
+`config.EXPLORE_DIR` (`--sets DIR` elsewhere); `--mode generate --condition NAME` writes the
+condition's answers into its set (`generate_condition`). The modes rate, ragas and analyse
+follow.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
-       uv run python src/explore.py --mode preflight [--root DIR]
+       uv run python src/explore.py --mode preflight [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode prepare [--condition NAME] [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode generate --condition NAME [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import sys
 from pathlib import Path
+from typing import Any
 
 import analysis_data
 import explore_report
 import explore_sets
+import generate
+import llm_client
 from config import (
     CHUNK_FILES,
     CONTROL_CHUNK_FILES,
@@ -39,6 +46,7 @@ from config import (
     QUERY_EMBEDDINGS_FILE,
     ROOT,
     STRATEGY_IDS,
+    STRESS_PREFLIGHT_FILE,
     TABLES_DIR,
 )
 from embed import load_jsonl
@@ -121,6 +129,34 @@ def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
     return block
 
 
+def generate_condition(
+    name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> int:
+    """Generate the answers of condition `name` into its set folder (`generate.generate` on
+    `generate.pilot_paths`); return the number of answers. Model, reasoning effort, seed,
+    price, k, K0 and fingerprint policy come from the condition of the stored preflight
+    (`explore_sets.generation_condition`, checked before any paid call); the ranking is the
+    set's prefix of the main top-k (`explore_prefix`), the chunk files those below `root`."""
+    cond = explore_sets.generation_condition(name, sets_dir, root, client)
+    model = cond["model"]
+    paths: dict[str, Any] = generate.pilot_paths(sets_dir / name) | {"legacy_retrieval": False}
+    return generate.generate(
+        functools.partial(llm_client.complete, client=client),
+        lambda: llm_client.model_created(client, model=model),
+        chunk_files={k: root / p.relative_to(ROOT) for k, p in CHUNK_FILES.items()},
+        **paths,
+        model=model,
+        reasoning_effort=cond["reasoning_effort"],
+        seed=cond["seed"],
+        price=cond["price"],
+        retrieval_step=explore_sets.PREFIX_STEP,
+        with_control=cond["with_control"],
+        strict_fingerprint=cond["strict_fingerprint"],
+        k=cond["k"],
+        extra={"condition": name, "label": "explorativ"},
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -131,12 +167,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--condition",
         choices=sorted(explore_sets.conditions(luna_k5=True)),
-        help="prepare: one condition (default: every condition of explore_sets.CONDITIONS)",
+        help="prepare: one condition (default: every condition of explore_sets.CONDITIONS); "
+        "generate: the condition (required)",
     )
-    p.add_argument("--sets", type=Path, default=EXPLORE_DIR, help="prepare: folder of the sets")
+    p.add_argument("--sets", type=Path, default=EXPLORE_DIR, help="folder of the sets")
     args = p.parse_args(argv)
     if args.mode == "preflight":
-        explore_sets.preflight(root=args.root)
+        explore_sets.preflight(root=args.root, out_file=args.sets / STRESS_PREFLIGHT_FILE.name)
+        return 0
+    if args.mode == "generate":
+        if not args.condition:
+            p.error("--mode generate needs --condition NAME")
+        count = generate_condition(args.condition, sets_dir=args.sets, root=args.root)
+        print(f"{args.condition}: {count} answers -> {args.sets / args.condition}")
         return 0
     if args.mode == "prepare":
         for name in [args.condition] if args.condition else sorted(explore_sets.CONDITIONS):
@@ -145,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode != "reanalyse":
         raise NotImplementedError(
             f"--mode {args.mode}: not built yet (PR B, ADR 0052); "
-            "reanalyse, preflight and prepare exist"
+            "reanalyse, preflight, prepare and generate exist"
         )
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:
