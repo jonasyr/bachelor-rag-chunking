@@ -1,0 +1,30 @@
+\begin{table}[htbp]
+\caption{Übereinstimmung der Bewertung mit der LLM-Gegenprobe}
+\label{tab:agreement_llm}
+\begin{tabular}{lrrrr}
+\toprule
+Merkmal & n & Übereinstimmung & AC1/AC2 [KI] & α [KI] \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Prüffragen}} \\
+Ablehnung (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,92 [−0,01; 1,00] \\
+Kernaussage falsch (AC1) & 72 & 0,97 & 0,97 [0,93; 1,00] & −0,01 [−0,03; 0,00] \\
+Anderer Fehler (AC1) & 72 & 0,96 & 0,96 [0,88; 1,00] & −0,01 [−0,05; 0,00] \\
+Durch Passagen gestützt (AC2) & 72 & 0,99 & 0,99 [0,98; 1,00] & 0,88 [0,00; 1,00] \\
+Halluzination (AC2) & 72 & 0,96 & 0,98 [0,96; 1,00] & 0,66 [−0,02; 1,00] \\
+Frage beantwortet (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,93 [0,79; 1,00] \\
+Direkt (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,93 [0,66; 1,00] \\
+Wortreich (AC1) & 72 & 0,99 & 0,99 [0,96; 1,00] & 0,00 [−0,02; 0,00] \\
+\addlinespace
+\multicolumn{5}{@{}l}{\textit{Kernpunkte}} \\
+Kernpunkte (AC1) & 177 & 0,94 & 0,91 [0,83; 0,96] & 0,81 [0,65; 0,92] \\
+\addlinespace
+\multicolumn{5}{@{}l}{\textit{Kriterien}} \\
+Korrektheit (AC2) & 72 & 0,92 & 0,94 [0,88; 0,99] & 0,60 [−0,06; 0,89] \\
+Vollständigkeit (AC2) & 72 & 0,88 & 0,86 [0,71; 0,96] & 0,80 [0,57; 0,95] \\
+Quellenbezug (AC2) & 72 & 0,99 & 0,99 [0,98; 1,00] & 0,88 [0,00; 1,00] \\
+Halluzinationsfreiheit (AC2) & 72 & 0,96 & 0,98 [0,96; 1,00] & 0,66 [−0,02; 1,00] \\
+Verständlichkeit (AC2) & 72 & 0,96 & 0,98 [0,95; 1,00] & 0,90 [0,55; 1,00] \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Erstbewertung durch Jonas und Bewertung der Prüffragen durch das Modell gpt-6-sol (LLM-Gegenprobe, ohne Kenntnis der Erstbewertung) derselben 72 Antworten (24 Fragen, je C1 bis C3). n: Antworten, bei den Kernpunkten alle Kernpunkt-Markierungen. AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: mit ordinalen Gewichten für „Durch Passagen gestützt“, „Halluzination“ und die Kriterien. α: Krippendorffs Alpha, ordinal. Intervalle: Perzentil-Bootstrap über die Fragen (2000 Wiederholungen, 95 \%-Niveau). Bei α blieben bis zu 729 Stichproben unberücksichtigt, in denen α nicht bestimmbar war.}
+\end{table}

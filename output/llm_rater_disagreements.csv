@@ -1,0 +1,47 @@
+code,question_id,field,first,second
+Q004-C,Q004,core_wrong,no,yes
+Q004-C,Q004,correctness,2,0
+Q005-A,Q005,core_wrong,no,yes
+Q005-A,Q005,point 2,missing,covered
+Q005-A,Q005,correctness,2,0
+Q005-A,Q005,completeness,0,1
+Q005-C,Q005,wordy,yes,no
+Q005-C,Q005,point 2,missing,covered
+Q005-C,Q005,clarity,1,2
+Q006-B,Q006,point 3,missing,covered
+Q006-B,Q006,completeness,1,2
+Q006-C,Q006,point 3,missing,covered
+Q006-C,Q006,completeness,1,2
+Q017-A,Q017,hallucination,none,minor
+Q017-A,Q017,point 1,covered,missing
+Q017-A,Q017,completeness,2,1
+Q017-A,Q017,no_hallucination,2,1
+Q017-B,Q017,hallucination,none,minor
+Q017-B,Q017,no_hallucination,2,1
+Q020-C,Q020,point 1,covered,missing
+Q020-C,Q020,completeness,2,1
+Q029-A,Q029,point 3,covered,missing
+Q030-B,Q030,other_error,yes,no
+Q030-B,Q030,hallucination,minor,substantive
+Q030-B,Q030,point 1,covered,missing
+Q030-B,Q030,correctness,1,2
+Q030-B,Q030,completeness,1,0
+Q030-B,Q030,no_hallucination,1,0
+Q035-A,Q035,grounded,some,all
+Q035-A,Q035,point 1,covered,missing
+Q035-A,Q035,completeness,2,0
+Q035-A,Q035,groundedness,1,2
+Q036-C,Q036,answers_question,no,yes
+Q036-C,Q036,clarity,0,1
+Q040-B,Q040,direct,no,yes
+Q040-B,Q040,clarity,1,2
+Q040-C,Q040,declines,yes,no
+Q040-C,Q040,correctness,1,2
+Q042-A,Q042,other_error,no,yes
+Q042-A,Q042,correctness,2,1
+Q042-B,Q042,other_error,no,yes
+Q042-B,Q042,correctness,2,1
+Q045-A,Q045,point 1,covered,missing
+Q045-A,Q045,completeness,2,0
+Q045-C,Q045,point 1,covered,missing
+Q045-C,Q045,completeness,2,0
