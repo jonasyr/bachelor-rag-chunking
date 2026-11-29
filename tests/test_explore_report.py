@@ -1,6 +1,7 @@
 """Exploratory tables, figures and explore.json of the re-analysis (ADR 0052); no API."""
 
 import json
+import re
 
 import pytest
 from test_explore_retrieval import WANTED, chunks_for
@@ -102,6 +103,21 @@ def test_tables_written_and_labelled_explorativ(block, tmp_path):
         text = p.read_text(encoding="utf-8")
         assert "explorativ" in text, p.name
         assert text.startswith(r"\begin{table}")
+
+
+# The longest title that still fits one line of the thesis' list of tables is about 87
+# characters; a wrapped entry fails PaperLab's `links` check (its last word lands on no page).
+MAX_TITLE = 80
+
+
+def test_table_titles_fit_one_line_of_the_list(block, tmp_path):
+    for p in write_tables(block, tmp_path):
+        title = re.search(r"\\caption\{([^}]*)\}", p.read_text(encoding="utf-8")).group(1)
+        assert len(title) <= MAX_TITLE, (p.name, len(title))
+        assert title.endswith("(explorativ)"), p.name
+        # the dots of a capital umlaut lift the caption's ink above the cap height, which
+        # PaperLab's `gleitumfeld` reads as a float-to-float gap 1.5 bp too small
+        assert not set(title) & set("ÄÖÜ"), p.name
 
 
 def test_equivalence_table_has_both_score_sets(block, tmp_path):

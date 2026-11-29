@@ -292,8 +292,7 @@ def _equivalence_table(block: dict) -> str:
     alpha = fmt_de(ANALYSIS_ALPHA, 2)
     return latex_table(
         "explore_equivalence",
-        "Äquivalenztest (TOST) und kleinster nachweisbarer Unterschied des Gesamtwerts "
-        "(explorativ)",
+        "Gleichwertigkeitstest (TOST) des Gesamtwerts (explorativ)",
         header,
         rows,
         "l" + "r" * (columns - 1),
@@ -358,7 +357,7 @@ def _cases_table(block: dict) -> str:
     source = SCORE_SETS.get(block["cases_source"], DASH)
     return latex_table(
         "explore_cases",
-        "Fallbeispiele: Fragen mit der größten Spannweite des Gesamtwerts (explorativ)",
+        "Fallbeispiele mit der größten Spannweite des Gesamtwerts (explorativ)",
         header,
         rows,
         "l" + "r" * (1 + 2 * n),
@@ -515,14 +514,11 @@ def _equivalence(block: dict, path: Path) -> Path:
 def _winloss(block: dict, path: Path) -> Path:
     """Per pair a stacked bar: questions the first strategy wins (its colour), ties (grey),
     questions the second wins (its colour); counts in the segments; one panel per score set.
-    The legend sits in its own row above the panels, so it never meets their titles."""
+    The legend sits outside above the panels, so it never meets their titles, and flush with the
+    top edge (no white band between caption and figure, IU 6 pt)."""
     sets = list(block["answers"])
-    fig = plt.figure(figsize=(WIDTH, 6.0 * CM))
-    grid = fig.add_gridspec(2, len(sets), height_ratios=[1, 7])
-    legend_ax = fig.add_subplot(grid[0, :])
-    legend_ax.axis("off")
-    axes = [fig.add_subplot(grid[1, 0])]
-    axes += [fig.add_subplot(grid[1, i], sharey=axes[0]) for i in range(1, len(sets))]
+    fig, grid = plt.subplots(1, len(sets), sharey=True, figsize=(WIDTH, 6.0 * CM), squeeze=False)
+    axes = list(grid[0])
     for ax, name in zip(axes, sets, strict=True):
         n_max = 0
         for y, (a, b) in enumerate(PAIRS):
@@ -553,7 +549,8 @@ def _winloss(block: dict, path: Path) -> Path:
     _mark_explorative(axes[-1])
     handles = [Patch(color=FIGURE_COLORS[s], label=f"{s} besser") for s in STRATEGY_IDS]
     handles.append(Patch(color=FIGURE_GRID, label="Gleichstand"))
-    legend_ax.legend(handles=handles, loc="center", ncols=len(handles), borderaxespad=0)
+    fig.legend(handles=handles, loc="outside upper center", ncols=len(handles), borderaxespad=0,
+               borderpad=0)  # fmt: skip
     return _save(fig, path)
 
 
