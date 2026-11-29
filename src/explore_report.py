@@ -28,17 +28,49 @@ from config import (  # noqa: E402
     CONTROL_STRATEGIES,
     EXPLORE_CASES,
     EXPLORE_KS,
+    EXPLORE_LEVEL_DECIMALS,
+    EXPLORE_PARAM_DECIMALS,
     EXPLORE_POWER,
     EXPLORE_TOKEN_BUDGETS,
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
     FIGURE_COLORS,
+    FIGURE_CONTROL_DASH,
+    FIGURE_EXPLORE_AXIS_DECIMALS,
+    FIGURE_EXPLORE_BAR_EDGE_WIDTH,
+    FIGURE_EXPLORE_BAR_HEIGHT,
+    FIGURE_EXPLORE_DIFF_MARKER,
+    FIGURE_EXPLORE_DIFF_PAD,
+    FIGURE_EXPLORE_DIFF_TICK,
+    FIGURE_EXPLORE_FOREST_TOP_PAD,
+    FIGURE_EXPLORE_KNOCKOUT,
+    FIGURE_EXPLORE_LEGEND_COLUMNS,
+    FIGURE_EXPLORE_LEGEND_LOC,
+    FIGURE_EXPLORE_LOG_PAD,
+    FIGURE_EXPLORE_MARGIN_LABEL_GAP,
+    FIGURE_EXPLORE_MARGIN_LABEL_ROOM,
+    FIGURE_EXPLORE_MARKER_EDGE_WIDTH,
+    FIGURE_EXPLORE_MIN_LABELLED_COUNT,
+    FIGURE_EXPLORE_PANEL_HEIGHT_CM,
+    FIGURE_EXPLORE_REFERENCE_DASH,
+    FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET,
+    FIGURE_EXPLORE_REFERENCE_WIDTH,
+    FIGURE_EXPLORE_ROW_PAD,
+    FIGURE_EXPLORE_TOP_LEGEND_LOC,
+    FIGURE_EXPLORE_TOP_LEGEND_PAD,
+    FIGURE_EXPLORE_UNIT_TICK,
+    FIGURE_EXPLORE_VALUE_LABEL_OFFSET,
+    FIGURE_EXPLORE_VALUE_LABEL_PAD,
+    FIGURE_EXPLORE_ZERO_WIDTH,
     FIGURE_GRID,
     FIGURE_INK,
+    FIGURE_LINE_WIDTH,
+    FIGURE_MARKER_SIZE,
     FIGURE_MARKERS,
     FIGURE_MUTED,
     RELEVANCE_MIN_OVERLAP,
     REPORT_DECIMALS,
+    RUBRIC_MAX_SCORE,
     STRATEGY_IDS,
     TOP_K,
 )
@@ -67,9 +99,6 @@ SCORE_SETS = {
 SCORE_SET_SHORT = {"hybrid": "Gemischter Satz", "llm": "Nur Sprachmodell"}
 METRIC_LABELS = {"recall": "Recall@k", "hit": "Hit@k", "reciprocal_rank": "MRR@k", "ndcg": "nDCG@k"}
 EXPLORATIVE = "Explorativ, nicht vorregistriert (ADR 0052)"
-K1_DASH = (0, (4, 2))  # dashed line of the control K1
-LINE_WIDTH = 1.5
-MARKER_SIZE = 5
 
 
 def pair_key(a: str, b: str) -> str:
@@ -209,7 +238,8 @@ def _retrieval_table(block: dict) -> str:
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Mittelwerte über {r['n_questions']} Fragen, Hauptregel der Relevanz, "
-        "exakte Kosinus-Suche über alle Chunks; bei k = 5 dieselben Werte wie die Hauptauswertung. "
+        f"exakte Kosinus-Suche über alle Chunks; bei k = {TOP_K} dieselben Werte wie die "
+        "Hauptauswertung. "
         "W: Kendalls W des Friedman-Tests über C1 bis C3, p unkorrigiert; K1 ist die Kontrolle.",
     )
 
@@ -243,13 +273,13 @@ def _yes(flag: bool) -> str:
 
 
 def _margin(m: float) -> str:
-    return "±" + fmt_de(m, 2).rstrip("0").rstrip(",")
+    return "±" + fmt_de(m, EXPLORE_PARAM_DECIMALS).rstrip("0").rstrip(",")
 
 
 def _equivalence_table(block: dict) -> str:
     margins = EXPLORE_TOST_MARGINS
     columns = 4 + len(margins) + 2
-    level = fmt_de(100 * EXPLORE_TOST_LEVEL, 0)
+    level = fmt_de(100 * EXPLORE_TOST_LEVEL, EXPLORE_LEVEL_DECIMALS)
     header = (
         rf"& & & \multicolumn{{{len(margins)}}}{{c}}{{Gleichwertig bei}} & "
         r"\multicolumn{2}{c}{MDE} & \\"
@@ -288,18 +318,17 @@ def _equivalence_table(block: dict) -> str:
                     str(t["n"]),
                 ]
             )
-    power = fmt_de(EXPLORE_POWER, 2)
-    alpha = fmt_de(ANALYSIS_ALPHA, 2)
+    power = fmt_de(EXPLORE_POWER, EXPLORE_PARAM_DECIMALS)
+    alpha = fmt_de(ANALYSIS_ALPHA, EXPLORE_PARAM_DECIMALS)
     return latex_table(
         "explore_equivalence",
-        "Äquivalenztest (TOST) und kleinster nachweisbarer Unterschied des Gesamtwerts "
-        "(explorativ)",
+        "Gleichwertigkeitstest (TOST) des Gesamtwerts (explorativ)",
         header,
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Differenz: Mittel der gepaarten Differenzen erste minus zweite Strategie "
-        f"(Skala 0 bis 2) mit {level}-%-Bootstrap-Intervall; gleichwertig, wenn das Intervall "
-        "ganz innerhalb der Grenze liegt (zwei einseitige Tests bei α = "
+        f"(Skala 0 bis {RUBRIC_MAX_SCORE}) mit {level}-%-Bootstrap-Intervall; gleichwertig, wenn "
+        "das Intervall ganz innerhalb der Grenze liegt (zwei einseitige Tests bei α = "
         f"{alpha}; Grenzen nachträglich gewählt). MDE: kleinster nachweisbarer mittlerer "
         f"Unterschied bei Teststärke {power} und α = {alpha}, einzeln und mit Bonferroni über "
         f"{len(PAIRS)} Paare.",
@@ -358,28 +387,23 @@ def _cases_table(block: dict) -> str:
     source = SCORE_SETS.get(block["cases_source"], DASH)
     return latex_table(
         "explore_cases",
-        "Fallbeispiele: Fragen mit der größten Spannweite des Gesamtwerts (explorativ)",
+        "Fallbeispiele mit der größten Spannweite des Gesamtwerts (explorativ)",
         header,
         rows,
         "l" + "r" * (1 + 2 * n),
         f"{EXPLORATIVE}. Die {len(rows)} Fragen mit der größten Spannweite (Maximum minus "
         f"Minimum) des Gesamtwerts über C1 bis C3, Werte aus: {source}; bei gleicher Spannweite "
         "nach Frage-ID. Rang: Position des ersten relevanten Chunks in der vollständigen "
-        "Rangliste (Hauptregel der Relevanz); Ränge über 5 lagen nicht im Kontext der Antwort.",
+        f"Rangliste (Hauptregel der Relevanz); Ränge über {TOP_K} lagen nicht im Kontext der "
+        "Antwort.",
     )
 
 
 def write_tables(block: dict, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    tables = {
-        "explore_retrieval_k.tex": _retrieval_table,
-        "explore_budget.tex": _budget_table,
-        "explore_equivalence.tex": _equivalence_table,
-        "explore_winloss.tex": _winloss_table,
-        "explore_cases.tex": _cases_table,
-    }
+    builders = [_retrieval_table, _budget_table, _equivalence_table, _winloss_table, _cases_table]
     paths = []
-    for name, build in tables.items():
+    for name, build in zip(TABLE_NAMES, builders, strict=True):
         path = out_dir / name
         path.write_text(build(block), encoding="utf-8")
         paths.append(path)
@@ -391,13 +415,14 @@ def write_tables(block: dict, out_dir: Path) -> list[Path]:
 
 def _line(ax, xs: list, ys: list, key: str) -> None:
     """A strategy's curve: C1-C3 solid with their marker, the control K1 grey and dashed."""
-    style = {"color": FIGURE_COLORS[key], "linewidth": LINE_WIDTH, "label": key, "zorder": 3}
+    style = {"color": FIGURE_COLORS[key], "linewidth": FIGURE_LINE_WIDTH, "label": key, "zorder": 3}
     if key == K1:
-        style |= {"linestyle": K1_DASH, "label": "K1 (Kontrolle)", "zorder": 2}
+        style |= {"linestyle": FIGURE_CONTROL_DASH, "label": "K1 (Kontrolle)", "zorder": 2}
     else:
         style |= {
-            "marker": FIGURE_MARKERS[key], "markersize": MARKER_SIZE,
-            "markeredgecolor": "white", "markeredgewidth": 0.6,
+            "marker": FIGURE_MARKERS[key], "markersize": FIGURE_MARKER_SIZE,
+            "markeredgecolor": FIGURE_EXPLORE_KNOCKOUT,
+            "markeredgewidth": FIGURE_EXPLORE_MARKER_EDGE_WIDTH,
         }  # fmt: skip
     ax.plot(xs, ys, **style)
 
@@ -407,7 +432,7 @@ def _log_ticks(ax, values: list, labels: list[str]) -> None:
     ax.xaxis.set_major_locator(FixedLocator(values))
     ax.xaxis.set_minor_locator(NullLocator())
     ax.set_xticks(values, labels)
-    ax.set_xlim(values[0] / 1.12, values[-1] * 1.12)
+    ax.set_xlim(values[0] / FIGURE_EXPLORE_LOG_PAD, values[-1] * FIGURE_EXPLORE_LOG_PAD)
 
 
 def _mark_explorative(ax) -> None:
@@ -417,8 +442,8 @@ def _mark_explorative(ax) -> None:
 
 def _unit_axis(ax) -> None:
     ax.set_ylim(0, 1.0)
-    ax.yaxis.set_major_locator(MultipleLocator(0.2))
-    _de_axis(ax.yaxis, 1)
+    ax.yaxis.set_major_locator(MultipleLocator(FIGURE_EXPLORE_UNIT_TICK))
+    _de_axis(ax.yaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
     _ygrid(ax)
 
 
@@ -428,10 +453,13 @@ def _recall_k(block: dict, path: Path) -> Path:
     r = block["retrieval"]
     ks = r["ks"]
     fig, ax = plt.subplots()
-    ax.axvline(TOP_K, color=FIGURE_MUTED, linewidth=0.8, linestyle=(0, (1, 2)), zorder=1)
+    ax.axvline(
+        TOP_K, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
+        linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1,
+    )  # fmt: skip
     ax.annotate(
-        f"k = {TOP_K} (Hauptlauf)", (TOP_K, 1.0), xytext=(3, -2), textcoords="offset points",
-        ha="left", va="top", color=FIGURE_MUTED,
+        f"k = {TOP_K} (Hauptlauf)", (TOP_K, 1.0), xytext=FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET,
+        textcoords="offset points", ha="left", va="top", color=FIGURE_MUTED,
     )  # fmt: skip
     for s in STRATEGIES:
         _line(ax, ks, [r["means"][s][k]["recall"] for k in ks], s)
@@ -440,7 +468,7 @@ def _recall_k(block: dict, path: Path) -> Path:
     ax.set_xlabel("k (Zahl der abgerufenen Chunks, logarithmische Achse)")
     ax.set_ylabel("Recall@k (Mittelwert)")
     _mark_explorative(ax)
-    ax.legend(loc="lower right", ncols=2)
+    ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
     return _save(fig, path)
 
 
@@ -456,7 +484,7 @@ def _budget(block: dict, path: Path) -> Path:
     ax.set_xlabel("Kontextbudget (Tokens, logarithmische Achse)")
     ax.set_ylabel("Recall bei Budget (Mittelwert)")
     _mark_explorative(ax)
-    ax.legend(loc="lower right", ncols=2)
+    ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
     return _save(fig, path)
 
 
@@ -469,39 +497,48 @@ def _equivalence(block: dict, path: Path) -> Path:
     band, outer margin dotted, both labelled directly; one panel per score set, side by side."""
     sets = list(block["answers"])
     inner, outer = min(EXPLORE_TOST_MARGINS), max(EXPLORE_TOST_MARGINS)
-    level = fmt_de(100 * EXPLORE_TOST_LEVEL, 0)
-    fig, axes = plt.subplots(1, len(sets), sharey=True, figsize=(WIDTH, 6.0 * CM), squeeze=False)
-    limit = outer + 0.1
-    bottom = len(PAIRS) - 0.15  # room for the margin labels below the last pair
+    level = fmt_de(100 * EXPLORE_TOST_LEVEL, EXPLORE_LEVEL_DECIMALS)
+    height = FIGURE_EXPLORE_PANEL_HEIGHT_CM * CM
+    fig, axes = plt.subplots(1, len(sets), sharey=True, figsize=(WIDTH, height), squeeze=False)
+    limit = outer + FIGURE_EXPLORE_DIFF_PAD
+    bottom = len(PAIRS) - FIGURE_EXPLORE_MARGIN_LABEL_ROOM  # room for the margin labels
+    gap, rise = FIGURE_EXPLORE_MARGIN_LABEL_GAP
     for ax, name in zip(axes[0], sets, strict=True):
         ax.axvspan(-inner, inner, color=FIGURE_GRID, linewidth=0, zorder=0)
         for m in (-outer, outer):
-            ax.axvline(m, color=FIGURE_MUTED, linewidth=0.8, linestyle=(0, (1, 2)), zorder=1)
-        ax.axvline(0, color=FIGURE_MUTED, linewidth=0.6, zorder=1)
-        ax.text(inner - 0.005, bottom - 0.05, f"Grenze {_margin(inner)}", ha="right",
+            ax.axvline(m, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
+                       linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1)  # fmt: skip
+        ax.axvline(0, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_ZERO_WIDTH, zorder=1)
+        ax.text(inner - gap, bottom - rise, f"Grenze {_margin(inner)}", ha="right",
                 va="bottom", color=FIGURE_MUTED)  # fmt: skip
-        ax.text(outer + 0.005, bottom - 0.05, _margin(outer), ha="left", va="bottom",
+        ax.text(outer + gap, bottom - rise, _margin(outer), ha="left", va="bottom",
                 color=FIGURE_MUTED)  # fmt: skip
         for y, (a, b) in enumerate(PAIRS):
             t = block["answers"][name]["pairs"][pair_key(a, b)]["tost"]
-            ax.plot([t["low"], t["high"]], [y, y], color=FIGURE_INK, linewidth=LINE_WIDTH,
+            ax.plot([t["low"], t["high"]], [y, y], color=FIGURE_INK, linewidth=FIGURE_LINE_WIDTH,
                     solid_capstyle="butt", zorder=3)  # fmt: skip
-            ax.plot([t["mean_diff"]], [y], marker="o", markersize=MARKER_SIZE, color=FIGURE_INK,
-                    markeredgecolor="white", markeredgewidth=0.6, zorder=4)  # fmt: skip
+            ax.plot([t["mean_diff"]], [y], marker=FIGURE_EXPLORE_DIFF_MARKER,
+                    markersize=FIGURE_MARKER_SIZE, color=FIGURE_INK,
+                    markeredgecolor=FIGURE_EXPLORE_KNOCKOUT,
+                    markeredgewidth=FIGURE_EXPLORE_MARKER_EDGE_WIDTH, zorder=4)  # fmt: skip
             # the label box in the band's colour keeps the zero line from crossing the digits
             ax.annotate(
                 f"{_f(t['mean_diff'])} [{_f(t['low'])}; {_f(t['high'])}]",
                 (t["mean_diff"], y),
-                xytext=(0, 5),
+                xytext=FIGURE_EXPLORE_VALUE_LABEL_OFFSET,
                 textcoords="offset points",
                 ha="center",
                 va="bottom",
-                bbox={"boxstyle": "square,pad=0.1", "facecolor": FIGURE_GRID, "edgecolor": "none"},
+                bbox={
+                    "boxstyle": f"square,pad={FIGURE_EXPLORE_VALUE_LABEL_PAD}",
+                    "facecolor": FIGURE_GRID,
+                    "edgecolor": "none",
+                },
             )
         ax.set_xlim(-limit, limit)
-        ax.xaxis.set_major_locator(MultipleLocator(0.1))
-        _de_axis(ax.xaxis, 1)
-        ax.set_ylim(bottom, -0.6)
+        ax.xaxis.set_major_locator(MultipleLocator(FIGURE_EXPLORE_DIFF_TICK))
+        _de_axis(ax.xaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
+        ax.set_ylim(bottom, -FIGURE_EXPLORE_FOREST_TOP_PAD)
         ax.set_title(SCORE_SET_SHORT[name], loc="left", fontsize=plt.rcParams["font.size"])
         ax.set_xlabel(f"Differenz mit {level}-%-Intervall (Punkte)")
         ax.tick_params(axis="y", length=0)
@@ -514,14 +551,12 @@ def _equivalence(block: dict, path: Path) -> Path:
 def _winloss(block: dict, path: Path) -> Path:
     """Per pair a stacked bar: questions the first strategy wins (its colour), ties (grey),
     questions the second wins (its colour); counts in the segments; one panel per score set.
-    The legend sits in its own row above the panels, so it never meets their titles."""
+    The legend sits outside above the panels, so it never meets their titles, and flush with the
+    top edge (no white band between caption and figure, IU 6 pt)."""
     sets = list(block["answers"])
-    fig = plt.figure(figsize=(WIDTH, 6.0 * CM))
-    grid = fig.add_gridspec(2, len(sets), height_ratios=[1, 7])
-    legend_ax = fig.add_subplot(grid[0, :])
-    legend_ax.axis("off")
-    axes = [fig.add_subplot(grid[1, 0])]
-    axes += [fig.add_subplot(grid[1, i], sharey=axes[0]) for i in range(1, len(sets))]
+    height = FIGURE_EXPLORE_PANEL_HEIGHT_CM * CM
+    fig, grid = plt.subplots(1, len(sets), sharey=True, figsize=(WIDTH, height), squeeze=False)
+    axes = list(grid[0])
     for ax, name in zip(axes, sets, strict=True):
         n_max = 0
         for y, (a, b) in enumerate(PAIRS):
@@ -530,17 +565,18 @@ def _winloss(block: dict, path: Path) -> Path:
             n_max = max(n_max, p["tost"]["n"])
             left = 0
             for count, color, ink in (
-                (wl["wins"], FIGURE_COLORS[a], "white"),
+                (wl["wins"], FIGURE_COLORS[a], FIGURE_EXPLORE_KNOCKOUT),
                 (wl["ties"], FIGURE_GRID, FIGURE_INK),
-                (wl["losses"], FIGURE_COLORS[b], "white"),
+                (wl["losses"], FIGURE_COLORS[b], FIGURE_EXPLORE_KNOCKOUT),
             ):
-                ax.barh(y, count, left=left, height=0.62, color=color, edgecolor="white",
-                        linewidth=1.0)  # fmt: skip
-                if count >= 2:  # a one-question segment is too narrow for its digit
+                ax.barh(y, count, left=left, height=FIGURE_EXPLORE_BAR_HEIGHT, color=color,
+                        edgecolor=FIGURE_EXPLORE_KNOCKOUT,
+                        linewidth=FIGURE_EXPLORE_BAR_EDGE_WIDTH)  # fmt: skip
+                if count >= FIGURE_EXPLORE_MIN_LABELLED_COUNT:  # narrower: no room for a digit
                     ax.text(left + count / 2, y, str(count), ha="center", va="center", color=ink)
                 left += count
         ax.set_xlim(0, n_max)
-        ax.set_ylim(len(PAIRS) - 0.5, -0.5)
+        ax.set_ylim(len(PAIRS) - FIGURE_EXPLORE_ROW_PAD, -FIGURE_EXPLORE_ROW_PAD)
         ax.xaxis.get_major_locator().set_params(integer=True)
         ax.set_title(SCORE_SET_SHORT[name], loc="left", fontsize=plt.rcParams["font.size"])
         ax.set_xlabel("Zahl der Fragen")
@@ -552,22 +588,19 @@ def _winloss(block: dict, path: Path) -> Path:
     _mark_explorative(axes[-1])
     handles = [Patch(color=FIGURE_COLORS[s], label=f"{s} besser") for s in STRATEGY_IDS]
     handles.append(Patch(color=FIGURE_GRID, label="Gleichstand"))
-    legend_ax.legend(handles=handles, loc="center", ncols=len(handles), borderaxespad=0)
+    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
+               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
+               borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
     return _save(fig, path)
 
 
 def write_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
     _style(notes)
     out_dir.mkdir(parents=True, exist_ok=True)
-    paths = [
-        _recall_k(block, out_dir / "explore_recall_k.pdf"),
-        _budget(block, out_dir / "explore_budget.pdf"),
-    ]
+    recall_k, budget, equivalence, winloss = (out_dir / name for name in FIGURE_NAMES)
+    paths = [_recall_k(block, recall_k), _budget(block, budget)]
     if block["answers"]:
-        paths += [
-            _equivalence(block, out_dir / "explore_equivalence.pdf"),
-            _winloss(block, out_dir / "explore_winloss.pdf"),
-        ]
+        paths += [_equivalence(block, equivalence), _winloss(block, winloss)]
     else:
         notes.append("Abbildungen explore_equivalence/explore_winloss entfallen: keine Werte")
     return paths

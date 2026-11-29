@@ -8,7 +8,9 @@ from test_explore_report import HYBRID, KEYS, LLM, ranked_fixture
 from test_explore_retrieval import QIDS as RETRIEVAL_QIDS
 from test_explore_retrieval import WANTED, files  # noqa: F401 (fixture)
 
+import config
 import explore
+import run_log
 from config import OUTPUT_DIR, ROOT
 
 
@@ -78,3 +80,105 @@ def test_rank_all_ranks_every_chunk(files):  # noqa: F811 (fixture)
     ranked, total = explore.rank_all(strategies, vectors, query, RETRIEVAL_QIDS)
     assert total == {"C1": 5, "C2": 5}
     assert all(len(v) == 5 for v in ranked.values())
+
+
+@pytest.fixture
+def recorded(files, tmp_path):  # noqa: F811 (fixture)
+    """The ranking inputs of `files` with a `retrieve` record that hashed them as they are."""
+    strategies, vectors, query = files
+    retrieved = tmp_path / "retrieved_results.csv"
+    retrieved.write_text("question_id\n", encoding="utf-8")
+    catalogue = [tmp_path / n for n in ("questions.csv", "ground_truth.csv", "sections.jsonl")]
+    for f in catalogue:
+        f.write_text(f"{f.name}\n", encoding="utf-8")
+    runs = tmp_path / "embedding_runs.jsonl"
+    inputs = [*catalogue, query, *strategies.values(), *vectors.values()]
+    run_log.append_step_run("retrieve", "C1,C2", inputs, [retrieved], runs)
+    return strategies, vectors, query, {"C1,C2": retrieved}, runs, catalogue
+
+
+def test_require_retrieved_accepts_unchanged_vectors(recorded):
+    strategies, vectors, query, retrieved, runs, catalogue = recorded
+    explore.require_retrieved(runs, strategies, vectors, query, retrieved, catalogue)
+
+
+@pytest.mark.parametrize(
+    "which", ["vector", "chunk", "query", "questions", "ground_truth", "sections"]
+)
+def test_require_retrieved_refuses_changed_inputs(recorded, which):
+    """A catalogue changed after `retrieve` (evaluate_retrieval rerun alone) is refused too: the
+    rankings were made from the old questions, and the relevance comes from the new catalogue."""
+    strategies, vectors, query, retrieved, runs, catalogue = recorded
+    questions, ground_truth, sections = catalogue
+    changed = {
+        "vector": vectors["C2"],
+        "chunk": strategies["C1"],
+        "query": query,
+        "questions": questions,
+        "ground_truth": ground_truth,
+        "sections": sections,
+    }[which]
+    changed.write_bytes(changed.read_bytes() + b"\n")
+    with pytest.raises(RuntimeError, match=rf"{changed.name} differs.*src/retrieve\.py"):
+        explore.require_retrieved(runs, strategies, vectors, query, retrieved, catalogue)
+
+
+def test_require_retrieved_refuses_missing_record(files, tmp_path):  # noqa: F811 (fixture)
+    strategies, vectors, query = files
+    retrieved = {"C1,C2": tmp_path / "retrieved_results.csv"}
+    with pytest.raises(RuntimeError, match="no retrieve run over C1,C2"):
+        explore.require_retrieved(
+            tmp_path / "runs.jsonl", strategies, vectors, query, retrieved, []
+        )
+
+
+def test_explore_file_comes_from_config():
+    assert explore.EXPLORE_FILE == config.EXPLORE_FILE
+    assert config.EXPLORE_FILE.parent == config.EXPLORE_OUTPUT_DIR
+
+
+def test_load_inputs_checks_vectors_before_ranking(monkeypatch, tmp_path):
+    seen = {}
+
+    def refuse(runs, chunks, vectors, query, retrieved, catalogue):
+        seen.update(
+            runs=runs,
+            query=query,
+            retrieved=retrieved,
+            catalogue=catalogue,
+            keys=set(chunks) | set(vectors),
+        )
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(explore.analysis_data, "load", lambda paths, main: None)
+    monkeypatch.setattr(explore, "load_wanted", lambda *a: (["Q1"], {}))
+    monkeypatch.setattr(explore, "require_retrieved", refuse)
+    monkeypatch.setattr(explore, "rank_all", lambda *a: pytest.fail("ranked unchecked vectors"))
+    with pytest.raises(RuntimeError, match="stop"):
+        explore.load_inputs(tmp_path)
+    assert seen["runs"] == tmp_path / config.EMBEDDING_RUNS_FILE.relative_to(ROOT)
+    assert seen["query"] == tmp_path / config.QUERY_EMBEDDINGS_FILE.relative_to(ROOT)
+    assert seen["keys"] == {*config.STRATEGY_IDS, *config.CONTROL_STRATEGIES}
+    assert seen["retrieved"] == {
+        ",".join(config.STRATEGY_IDS): tmp_path / config.RETRIEVED_RESULTS_FILE.relative_to(ROOT),
+        "K1": tmp_path / config.CONTROL_RETRIEVED_FILE.relative_to(ROOT),
+    }
+    assert seen["catalogue"] == [
+        tmp_path / f.relative_to(ROOT)
+        for f in (config.QUESTIONS_FILE, config.GROUND_TRUTH_FILE, config.SECTIONS_FILE)
+    ]
+
+
+def test_llm_scores_come_only_from_the_checked_frame(tmp_path):
+    """A stale llm_rater/scores.csv without a valid hybrid_summarise record is never read: the
+    LLM-only scores come from AnalysisData.scores_llm, which load() fills only after
+    hybrid.require_summarise checked them."""
+    import types
+
+    import pandas as pd
+
+    stale = types.SimpleNamespace(scores_llm=None)
+    assert explore.llm_score_map(stale) is None
+    frame = pd.DataFrame([{"question_id": "Q001", "strategy": "C1", "total_score": "2"}])
+    checked = types.SimpleNamespace(scores_llm=frame)
+    assert explore.llm_score_map(checked) == explore._score_map(frame.to_dict("records"))

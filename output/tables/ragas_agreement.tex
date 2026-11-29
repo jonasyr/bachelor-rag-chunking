@@ -1,0 +1,40 @@
+\begin{table}[htbp]
+\caption{Übereinstimmung von RAGAS mit Bewertung und Retrieval}
+\label{tab:ragas_agreement}
+\begin{tabular}{lrr}
+\toprule
+Gruppe & Spearmans ρ & n \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Faithfulness und Quellenbezug}} \\
+gesamt & 0,40 & 144 \\
+C1 & 0,51 & 48 \\
+C2 & 0,44 & 48 \\
+C3 & 0,13 & 48 \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Faithfulness und Halluzinationsfreiheit}} \\
+gesamt & 0,31 & 144 \\
+C1 & 0,43 & 48 \\
+C2 & 0,33 & 48 \\
+C3 & −0,09 & 48 \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Response Relevancy und Frage beantwortet}} \\
+gesamt & 0,51 & 144 \\
+C1 & 0,48 & 48 \\
+C2 & 0,53 & 48 \\
+C3 & 0,53 & 48 \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Context Precision und P@5}} \\
+gesamt & 0,44 & 144 \\
+C1 & 0,40 & 48 \\
+C2 & 0,34 & 48 \\
+C3 & 0,58 & 48 \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Context Recall und R@5}} \\
+gesamt & 0,75 & 144 \\
+C1 & 0,68 & 48 \\
+C2 & 0,80 & 48 \\
+C3 & 0,77 & 48 \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Deskriptiv, ohne p-Werte. Spearmans ρ je Antwort zwischen RAGAS-Metrik und Bewertung bzw. Retrieval (Hauptregel), je Strategie und über alle Strategien (gesamt: jede Frage dreifach). Fragen ohne RAGAS-Wert entfallen im jeweiligen Paar; „nicht bestimmbar“: eine Seite ist konstant.}
+\end{table}
