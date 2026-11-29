@@ -511,6 +511,33 @@ FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
 FIGURE_LINE_WIDTH = 1.5  # line width of the exploratory line and interval plots (D52)
 FIGURE_MARKER_SIZE = 5  # marker size of the exploratory line and interval plots (D52)
 FIGURE_CONTROL_DASH = (0, (4, 2))  # dash pattern of the control K1 in exploratory line plots (D52)
+# Layout of the exploratory figures (D52, src/explore_report.py); sizes in points unless noted
+FIGURE_EXPLORE_PANEL_HEIGHT_CM = 6.0  # height of the two-panel figures (equivalence, win/loss)
+FIGURE_EXPLORE_KNOCKOUT = "white"  # marker edges, bar separators and digits on coloured fills
+FIGURE_EXPLORE_MARKER_EDGE_WIDTH = 0.6  # white edge around the markers
+FIGURE_EXPLORE_REFERENCE_WIDTH = 0.8  # dotted reference lines (main-run k, outer TOST margin)
+FIGURE_EXPLORE_REFERENCE_DASH = (0, (1, 2))  # dash pattern of those reference lines
+FIGURE_EXPLORE_ZERO_WIDTH = 0.6  # zero line of the equivalence figure
+FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET = (3, -2)  # label of the main-run k: offset from its line top
+FIGURE_EXPLORE_LOG_PAD = 1.12  # log x axes reach this factor beyond the first and last value
+FIGURE_EXPLORE_UNIT_TICK = 0.2  # y tick step of the 0-1 metric axes
+FIGURE_EXPLORE_AXIS_DECIMALS = 1  # decimals of the tick labels of the exploratory axes
+FIGURE_EXPLORE_LEGEND_LOC = "lower right"  # legend of the line figures (Recall@k, budget)
+FIGURE_EXPLORE_LEGEND_COLUMNS = 2  # columns of that legend
+FIGURE_EXPLORE_DIFF_TICK = 0.1  # x tick step of the equivalence figure (points)
+FIGURE_EXPLORE_DIFF_PAD = 0.1  # x axis reaches this far beyond the outer margin (points)
+FIGURE_EXPLORE_MARGIN_LABEL_ROOM = 0.15  # rows of room below the last pair for the margin labels
+FIGURE_EXPLORE_MARGIN_LABEL_GAP = (0.005, 0.05)  # margin labels: x gap to the margin (points), rise
+FIGURE_EXPLORE_FOREST_TOP_PAD = 0.6  # rows of room above the first pair of the equivalence figure
+FIGURE_EXPLORE_DIFF_MARKER = "o"  # marker of the mean difference
+FIGURE_EXPLORE_VALUE_LABEL_OFFSET = (0, 5)  # difference and interval label above its marker
+FIGURE_EXPLORE_VALUE_LABEL_PAD = 0.1  # padding of that label's box (fraction of the font size)
+FIGURE_EXPLORE_BAR_HEIGHT = 0.62  # bar height of the win/loss figure (rows)
+FIGURE_EXPLORE_BAR_EDGE_WIDTH = 1.0  # white separator between its segments
+FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last bar
+FIGURE_EXPLORE_MIN_LABELLED_COUNT = 2  # narrower segments (fewer questions) get no digit
+FIGURE_EXPLORE_TOP_LEGEND_LOC = "outside upper center"  # win/loss legend above the panels
+FIGURE_EXPLORE_TOP_LEGEND_PAD = 0  # its border and axes padding: flush with the top edge (IU 6 pt)
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the
@@ -525,6 +552,8 @@ EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chose
 EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
 EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)
 EXPLORE_CASES = 8  # case questions: largest range of the total score over C1-C3 (D52)
+EXPLORE_PARAM_DECIMALS = 2  # decimals of margins, power and alpha in the exploratory tables (D52)
+EXPLORE_LEVEL_DECIMALS = 0  # decimals of the TOST level in percent ("90-%-KI") (D52)
 STRESS_TOP_KS = (1, 3)  # new k of the stress test: prefixes of the main top-5 ranking (D52)
 STRESS_WEAK_MODEL = "gpt-4o-mini-2024-07-18"  # weaker generator, dated snapshot, no reasoning (D52)
 STRESS_WEAK_MODEL_FALLBACK = "gpt-4.1-mini-2025-04-14"  # named in advance, only if primary absent

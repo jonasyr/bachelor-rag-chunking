@@ -1,7 +1,9 @@
 """Exploratory tables, figures and explore.json of the re-analysis (ADR 0052); no API."""
 
+import ast
 import json
 import re
+from pathlib import Path
 
 import pytest
 from test_explore_retrieval import WANTED, chunks_for
@@ -163,3 +165,53 @@ def test_json_keeps_other_blocks(block, tmp_path):
     write_json(block, path)
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["stress"] == {"label": "explorativ"} and "reanalysis" in data
+
+
+# keyword arguments that set an output parameter: their value must come from config.py
+LAYOUT_KEYWORDS = {
+    "figsize", "height", "width", "linewidth", "markersize", "markeredgewidth", "fontsize",
+    "alpha", "xytext", "borderaxespad", "borderpad", "pad", "ncols", "loc", "linestyle",
+    "marker", "edgecolor", "markeredgecolor", "reps", "seed", "decimals",
+}  # fmt: skip
+# calls whose positional numbers are output parameters (tick steps, decimals)
+LAYOUT_CALLS = {"MultipleLocator", "fmt_de", "_de_axis"}
+EXPLORE_SOURCES = ["explore.py", "explore_report.py", "explore_retrieval.py", "explore_stats.py"]
+
+
+def _literals(node: ast.AST) -> list:
+    """Number and string constants inside ``node``; 0 stays allowed (no edge, no padding), and
+    so do subscript keys (``plt.rcParams["font.size"]`` reads the configured size)."""
+    keys = {id(n.slice) for n in ast.walk(node) if isinstance(n, ast.Subscript)}
+    return [
+        n.value
+        for n in ast.walk(node)
+        if isinstance(n, ast.Constant)
+        and id(n) not in keys
+        and not isinstance(n.value, bool)
+        and isinstance(n.value, int | float | str)
+        and n.value != 0
+    ]
+
+
+def _name(func: ast.AST) -> str:
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+@pytest.mark.parametrize("source", EXPLORE_SOURCES)
+def test_output_parameters_come_from_config(source):
+    """No literal sets a figure size, width, padding, offset, legend place or number of decimals
+    in the exploratory code (AGENTS.md: parameters live only in src/config.py)."""
+    tree = ast.parse((Path(__file__).resolve().parent.parent / "src" / source).read_text())
+    found = []
+    for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call)):
+        for kw in call.keywords:
+            if kw.arg == "loc" and _name(call.func) == "set_title":
+                continue  # title alignment (left/right), like ha= and va=
+            if kw.arg in LAYOUT_KEYWORDS and _literals(kw.value):
+                found.append(f"{call.lineno}: {kw.arg}={_literals(kw.value)}")
+        if _name(call.func) in LAYOUT_CALLS:
+            args = call.args[1:] if _name(call.func) != "MultipleLocator" else call.args
+            found += [
+                f"{call.lineno}: {_name(call.func)}({v!r})" for a in args for v in _literals(a)
+            ]
+    assert not found, f"{source}: literal output parameters {found}"

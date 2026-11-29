@@ -210,7 +210,8 @@ Verfahren: [Evaluation](evaluation.md#triangulation), Dateien: [Datenformate](da
 ## Evaluation
 
 Rubrik und Statistik: [Evaluation](evaluation.md). Die Dateinamen der Tabellen und Abbildungen
-(`report_tables.TABLE_NAMES`, `report_figures.FIGURE_NAMES`) stehen nicht in `config.py`: Sie sind Namen von
+(`report_tables.TABLE_NAMES`, `report_figures.FIGURE_NAMES`, explorativ `explore_report.TABLE_NAMES`,
+`explore_report.FIGURE_NAMES`) stehen nicht in `config.py`: Sie sind Namen von
 Artefakten, keine Parameter des Experiments, und sind in [Datenformate](data-formats.md#auswertung-output)
 beschrieben.
 
@@ -255,6 +256,30 @@ beschrieben.
 | `FIGURE_LINE_WIDTH` | `1.5` | Linienstärke der explorativen Linien- und Intervallabbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_MARKER_SIZE` | `5` | Markergröße derselben Abbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_CONTROL_DASH` | `(0, (4, 2))` | Strichmuster der Kontrolle K1 in explorativen Linienabbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_PANEL_HEIGHT_CM` | `6.0` | Höhe der zweiteiligen explorativen Abbildungen (Gleichwertigkeit, Gewinne/Verluste) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_KNOCKOUT` | `"white"` | Markerränder, Trennlinien der Balkensegmente und Ziffern auf farbigen Flächen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_MARKER_EDGE_WIDTH` | `0.6` | Stärke des weißen Markerrands (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_REFERENCE_WIDTH` | `0.8` | Stärke der gepunkteten Bezugslinien (k des Hauptlaufs, äußere TOST-Grenze; pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_REFERENCE_DASH` | `(0, (1, 2))` | Strichmuster dieser Bezugslinien | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_ZERO_WIDTH` | `0.6` | Stärke der Nulllinie der Gleichwertigkeitsabbildung (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET` | `(3, -2)` | Versatz der Beschriftung „k = 5 (Hauptlauf)“ vom oberen Ende ihrer Linie (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_LOG_PAD` | `1.12` | Faktor, um den logarithmische x-Achsen über den ersten und letzten Wert hinausreichen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_UNIT_TICK` | `0.2` | Schrittweite der y-Achse der Kennzahlen (0–1) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_AXIS_DECIMALS` | `1` | Nachkommastellen der Achsenbeschriftungen der explorativen Abbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_LEGEND_LOC`, `FIGURE_EXPLORE_LEGEND_COLUMNS` | `"lower right"`, `2` | Lage und Spalten der Legende der Linienabbildungen (Recall@k, Budget) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_DIFF_TICK` | `0.1` | Schrittweite der x-Achse der Gleichwertigkeitsabbildung (Punkte) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_DIFF_PAD` | `0.1` | so weit reicht deren x-Achse über die äußere Grenze hinaus (Punkte) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_MARGIN_LABEL_ROOM` | `0.15` | Platz unter dem letzten Paar für die Beschriftung der Grenzen (Zeilen) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_MARGIN_LABEL_GAP` | `(0.005, 0.05)` | diese Beschriftungen: Abstand zur Grenze (Punkte), Anhebung (Zeilen) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_FOREST_TOP_PAD` | `0.6` | Platz über dem ersten Paar der Gleichwertigkeitsabbildung (Zeilen) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_DIFF_MARKER` | `"o"` | Marker der mittleren Differenz | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_VALUE_LABEL_OFFSET` | `(0, 5)` | Versatz der Beschriftung (Differenz und Intervall) über ihrem Marker (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_VALUE_LABEL_PAD` | `0.1` | Innenabstand des Kastens dieser Beschriftung (Anteil der Schriftgröße) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_BAR_HEIGHT` | `0.62` | Balkenhöhe der Gewinne/Verluste-Abbildung (Zeilen) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_BAR_EDGE_WIDTH` | `1.0` | weiße Trennlinie zwischen ihren Segmenten (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_ROW_PAD` | `0.5` | Platz über dem ersten und unter dem letzten Balken (Zeilen) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_MIN_LABELLED_COUNT` | `2` | Segmente mit weniger Fragen bleiben ohne Ziffer (zu schmal) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_TOP_LEGEND_LOC`, `FIGURE_EXPLORE_TOP_LEGEND_PAD` | `"outside upper center"`, `0` | Legende der Gewinne/Verluste-Abbildung über den Panels, bündig mit der Oberkante (kein weißer Streifen unter der Beschriftung, IU 6 pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 
 ## Explorative Auswertung und Stresstest
 
@@ -274,6 +299,8 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `EXPLORE_TOST_LEVEL` | `0.90` | Niveau des Bootstrap-Intervalls des TOST (zwei einseitige Tests bei `ANALYSIS_ALPHA`) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_POWER` | `0.80` | Teststärke der Sensitivitätsanalyse (kleinster nachweisbarer Unterschied) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_CASES` | `8` | Zahl der Fallbeispiele (Fragen mit der größten Spannweite des Gesamtwerts über C1–C3) in `explore_cases` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_PARAM_DECIMALS` | `2` | Nachkommastellen von Äquivalenzgrenzen, Teststärke und α in den explorativen Tabellen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_LEVEL_DECIMALS` | `0` | Nachkommastellen des TOST-Niveaus in Prozent („90-%-KI“) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_TOP_KS` | `(1, 3)` | neue k des Stresstests, Präfixe der Top-5-Rangliste des Hauptlaufs | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_WEAK_MODEL` | `"gpt-4o-mini-2024-07-18"` | schwacher Generator: datierter Snapshot, kein Reasoning-Modell (kein `reasoning_effort`), Temperatur `LLM_TEMPERATURE`, `max_completion_tokens` `LLM_MAX_TOKENS` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_WEAK_MODEL_FALLBACK` | `"gpt-4.1-mini-2025-04-14"` | vorab festgelegtes Ersatzmodell, nur wenn die API das schwache Modell nicht listet | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
