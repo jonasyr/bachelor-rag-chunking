@@ -42,6 +42,7 @@ from config import (
     RAGAS_JOURNAL_SUFFIX,
     RAGAS_JUDGE_MODEL,
     RAGAS_METRICS,
+    RAGAS_RANGE_TOLERANCE,
     RAGAS_REPEAT_FILE_NAME,
     RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
@@ -174,7 +175,8 @@ def _is_nan(value: float | None) -> bool:
 
 def validated(sample: Sample, values: dict[str, MetricValue]) -> dict[str, MetricValue]:
     """The values, unless a metric is missing or unexpected, a value lies outside [0, 1], or a
-    missing value (None/NaN) comes without the metric's own reason."""
+    missing value (None/NaN) comes without the metric's own reason. A value within
+    `RAGAS_RANGE_TOLERANCE` beyond a bound is float rounding and is clamped to that bound."""
     label = f"{sample.question_id}/{sample.strategy}"
     if set(values) != set(RAGAS_METRICS):
         raise RuntimeError(
@@ -188,11 +190,14 @@ def validated(sample: Sample, values: dict[str, MetricValue]) -> dict[str, Metri
                     f"{label}: {metric} is NaN without a reason from the metric; nothing was "
                     "written (ADR 0047)"
                 )
-        elif not 0.0 <= value <= 1.0:
+        elif not -RAGAS_RANGE_TOLERANCE <= value <= 1.0 + RAGAS_RANGE_TOLERANCE:
             raise RuntimeError(
                 f"{label}: {metric} = {value} lies outside 0-1; nothing was written (ADR 0047)"
             )
-    return values
+    return {
+        metric: (value if _is_nan(value) else min(max(value, 0.0), 1.0), reason)
+        for metric, (value, reason) in values.items()
+    }
 
 
 def _cell(value: float | None) -> str:

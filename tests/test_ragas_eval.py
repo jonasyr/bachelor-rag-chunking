@@ -484,6 +484,29 @@ def test_validated_accepts_a_clean_sample():
     assert validated(s, values) == values
 
 
+@pytest.mark.parametrize(("raw", "kept"), [(1.0000000000000002, 1.0), (-2e-16, 0.0)])
+def test_validated_clamps_float_rounding_at_the_bounds(raw, kept):
+    s = Sample("Q1", "C1", "q", "a", ("c",), "r")
+    values = {m: (0.25, "") for m in RAGAS_METRICS} | {"response_relevancy": (raw, "")}
+    assert validated(s, values)["response_relevancy"] == (kept, "")
+
+
+@pytest.mark.parametrize("raw", [1.000001, -0.000001])
+def test_validated_still_refuses_values_beyond_the_tolerance(raw):
+    s = Sample("Q1", "C1", "q", "a", ("c",), "r")
+    values = {m: (0.25, "") for m in RAGAS_METRICS} | {"response_relevancy": (raw, "")}
+    with pytest.raises(RuntimeError, match="outside 0-1"):
+        validated(s, values)
+
+
+def test_a_journaled_rounding_overshoot_is_written_as_one(files):
+    go(files, FakeScorer({("Q001", "C1"): {"response_relevancy": (1.0000000000000002, "")}}))
+    row = next(
+        r for r in read(files["out_file"]) if (r["question_id"], r["strategy"]) == ("Q001", "C1")
+    )
+    assert row["response_relevancy"] == "1.000000"
+
+
 class FailOnCall(FakeScorer):
     """Fails on scorer call `number` (one batch), as a network outage after the retries would."""
 
