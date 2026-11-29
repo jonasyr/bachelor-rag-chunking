@@ -17,7 +17,8 @@ and, given `out_file` (the CLI: `config.STRESS_PREFLIGHT_FILE`), stores its resu
 call: the stored preflight (it fixes the weak model, so a fallback is recorded, not decided
 again), that the condition belongs to it and its models are unchanged since, the prepared set
 and that its prefix comes from the latest main retrieval. `rating_condition` does the same
-before the judge runs (generated answers, one judge snapshot across the sets).
+before the judge runs (generated answers, one judge snapshot across the sets), and
+`ragas_condition` before RAGAS (one RAGAS judge snapshot across the sets).
 
 Cost gate: the preflight's judge part uses the main run's answer lengths, which the weak
 model may exceed; so before any judge spend `rater_estimate` (and, for RAGAS,
@@ -72,6 +73,7 @@ from config import (
     RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
     ROOT,
+    SCORES_CONTROL_FILE,
     SCORES_FILE,
     STRATEGY_IDS,
     STRESS_BUDGET_USD,
@@ -102,8 +104,8 @@ EXPERIMENT = ",".join(STRATEGY_IDS)
 PREFIX_STEP = "explore_prefix"  # the set's retrieved_results.csv: first k of the main ranking
 COPY_STEP = "explore_copy"  # byte-identical copies of the frozen main inputs
 COPIED = (QUESTIONS_FILE, GROUND_TRUTH_FILE, KEY_POINTS_FILE, CATALOGUE_FREEZE_FILE)
-# main-k5: byte copies of the main run's C1-C3 answers and ranking; this record says so (no
-# generate record: those answers were generated once, in the main run)
+# main-k5: byte copies of the main run's answers (C1-C3 and K0) and ranking; this record says so
+# (no generate record: those answers were generated once, in the main run)
 MAIN_ANSWERS_STEP = "explore_main_answers"
 MAIN_K5 = STRESS_MAIN_K5_CONDITION
 PRICES = {
@@ -149,8 +151,8 @@ def conditions(
     `luna_k5` adds `LLM_MODEL` at `TOP_K` (the answer model changed since the main run); its
     context metrics run only if the judge changed too, else the main run's values hold.
     `rerate_main_k5` (judge changed, answer model not) adds STRESS_MAIN_K5_CONDITION: the main
-    run's answers at `TOP_K`, copied, rated again by the current judge (all RAGAS metrics), so
-    no comparison mixes two judges."""
+    run's answers at `TOP_K` and its K0 answers, copied, rated again by the current judge (all
+    RAGAS metrics), so no comparison (also RAG against K0) mixes two judges."""
     answer = STRESS_RAGAS_ANSWER_METRICS
     both = STRESS_RAGAS_ANSWER_METRICS + STRESS_RAGAS_CONTEXT_METRICS
     out = {f"luna-k{k}": _condition(LLM_MODEL, k, both, False) for k in STRESS_TOP_KS}
@@ -161,7 +163,7 @@ def conditions(
     for k in (*STRESS_TOP_KS, TOP_K):
         out[f"mini-k{k}"] = _condition(weak_model, k, answer, k == TOP_K)
     if rerate_main_k5:
-        out[MAIN_K5] = _condition(LLM_MODEL, TOP_K, RAGAS_METRICS, False, MAIN_ANSWERS_STEP)
+        out[MAIN_K5] = _condition(LLM_MODEL, TOP_K, RAGAS_METRICS, True, MAIN_ANSWERS_STEP)
     return out
 
 
@@ -249,6 +251,7 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
     ranked_results(main_results, qids, list(STRATEGY_IDS), chunks)  # complete, ranks 1..TOP_K
     rows = read_rows(main_results, "retrieval results", HEADER, HEADER, unique_ids=False)
     main_answers = _at(GENERATED_ANSWERS_FILE, root)
+    main_control = _at(GENERATED_ANSWERS_CONTROL_FILE, root)
     main_generate: dict = {}
     if copied:  # the main answers are the output of the latest main generation over these files
         main_generate = require_run(
@@ -256,7 +259,7 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
             "generate",
             EXPERIMENT,
             [main_results, main_q, main_gt, *chunk_files],
-            [main_answers],
+            [main_answers, main_control],
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -273,20 +276,24 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
         prefix = tmp / RETRIEVED_RESULTS_FILE.name
         if copied:
             answers = tmp / GENERATED_ANSWERS_FILE.name
+            control = tmp / GENERATED_ANSWERS_CONTROL_FILE.name
             shutil.copyfile(main_results, prefix)
             shutil.copyfile(main_answers, answers)
+            shutil.copyfile(main_control, control)  # K0 of LLM_MODEL, re-rated by the same judge
             append_step_run(
                 MAIN_ANSWERS_STEP,
                 EXPERIMENT,
-                # named like the inputs evaluate_answers.scaffold checks of a generation
+                # named like the inputs evaluate_answers.scaffold (and control_k0's) checks of a
+                # generation
                 [tmp / QUESTIONS_FILE.name, tmp / GROUND_TRUTH_FILE.name, *chunk_files],
-                [answers, prefix],
+                [answers, control, prefix],
                 runs,
                 {
                     "condition": condition,
                     "k": k,
                     "source_sha256": {
                         answers.name: sha256_of(main_answers),
+                        control.name: sha256_of(main_control),
                         prefix.name: sha256_of(main_results),
                     },
                     "source_model_created": main_generate.get("model_created"),
@@ -503,7 +510,7 @@ def rating_condition(
             "rule, ADR 0052)"
         )
     stale = []
-    for other in conditions(pre["weak_model"], luna_k5=True):
+    for other in conditions(pre["weak_model"], luna_k5=True, rerate_main_k5=True):
         runs = sets_dir / other / PILOT_RUNS_FILE_NAME
         for step, strategy in (("llm_rater", EXPERIMENT), ("llm_rater_control", K0)):
             done = latest_run(runs, step, strategy)
@@ -541,6 +548,52 @@ def k5_cell_scores_file(pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = RO
     if pre.get("luna_changed"):
         return sets_dir / f"luna-k{TOP_K}" / SCORES_FILE.name
     return _at(LLM_RATER_SCORES_FILE, root)
+
+
+def k0_cell_scores_file(pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> Path:
+    """The LLM-only K0 scores of the answer model that the stress test compares its RAG cells
+    with: the main-k5 set's scores_control.csv when the preflight re-rates the k = TOP_K cell
+    (judge changed: K0 re-rated by the same judge), else the main run's scores_control.csv (the
+    LLM's control checks, ADR 0051). With a changed answer model (luna-k5) K0 stays the main
+    run's: luna-k5 holds no K0."""
+    if pre.get("rerate_main_k5"):
+        return sets_dir / MAIN_K5 / SCORES_CONTROL_FILE.name
+    return _at(SCORES_CONTROL_FILE, root)
+
+
+def ragas_condition(
+    name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, client=None
+) -> dict:
+    """The condition `name` as the stored preflight fixes it; raise unless RAGAS may score its
+    answers: preflight stored, condition part of it, answers in the set, main-k5 prepared when
+    the judge changed, and the RAGAS judge the snapshot the preflight saw and every set scored
+    before used (one free lookup, after every local check)."""
+    pre, cond = _preflight_condition(name, sets_dir)
+    if latest_run(sets_dir / name / PILOT_RUNS_FILE_NAME, cond["answers_step"], EXPERIMENT) is None:
+        raise RuntimeError(
+            f"{sets_dir / name} has no {cond['answers_step']} record: run `uv run python "
+            f"src/explore.py --mode generate --condition {name}` first"
+        )
+    require_main_k5(pre, sets_dir)
+    now = created_iso(_lookup(client, RAGAS_JUDGE_MODEL))
+    then = pre["created"].get(RAGAS_JUDGE_MODEL, {}).get("now")
+    if now != then:
+        raise RuntimeError(
+            f"the RAGAS judge {RAGAS_JUDGE_MODEL} was created {now}, the preflight of "
+            f"{pre['time']} saw {then}: run `uv run python src/explore.py --mode preflight` "
+            "again (model-change rule, ADR 0052)"
+        )
+    stale = []
+    for other in conditions(pre["weak_model"], luna_k5=True, rerate_main_k5=True):
+        done = latest_run(sets_dir / other / PILOT_RUNS_FILE_NAME, "ragas", EXPERIMENT)
+        if other != name and done is not None and done.get("model_created") != now:
+            stale.append(f"{other} ({done.get('model_created')})")
+    if stale:
+        raise RuntimeError(
+            f"the RAGAS judge is now the snapshot created {now}, but {', '.join(stale)} was "
+            "scored by another one; restart the stress test (ADR 0052)"
+        )
+    return cond
 
 
 def summary(result: dict) -> str:
@@ -702,7 +755,8 @@ def estimate(conds: dict[str, dict], root: Path = ROOT, rerate_main_k5: bool = F
         )
         rate = rater * len(answers)
         if c["with_control"]:
-            gen += _cost(sum(k0.values()), len(control) * LLM_MAX_TOKENS, c["price"])
+            if not copied:
+                gen += _cost(sum(k0.values()), len(control) * LLM_MAX_TOKENS, c["price"])
             rate += rater_k0 * len(control)
         rag = len(answers) * _ragas_cost(ragas, c["ragas_metrics"], c["k"])
         rows.append({"condition": name, "generation_usd": gen, "rater_usd": rate, "ragas_usd": rag})

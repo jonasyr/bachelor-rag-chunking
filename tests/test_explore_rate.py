@@ -410,7 +410,8 @@ def test_main_k5_holds_the_main_answers(judge_sets, main_root):  # noqa: F811 (f
     main_answers = at(main_root, GENERATED_ANSWERS_FILE)
     copy = set_dir / GENERATED_ANSWERS_FILE.name
     assert copy.read_bytes() == main_answers.read_bytes()
-    assert not (set_dir / GENERATED_ANSWERS_CONTROL_FILE.name).exists()  # C1-C3 only
+    k0 = set_dir / GENERATED_ANSWERS_CONTROL_FILE.name  # K0 too: luna's K0 under the same judge
+    assert k0.read_bytes() == at(main_root, GENERATED_ANSWERS_CONTROL_FILE).read_bytes()
     runs = set_dir / PILOT_RUNS_FILE_NAME
     assert latest_run(runs, "generate", EXPERIMENT) is None  # the answers were not generated
     record = latest_run(runs, explore_sets.MAIN_ANSWERS_STEP, EXPERIMENT)
@@ -441,8 +442,9 @@ def test_rate_refuses_until_main_k5_is_prepared(judge_sets, main_root):  # noqa:
     explore.rate_condition("luna-k1", client=changed_client(), sets_dir=judge_sets, root=main_root)
     client = changed_client()
     out = explore.rate_condition(MAIN_K5, client=client, sets_dir=judge_sets, root=main_root)
-    assert out["answers"] == QUESTIONS * len(STRATEGY_IDS) == len(client.judged)
-    assert "control_answers" not in out
+    assert out["answers"] == QUESTIONS * len(STRATEGY_IDS)
+    assert out["control_answers"] == QUESTIONS  # the main K0 answers, re-rated by the same judge
+    assert len(client.judged) == QUESTIONS * len(STRATEGY_IDS) + QUESTIONS
 
 
 def test_k5_cell_scores_file(sets, judge_sets, main_root):  # noqa: F811 (fixture)

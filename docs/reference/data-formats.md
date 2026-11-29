@@ -806,19 +806,41 @@ einmal; deckt der Eintrag seine Dateien nicht oder passt er nicht (etwa ein `llm
 **Neubewertung der Zelle k = 5** (`config.STRESS_MAIN_K5_CONDITION` = `main-k5`): findet die Vorabprüfung den
 Richter seit dem Hauptlauf geändert, das Antwortmodell aber nicht (`rerate_main_k5`), gehört `main-k5` zu ihren
 Bedingungen. `prepare` legt das Set nur dann an (sonst Abbruch) und kopiert zusätzlich bytegleich
-`generated_answers.csv` (nur C1–C3) und `retrieved_results.csv` des Hauptlaufs, nachdem es geprüft hat, dass die
-Antworten die Ausgabe des letzten `generate`-Eintrags des Hauptlaufs sind. Statt `explore_prefix` steht in
+`generated_answers.csv` (C1–C3), `generated_answers_control.csv` (K0 von `gpt-6-luna`) und `retrieved_results.csv`
+des Hauptlaufs, nachdem es geprüft hat, dass beide Antwortdateien die Ausgabe des letzten `generate`-Eintrags des
+Hauptlaufs sind. Statt `explore_prefix` steht in
 `runs.jsonl` ein Eintrag `explore_main_answers`: `inputs_sha256` wie bei `generate` (Fragen und Ground Truth des
-Sets, Chunk-Dateien), `outputs_sha256` (die beiden Kopien), `condition`, `k`, `source_sha256` (die Dateien des
+Sets, Chunk-Dateien), `outputs_sha256` (die drei Kopien), `condition`, `k`, `source_sha256` (die Dateien des
 Hauptlaufs nach Name) und `source_model_created` (Erstellzeit des Antwortmodells im Hauptlauf). Einen
 `generate`-Eintrag gibt es nicht; `generate` verweigert `main-k5`, das Blindgerüst prüft diesen Eintrag
-(`evaluate_answers.scaffold(answers_step=…)`). `rate` bewertet es wie jede Bedingung. Solange `main-k5` fehlt,
+(`evaluate_answers.scaffold(answers_step=…)`, für K0 `control_k0.scaffold_control(answers_step=…)`). `rate`
+bewertet es wie jede Bedingung und dazu K0 wie in `mini-k5` (`scores_control.csv`), damit RAG gegen K0 für
+`gpt-6-luna` nie zwei Richter mischt. Solange `main-k5` fehlt,
 verweigert jeder Richter-Schritt jeder Bedingung (`explore_sets.require_main_k5`). Welche Datei die Zelle k = 5
 der Auswertung liefert, sagt `explore_sets.k5_cell_scores_file(preflight)`: `main-k5/scores.csv` bei
-`rerate_main_k5`, `luna-k5/scores.csv` bei geändertem Antwortmodell, sonst `data/evaluation/llm_rater/scores.csv`.
+`rerate_main_k5`, `luna-k5/scores.csv` bei geändertem Antwortmodell, sonst `data/evaluation/llm_rater/scores.csv`;
+für K0 sagt es `explore_sets.k0_cell_scores_file(preflight)`: `main-k5/scores_control.csv` bei `rerate_main_k5`, sonst
+`data/evaluation/scores_control.csv` (aus den Prüfungen des Sprachmodells, ADR 0051; `luna-k5` hat kein K0).
 `prepare` ohne `--condition` legt die Bedingungen der gespeicherten Vorabprüfung an.
 
-Danach kommt `ragas_scores.csv` mit seinem Eintrag hinzu (Modus `ragas`).
+`explore.py --mode ragas --condition NAME` bewertet die Antworten C1–C3 des Sets mit RAGAS (dieselben Einstellungen
+wie `ragas_eval.py`, Kontexte aus `sources`) und schreibt `ragas_scores.csv` im Format des Hauptlaufs (alle vier
+Spalten), `ragas_scores_journal.jsonl` und einen `ragas`-Eintrag. Gemessen werden nur die Metriken der Bedingung
+(`ragas_metrics`): `config.STRESS_RAGAS_ANSWER_METRICS` überall, `config.STRESS_RAGAS_CONTEXT_METRICS` nur in
+`luna-k1`, `luna-k3` und `main-k5` (dort alle vier, es ersetzt die RAGAS-Zelle k = 5) sowie in `luna-k5`, wenn auch
+der Richter sich geändert hat. Eine nicht gemessene Metrik ist eine leere Zelle mit `<Metrik>: nicht gemessen (ADR
+0052)` (`config.STRESS_RAGAS_NOT_MEASURED`) in `nan_reasons`; `nan_counts` zählt sie nicht. Bei einer Teilmenge hat
+der Eintrag zusätzlich `metrics` (die gemessenen) und `not_measured`, der Start des Journals `metrics`; dazu immer
+`condition` und `label` (`explorativ`), und `scores.csv` steht in `inputs_sha256`. Mit den Standardwerten schreibt
+`ragas_eval.py` Datei, Journal und Eintrag unverändert; der Hauptlauf verweigert die Parameter der Sets. Vor dem
+ersten bezahlten Aufruf prüft `ragas`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; der Eintrag der
+Antworten (`generate`, bei `main-k5` `explore_main_answers`: er muss Antworten und Rangliste als Ausgaben so hashen,
+wie sie jetzt sind) und der `explore_scores`-Eintrag über die jetzige `scores.csv` liegen vor (RAGAS nach der
+Bewertung, statt des Hinweises der Pilot-Sets); `main-k5` ist angelegt, wenn der Richter sich geändert hat; der
+RAGAS-Richter hat die Erstellzeit der Vorabprüfung und jedes schon mit RAGAS bewertete Set lief mit ihr; die
+Neuschätzung (`explore_sets.ragas_estimate`, nur für die noch nicht journalisierten Antworten) × Aufschlag plus das
+bisher Ausgegebene bleibt unter `config.STRESS_BUDGET_USD`. Ein Neustart nimmt jede journalisierte Bewertung und ruft
+die API für keine davon; eine vorhandene `ragas_scores.csv` wird verweigert.
 
 ## Pilot-Sets
 

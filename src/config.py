@@ -569,7 +569,7 @@ STRESS_COST_MARGIN = 1.25
 # RAGAS) the set's re-estimate (x STRESS_COST_MARGIN) plus what the sets' records spent must fit
 STRESS_BUDGET_USD = 30.0
 # set of the re-rated main k = TOP_K cell (D52): only when the preflight finds the judge changed
-# since the main run; byte copies of the main answers (C1-C3), rated by the current judge
+# since the main run; byte copies of the main answers (C1-C3 and K0), rated by the current judge
 STRESS_MAIN_K5_CONDITION = "main-k5"
 # result of the preflight (weak model incl. fallback, flags, estimate); generate refuses without it
 STRESS_PREFLIGHT_FILE = EXPLORE_DIR / "preflight.json"
@@ -577,6 +577,9 @@ STRESS_PREFLIGHT_FILE = EXPLORE_DIR / "preflight.json"
 # retrieval, so they run once per new k (with LLM_MODEL), never twice for the same contexts
 STRESS_RAGAS_ANSWER_METRICS = ("faithfulness", "response_relevancy")
 STRESS_RAGAS_CONTEXT_METRICS = ("context_precision", "context_recall")
+# reason of an empty cell in a set's ragas_scores.csv for a metric the condition does not measure
+# (stored as "<metric>: <reason>" in nan_reasons, like a NaN the metric gives with its reason)
+STRESS_RAGAS_NOT_MEASURED = "nicht gemessen (ADR 0052)"
 
 # ---------------------------------------------------------------------------
 # Corpus selection probe (D38): a diagnostic run once to choose the corpus, not part of the

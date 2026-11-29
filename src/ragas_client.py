@@ -23,6 +23,7 @@ from config import (
     RAGAS_JUDGE_MODEL,
     RAGAS_MAX_RETRIES,
     RAGAS_MAX_TOKENS,
+    RAGAS_METRICS,
     RAGAS_NAN_REASONS,
     RAGAS_REASONING_EFFORT,
     RAGAS_SEED,
@@ -180,8 +181,15 @@ def _judge(client: AsyncOpenAI):
     )
 
 
-def build_metrics(client: AsyncOpenAI) -> dict[str, Any]:
-    """The four RAGAS metrics (collections API), all on the pinned judge, keyed by config name."""
+def build_metrics(client: AsyncOpenAI, metrics: tuple[str, ...] = RAGAS_METRICS) -> dict[str, Any]:
+    """The RAGAS metrics (collections API), all on the pinned judge, keyed by config name:
+    by default the four of RAGAS_METRICS; `metrics` (an exploratory set, ADR 0052) keeps only
+    those, built exactly as in the default."""
+    unknown = sorted(set(metrics) - set(RAGAS_METRICS))
+    if not metrics or unknown:
+        raise ValueError(
+            f"metrics {list(metrics)}: expected a non-empty choice of {list(RAGAS_METRICS)}"
+        )
     from ragas.embeddings.base import embedding_factory
     from ragas.metrics.collections import (
         AnswerRelevancy,
@@ -192,7 +200,7 @@ def build_metrics(client: AsyncOpenAI) -> dict[str, Any]:
 
     llm = _judge(client)
     embeddings = embedding_factory(provider="openai", model=EMBEDDING_MODEL, client=client)
-    return {
+    built = {
         "faithfulness": Faithfulness(llm=llm),
         "response_relevancy": AnswerRelevancy(
             llm=llm, embeddings=embeddings, strictness=RAGAS_STRICTNESS
@@ -200,6 +208,7 @@ def build_metrics(client: AsyncOpenAI) -> dict[str, Any]:
         "context_precision": ContextPrecisionWithReference(llm=llm),
         "context_recall": ContextRecall(llm=llm),
     }
+    return {name: built[name] for name in metrics}
 
 
 def _arguments(name: str, sample: "Sample") -> dict[str, Any]:
@@ -253,5 +262,6 @@ def scorer_for(metrics: dict[str, Any]) -> "Scorer":
     return lambda samples: asyncio.run(score_all(samples))
 
 
-def make_scorer(client: AsyncOpenAI) -> "Scorer":
-    return scorer_for(build_metrics(client))
+def make_scorer(client: AsyncOpenAI, metrics: tuple[str, ...] = RAGAS_METRICS) -> "Scorer":
+    """The scorer over `metrics` (default: all four of RAGAS_METRICS)."""
+    return scorer_for(build_metrics(client, metrics))

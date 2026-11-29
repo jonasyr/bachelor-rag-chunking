@@ -14,19 +14,23 @@ creates the set folder of one condition (`--condition NAME`) or of every conditi
 `config.EXPLORE_DIR` (`--sets DIR` elsewhere); `--mode generate --condition NAME` writes the
 condition's answers into its set (`generate_condition`); `--mode rate --condition NAME` has
 the LLM judge them and writes the set's LLM-only scores (`rate_condition`, behind a cost gate
-from the set's own answers). The modes ragas and analyse follow.
+from the set's own answers); `--mode ragas --condition NAME` scores them with RAGAS, only the
+metrics the condition measures (`ragas_condition`, after rate, behind the same gate). The mode
+analyse follows.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode preflight [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode prepare [--condition NAME] [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode generate --condition NAME [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode rate --condition NAME [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode ragas --condition NAME [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
 
 import argparse
 import functools
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -41,6 +45,7 @@ import generate
 import hybrid
 import llm_client
 import llm_rater
+import ragas_eval
 from atomic_csv import read_csv, write_csv
 from config import (
     CHUNK_FILES,
@@ -48,17 +53,23 @@ from config import (
     CONTROL_EMBEDDING_FILES,
     CONTROL_RETRIEVED_FILE,
     CONTROL_STRATEGIES,
+    DOCUMENTS_FILE,
     EMBEDDING_FILES,
     EXPLORE_DIR,
     EXPLORE_FILE,
     EXPLORE_OUTPUT_DIR,
     FIGURES_DIR,
     OUTPUT_DIR,
+    PILOT_RUNS_FILE_NAME,
     QUERY_EMBEDDINGS_FILE,
+    RAGAS_JOURNAL_SUFFIX,
+    RAGAS_JUDGE_MODEL,
+    RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
     ROOT,
     SCORES_FILE,
     SCORING_ITEMS_FILE,
+    SECTIONS_FILE,
     STRATEGY_IDS,
     STRESS_PREFLIGHT_FILE,
     TABLES_DIR,
@@ -314,7 +325,8 @@ def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: P
                 ),
             ):
                 control_k0.scaffold_control(
-                    **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS}
+                    **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS},
+                    answers_step=cond["answers_step"],  # main-k5: the main K0 answers, copied
                 )
             llm_rater.run(p, client, control=True)
         hybrid.llm_control_scores(h)  # no closed-book verdicts: the set is no main catalogue
@@ -322,6 +334,98 @@ def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: P
             read_csv(c["control_scores_file"], control_k0.CONTROL_SCORES_HEADER)
         )
     return out | {"budget": budget}
+
+
+def real_scorers() -> tuple[Callable[[tuple[str, ...]], ragas_eval.Scorer], Any]:
+    """The RAGAS scorer factory over the real API (`ragas_client.make_scorer(client, metrics)`)
+    and the recorder all its responses pass through; imported only here (the API key is read
+    when the factory is called)."""
+    from ragas_client import ApiRecorder, async_client, make_scorer
+
+    recorder = ApiRecorder()
+    return (lambda metrics: make_scorer(async_client(recorder), metrics=metrics)), recorder
+
+
+def _journaled(journal: Path) -> int:
+    """The (question, strategy) pairs a RAGAS journal already holds scores of."""
+    if not journal.exists():
+        return 0
+    done = set()
+    for line in journal.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:  # a torn last line: that batch is scored again
+            break
+        if entry.get("kind") == "batch":
+            done |= {(i["question_id"], i["strategy"]) for i in entry["items"]}
+    return len(done)
+
+
+def ragas_condition(
+    name: str,
+    client=None,
+    scorer_factory: Callable[[tuple[str, ...]], ragas_eval.Scorer] | None = None,
+    recorder=None,
+    sets_dir: Path = EXPLORE_DIR,
+    root: Path = ROOT,
+) -> dict:
+    """Score the answers of condition `name` with RAGAS, only the metrics the condition
+    measures (`ragas_metrics`: the answer metrics everywhere, the context metrics in luna-k1,
+    luna-k3 and main-k5); the other columns stay empty with their reason
+    (`ragas_eval.run(metrics=...)`). Return the counts and the budget check.
+
+    Order: the checks of `explore_sets.ragas_condition` (preflight, answers, main-k5 when the
+    judge changed, one RAGAS judge snapshot); the set's LLM scores done (record SCORES_STEP);
+    no ragas_scores.csv yet; the cost gate (`explore_sets.ragas_estimate` for what the journal
+    does not hold yet, `require_budget`); then `ragas_eval.run` on the set with the answer
+    record of the condition, SCORES_STEP as the scored step and the chunk files below `root`.
+    A restart takes every journaled score and pays for none twice. `scorer_factory` (metrics ->
+    scorer) and `recorder` default to the real API (`real_scorers`)."""
+    cond = explore_sets.ragas_condition(name, sets_dir, root, client)
+    set_dir = sets_dir / name
+    paths = ragas_eval.set_paths(set_dir)
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    if paths["runs_file"] != runs:
+        raise RuntimeError(f"{set_dir} resolves to the main catalogue; it is no stress-test set")
+    if latest_run(runs, SCORES_STEP, EXPERIMENT) is None:
+        raise RuntimeError(
+            f"{set_dir} has no {SCORES_STEP} record: run `uv run python src/explore.py --mode "
+            f"rate --condition {name}` first; RAGAS comes after the LLM scoring (ADR 0052)"
+        )
+    out_file = paths["out_file"]
+    if out_file.exists():
+        raise FileExistsError(f"{out_file} exists; a condition is scored by RAGAS once (ADR 0047)")
+    answers = read_csv(paths["answers_file"], generate.ANSWERS_HEADER)
+    total = sum(1 for r in answers if r["strategy"] in STRATEGY_IDS)
+    journal = out_file.with_name(out_file.stem + RAGAS_JOURNAL_SUFFIX)
+    pending = max(total - _journaled(journal), 0)
+    estimate = explore_sets.ragas_estimate(name, sets_dir, root) * pending / max(total, 1)
+    budget = explore_sets.require_budget(estimate, sets_dir, f"{name}: RAGAS")
+    paths |= rebase(
+        {
+            "chunk_files": dict(CHUNK_FILES),
+            "sections_file": SECTIONS_FILE,
+            "documents_file": DOCUMENTS_FILE,
+        },
+        root,
+    )
+    if scorer_factory is None:
+        scorer_factory, recorder = real_scorers()
+    elif recorder is None:
+        raise ValueError("a scorer_factory needs the recorder its client reports to")
+    metrics = tuple(cond["ragas_metrics"])
+    count = ragas_eval.run(
+        scorer_factory(metrics),
+        recorder,
+        lambda: llm_client.model_created(client, model=RAGAS_JUDGE_MODEL),
+        paths,
+        main=False,
+        metrics=metrics,
+        answers_step=cond["answers_step"],
+        scored_step=SCORES_STEP,
+        extra={"condition": name, "label": "explorativ"},
+    )
+    return {"condition": name, "rows": count, "metrics": list(metrics), "budget": budget}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -335,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
         "--condition",
         choices=sorted(explore_sets.known_conditions()),
         help="prepare: one condition (default: every condition of explore_sets.CONDITIONS); "
-        "generate, rate: the condition (required)",
+        "generate, rate, ragas: the condition (required)",
     )
     p.add_argument("--sets", type=Path, default=EXPLORE_DIR, help="folder of the sets")
     args = p.parse_args(argv)
@@ -362,6 +466,21 @@ def main(argv: list[str] | None = None) -> int:
             f"{done['budget']['budget_usd']:.2f} USD)"
         )
         return 0
+    if args.mode == "ragas":
+        if not args.condition:
+            p.error("--mode ragas needs --condition NAME")
+        require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
+        import logging
+
+        logging.basicConfig(format="%(levelname)s %(name)s: %(message)s")
+        logging.getLogger("openai").setLevel(logging.INFO)  # shows each SDK retry (ADR 0050)
+        done = ragas_condition(args.condition, sets_dir=args.sets, root=args.root)
+        print(
+            f"{args.condition}: {done['rows']} RAGAS rows ({', '.join(done['metrics'])}) -> "
+            f"{args.sets / args.condition / RAGAS_SCORES_FILE.name} (bisher "
+            f"{done['budget']['spent_usd']:.2f} USD, Budget {done['budget']['budget_usd']:.2f} USD)"
+        )
+        return 0
     if args.mode == "prepare":
         for name in [args.condition] if args.condition else explore_sets.planned(args.sets):
             print(f"{name} -> {explore_sets.prepare(name, args.root, args.sets)}")
@@ -369,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode != "reanalyse":
         raise NotImplementedError(
             f"--mode {args.mode}: not built yet (PR B, ADR 0052); "
-            "reanalyse, preflight, prepare, generate and rate exist"
+            "reanalyse, preflight, prepare, generate, rate and ragas exist"
         )
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:

@@ -18,6 +18,12 @@ and reported.
 Output schema (docs/reference/data-formats.md): question_id, strategy, the four metrics,
 nan_reasons. `--repeat` (pilot sets only) writes ragas_scores_repeat.csv under the step
 `ragas_repeat`, so the `ragas` record stays the one of ragas_scores.csv.
+
+Exploratory sets (ADR 0052) use additive keyword arguments of `run`; their defaults are the run
+above: `metrics` measures a subset of RAGAS_METRICS (the other columns stay empty with the
+reason STRESS_RAGAS_NOT_MEASURED, so the format holds), `answers_step` names the record that
+made the answers (a set holding the main run's answers copied), `scored_step` the record that
+must have written scores.csv (instead of the pilot note), `extra` fields for the record.
 """
 
 import math
@@ -49,6 +55,7 @@ from config import (
     SCORES_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
+    STRESS_RAGAS_NOT_MEASURED,
 )
 from embed import load_jsonl
 from freeze import is_main_catalogue, require_frozen
@@ -173,15 +180,18 @@ def _is_nan(value: float | None) -> bool:
     return value is None or math.isnan(value)
 
 
-def validated(sample: Sample, values: dict[str, MetricValue]) -> dict[str, MetricValue]:
-    """The values, unless a metric is missing or unexpected, a value lies outside [0, 1], or a
-    missing value (None/NaN) comes without the metric's own reason. A value within
-    `RAGAS_RANGE_TOLERANCE` beyond a bound is float rounding and is clamped to that bound."""
+def validated(
+    sample: Sample, values: dict[str, MetricValue], metrics: tuple[str, ...] = RAGAS_METRICS
+) -> dict[str, MetricValue]:
+    """The values, unless a metric is missing or unexpected (`metrics`: the measured ones,
+    default all four), a value lies outside [0, 1], or a missing value (None/NaN) comes without
+    the metric's own reason. A value within `RAGAS_RANGE_TOLERANCE` beyond a bound is float
+    rounding and is clamped to that bound."""
     label = f"{sample.question_id}/{sample.strategy}"
-    if set(values) != set(RAGAS_METRICS):
+    if set(values) != set(metrics):
         raise RuntimeError(
             f"{label}: the scorer returned the metrics {sorted(values)}, expected "
-            f"{sorted(RAGAS_METRICS)}; nothing was written (ADR 0047)"
+            f"{sorted(metrics)}; nothing was written (ADR 0047)"
         )
     for metric, (value, reason) in values.items():
         if _is_nan(value):
@@ -211,14 +221,37 @@ def run(
     paths: dict,
     main: bool,
     repeat: bool = False,
+    metrics: tuple[str, ...] = RAGAS_METRICS,
+    answers_step: str = "generate",
+    scored_step: str | None = None,
+    extra: dict | None = None,
 ) -> int:
     """Score the answers C1-C3 and write the scores file; return the number of rows written.
 
     `main` is the main catalogue; a set whose files resolve to it counts as main too (no pilot
     exceptions, as in analysis_data.load). `repeat` (pilot sets only) writes the repeat file under
     the step `ragas_repeat`.
+
+    Exploratory sets only (ADR 0052; every default is the run above): `metrics`, a non-empty
+    subset of RAGAS_METRICS in that order, is what the scorer measures; the other columns are
+    empty with "<metric>: STRESS_RAGAS_NOT_MEASURED" in nan_reasons, the record and journal
+    name the subset. `answers_step` other than `generate` is a record whose inputs hold the
+    questions, ground truth and chunk files and whose outputs hold the answers and the ranking
+    (`explore_main_answers`: the main run's files, copied). `scored_step` must be the latest
+    record that wrote scores.csv (no pilot note; scores.csv becomes an input). `extra` is
+    added to the record.
     """
+    if not metrics or list(metrics) != [m for m in RAGAS_METRICS if m in metrics]:
+        raise ValueError(
+            f"metrics {list(metrics)}: expected a non-empty subset of {list(RAGAS_METRICS)} "
+            "in that order (ADR 0052)"
+        )
     main = main or is_main_catalogue(paths["questions_file"], paths["ground_truth_file"])
+    if main and (metrics != RAGAS_METRICS or scored_step or answers_step != "generate"):
+        raise RuntimeError(
+            "metrics, answers_step and scored_step are for exploratory sets only; the main run "
+            "measures all four metrics on its generated answers (ADR 0047, 0052)"
+        )
     if repeat and main:
         raise RuntimeError("--repeat is for pilot sets only; the main run happens once (ADR 0047)")
     if repeat:  # the repeat compares with the first run, which must be the current file
@@ -246,14 +279,25 @@ def run(
         paths["ground_truth_file"],
         *(chunk_files[k] for k in keys),
     ]
-    require_run(runs_file, "generate", EXPERIMENT, generate_inputs, [answers_file])
+    if answers_step == "generate":
+        require_run(runs_file, "generate", EXPERIMENT, generate_inputs, [answers_file])
+    else:  # copied answers: the record hashes the ranking as an output, beside the answers
+        require_run(
+            runs_file,
+            answers_step,
+            EXPERIMENT,
+            generate_inputs[1:],
+            [answers_file, paths["results_file"]],
+        )
     # the hybrid run (ADR 0051) writes scores.csv with `hybrid_summarise` instead of `summarise`
     scored = (
         HYBRID_SUMMARISE_STEP
         if latest_run(runs_file, HYBRID_SUMMARISE_STEP, EXPERIMENT)
         else "summarise"
     )
-    if latest_run(runs_file, scored, EXPERIMENT) is None and not main:
+    if scored_step is not None:
+        require_run(runs_file, scored_step, EXPERIMENT, [], [scores_file])
+    elif latest_run(runs_file, scored, EXPERIMENT) is None and not main:
         print(
             f"note: {runs_file} has no `summarise` record (pilot set, scored under an older rule "
             "version); RAGAS runs anyway (ADR 0047)"
@@ -277,8 +321,10 @@ def run(
         paths["ground_truth_file"],
         *(chunk_files[k] for k in keys),
     ]
-    if main:
+    if main or scored_step is not None:
         inputs.append(scores_file)
+    subset = metrics != RAGAS_METRICS
+    unmeasured = [m for m in RAGAS_METRICS if m not in metrics]
 
     created_before = model_created()  # free lookup, only after every local check
     journal_file = out_file.with_name(out_file.stem + RAGAS_JOURNAL_SUFFIX)
@@ -289,6 +335,7 @@ def run(
             "step": step,
             "strategy": EXPERIMENT,
             **settings,
+            **({"metrics": list(metrics)} if subset else {}),
             "model_created": created_iso(created_before),
             "inputs_sha256": {f.name: sha256_of(f) for f in inputs},
         },
@@ -327,11 +374,12 @@ def run(
         nan_counts = dict.fromkeys(RAGAS_METRICS, 0)
         rows = []
         for sample, values in zip(samples, results, strict=True):
-            values = validated(sample, values)
+            values = validated(sample, values, metrics)
+            values |= {m: (None, STRESS_RAGAS_NOT_MEASURED) for m in unmeasured}
             reasons = []
             for metric in RAGAS_METRICS:
                 if _is_nan(values[metric][0]):
-                    nan_counts[metric] += 1
+                    nan_counts[metric] += int(metric in metrics)  # unmeasured: no NaN of it
                     reasons.append(f"{metric}: {values[metric][1].strip()}")
             rows.append(
                 {
@@ -362,6 +410,7 @@ def run(
     # the complete record is built before anything is written; only the output hash follows
     record = ragas_record(
         {
+            **(extra or {}),  # first: never replaces a field of the run itself
             "step": step,
             "strategy": EXPERIMENT,
             "model_reported": next(iter(recorder.models), None),
@@ -380,6 +429,7 @@ def run(
             "http_errors": sum(
                 1 for e in journal.entries for c in e.get("calls", []) if c.get("status") != 200
             ),
+            **({"metrics": list(metrics), "not_measured": unmeasured} if subset else {}),
         }
     )
     write_csv(out_file, RAGAS_HEADER, rows)
