@@ -88,31 +88,48 @@ def recorded(files, tmp_path):  # noqa: F811 (fixture)
     strategies, vectors, query = files
     retrieved = tmp_path / "retrieved_results.csv"
     retrieved.write_text("question_id\n", encoding="utf-8")
+    catalogue = [tmp_path / n for n in ("questions.csv", "ground_truth.csv", "sections.jsonl")]
+    for f in catalogue:
+        f.write_text(f"{f.name}\n", encoding="utf-8")
     runs = tmp_path / "embedding_runs.jsonl"
-    inputs = [query, *strategies.values(), *vectors.values()]
+    inputs = [*catalogue, query, *strategies.values(), *vectors.values()]
     run_log.append_step_run("retrieve", "C1,C2", inputs, [retrieved], runs)
-    return strategies, vectors, query, {"C1,C2": retrieved}, runs
+    return strategies, vectors, query, {"C1,C2": retrieved}, runs, catalogue
 
 
 def test_require_retrieved_accepts_unchanged_vectors(recorded):
-    strategies, vectors, query, retrieved, runs = recorded
-    explore.require_retrieved(runs, strategies, vectors, query, retrieved)
+    strategies, vectors, query, retrieved, runs, catalogue = recorded
+    explore.require_retrieved(runs, strategies, vectors, query, retrieved, catalogue)
 
 
-@pytest.mark.parametrize("which", ["vector", "chunk", "query"])
+@pytest.mark.parametrize(
+    "which", ["vector", "chunk", "query", "questions", "ground_truth", "sections"]
+)
 def test_require_retrieved_refuses_changed_inputs(recorded, which):
-    strategies, vectors, query, retrieved, runs = recorded
-    changed = {"vector": vectors["C2"], "chunk": strategies["C1"], "query": query}[which]
+    """A catalogue changed after `retrieve` (evaluate_retrieval rerun alone) is refused too: the
+    rankings were made from the old questions, and the relevance comes from the new catalogue."""
+    strategies, vectors, query, retrieved, runs, catalogue = recorded
+    questions, ground_truth, sections = catalogue
+    changed = {
+        "vector": vectors["C2"],
+        "chunk": strategies["C1"],
+        "query": query,
+        "questions": questions,
+        "ground_truth": ground_truth,
+        "sections": sections,
+    }[which]
     changed.write_bytes(changed.read_bytes() + b"\n")
     with pytest.raises(RuntimeError, match=rf"{changed.name} differs.*src/retrieve\.py"):
-        explore.require_retrieved(runs, strategies, vectors, query, retrieved)
+        explore.require_retrieved(runs, strategies, vectors, query, retrieved, catalogue)
 
 
 def test_require_retrieved_refuses_missing_record(files, tmp_path):  # noqa: F811 (fixture)
     strategies, vectors, query = files
     retrieved = {"C1,C2": tmp_path / "retrieved_results.csv"}
     with pytest.raises(RuntimeError, match="no retrieve run over C1,C2"):
-        explore.require_retrieved(tmp_path / "runs.jsonl", strategies, vectors, query, retrieved)
+        explore.require_retrieved(
+            tmp_path / "runs.jsonl", strategies, vectors, query, retrieved, []
+        )
 
 
 def test_explore_file_comes_from_config():
@@ -123,8 +140,14 @@ def test_explore_file_comes_from_config():
 def test_load_inputs_checks_vectors_before_ranking(monkeypatch, tmp_path):
     seen = {}
 
-    def refuse(runs, chunks, vectors, query, retrieved):
-        seen.update(runs=runs, query=query, retrieved=retrieved, keys=set(chunks) | set(vectors))
+    def refuse(runs, chunks, vectors, query, retrieved, catalogue):
+        seen.update(
+            runs=runs,
+            query=query,
+            retrieved=retrieved,
+            catalogue=catalogue,
+            keys=set(chunks) | set(vectors),
+        )
         raise RuntimeError("stop")
 
     monkeypatch.setattr(explore.analysis_data, "load", lambda paths, main: None)
@@ -140,3 +163,7 @@ def test_load_inputs_checks_vectors_before_ranking(monkeypatch, tmp_path):
         ",".join(config.STRATEGY_IDS): tmp_path / config.RETRIEVED_RESULTS_FILE.relative_to(ROOT),
         "K1": tmp_path / config.CONTROL_RETRIEVED_FILE.relative_to(ROOT),
     }
+    assert seen["catalogue"] == [
+        tmp_path / f.relative_to(ROOT)
+        for f in (config.QUESTIONS_FILE, config.GROUND_TRUTH_FILE, config.SECTIONS_FILE)
+    ]

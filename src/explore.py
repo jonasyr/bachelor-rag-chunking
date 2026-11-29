@@ -64,14 +64,23 @@ def require_retrieved(
     vector_files: dict[str, Path],
     query_file: Path,
     retrieved: dict[str, Path],
+    catalogue: list[Path],
 ) -> None:
-    """Refuse unless the chunk, vector and query files are exactly those the latest `retrieve`
-    record hashed for each results file in ``retrieved`` (record strategy, e.g. "C1,C2,C3" or
-    "K1" -> its results file): `analysis_data.load` checks the results and the chunks, but the
-    re-ranking reads the vectors themselves, so a regenerated .npz must not slip through."""
+    """Refuse unless the catalogue (questions, ground truth, sections), chunk, vector and query
+    files are exactly those the latest `retrieve` record hashed for each results file in
+    ``retrieved`` (record strategy, e.g. "C1,C2,C3" or "K1" -> its results file):
+    `analysis_data.load` checks the results and the chunks, but the re-ranking reads the vectors
+    themselves, so a regenerated .npz must not slip through, and the relevance comes from the
+    current catalogue, so one changed after `retrieve` (evaluate_retrieval rerun alone) must not
+    either."""
     for strategy, results_file in retrieved.items():
         keys = strategy.split(",")
-        inputs = [query_file, *(chunk_files[k] for k in keys), *(vector_files[k] for k in keys)]
+        inputs = [
+            *catalogue,
+            query_file,
+            *(chunk_files[k] for k in keys),
+            *(vector_files[k] for k in keys),
+        ]
         require_run(runs_file, "retrieve", strategy, inputs, [results_file])
 
 
@@ -105,8 +114,14 @@ def load_inputs(root: Path) -> dict:
     vector_files = rebase({**EMBEDDING_FILES, **CONTROL_EMBEDDING_FILES}, root)
     query_file = rebase(QUERY_EMBEDDINGS_FILE, root)
     retrieved = {",".join(STRATEGY_IDS): RETRIEVED_RESULTS_FILE, K1: CONTROL_RETRIEVED_FILE}
+    catalogue = [paths["questions_file"], paths["ground_truth_file"], paths["sections_file"]]
     require_retrieved(
-        paths["retrieval_runs_file"], chunk_files, vector_files, query_file, rebase(retrieved, root)
+        paths["retrieval_runs_file"],
+        chunk_files,
+        vector_files,
+        query_file,
+        rebase(retrieved, root),
+        catalogue,
     )
     ranked, total = rank_all(chunk_files, vector_files, query_file, qids)
     llm_file = paths["llm_scores_file"]
