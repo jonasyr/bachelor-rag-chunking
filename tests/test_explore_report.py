@@ -23,6 +23,7 @@ from config import (
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
     GENERATION_RUNS_FILE,
+    LLM_MODEL,
     LLM_RATER_MODEL,
     LLM_RATER_SCORES_FILE,
     PILOT_RUNS_FILE_NAME,
@@ -630,3 +631,64 @@ def test_rag_minus_k0_pairs_over_the_questions_of_all_three_strategies(tmp_path)
     assert diffs["C1"] == expected
     table = (tmp_path / "out" / "tables" / "explore_stress_k0.tex").read_text(encoding="utf-8")
     assert "Fragen mit Werten aller drei Strategien und K0" in table
+
+
+def _set_preflight(sets: Path, **changes) -> dict:
+    pre_file = sets / STRESS_PREFLIGHT_FILE.name
+    pre = json.loads(pre_file.read_text(encoding="utf-8")) | changes
+    pre_file.write_text(json.dumps(pre), encoding="utf-8")
+    return pre
+
+
+def test_dropped_condition_with_leftover_outputs_is_neither_loaded_nor_validated(tmp_path):
+    """A preflight rerun with --drop after mini-k3 and luna-k3 had produced outputs: their
+    files (even stale ones) are ignored, the cells stay empty, only the note remains."""
+    root, sets, _ = stress_fixture(tmp_path)
+    pre = json.loads((sets / STRESS_PREFLIGHT_FILE.name).read_text(encoding="utf-8"))
+    dropped = ["mini-k3", "luna-k3"]
+    _set_preflight(
+        sets, dropped=dropped, conditions=[c for c in pre["conditions"] if c not in dropped]
+    )
+    stale = sets / "mini-k3" / SCORES_FILE.name  # would fail its hash check if read
+    stale.write_text(stale.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    block = explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+    for name in dropped:
+        cell = block["conditions"][name]
+        assert cell["missing"] is True and "means" not in cell and cell["ragas"] == {}
+        assert f"{name}: nicht durchgeführt (Budget)" in block["notes"]
+    assert block["context"][3] == {}
+    assert block["effect"]["mini"][3] is None and block["effect"]["luna"][3] is None
+    assert 3 not in block["k0"]["mini"]["rag_minus_k0"]
+    assert 3 not in block["k0"]["luna"]["rag_minus_k0"]
+
+
+def test_analysis_refuses_an_over_budget_preflight(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    _set_preflight(sets, over_budget=True, estimate_usd=40.0, budget_usd=30.0)
+    with pytest.raises(RuntimeError, match="Budget"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_leftover_set_outside_the_preflight_is_not_checked(tmp_path):
+    """A luna-k5 set left from an earlier preflight (Luna changed then, not now) is no input:
+    its generation snapshot does not stop the analysis."""
+    root, sets, _ = stress_fixture(tmp_path)
+    extra = {"model": LLM_MODEL, "model_created": "2031-01-01T00:00:00+00:00"}
+    runs = sets / f"luna-k{TOP_K}" / PILOT_RUNS_FILE_NAME
+    runs.parent.mkdir()
+    append_step_run("generate", "C1,C2,C3", [], [], runs, extra=extra)
+    extra = {"model": LLM_MODEL, "model_created": "2030-01-01T00:00:00+00:00"}
+    append_step_run(
+        "generate", "C1,C2,C3", [], [], sets / "luna-k1" / PILOT_RUNS_FILE_NAME, extra=extra
+    )
+    explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_set_generated_by_another_model_than_the_preflight_is_refused(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    extra = {"model": "gpt-4.1-mini-2025-04-14", "model_created": "2025-04-14T00:00:00+00:00"}
+    append_step_run(
+        "generate", "C1,C2,C3", [], [], sets / "mini-k1" / PILOT_RUNS_FILE_NAME, extra=extra
+    )
+    with pytest.raises(RuntimeError, match="mini-k1"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)

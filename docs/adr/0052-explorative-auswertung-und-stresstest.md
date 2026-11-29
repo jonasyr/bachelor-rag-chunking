@@ -170,7 +170,12 @@ Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-s
   `STRESS_BUDGET_USD` erhöhen und die Vorabprüfung wiederholen, oder die Vorabprüfung mit `--drop N` wiederholen. Das
   verwirft die ersten N Bedingungen von `config.STRESS_DROP_ORDER` = (`mini-k3`, `luna-k3`, `mini-k1`), schätzt den
   Rest neu und hält die verworfenen in `preflight.json` fest; `prepare`, `generate`, `rate` und `ragas` verweigern sie,
-  die Auswertung meldet sie als „nicht durchgeführt (Budget)“ (bei `luna-k3` auch die Kontextmetriken für k = 3).
+  die Auswertung meldet sie als „nicht durchgeführt (Budget)“ (bei `luna-k3` auch die Kontextmetriken für k = 3),
+  liest und prüft ihre Dateien nie (auch wenn sie aus einem früheren Lauf vorliegen) und lässt ihre Zellen leer. Die
+  gespeicherte Vorabprüfung ist für die Auswertung maßgeblich: ihre Schalter wählen Bedingungen und Quellen der
+  Zelle k = 5, nur ihre nicht verworfenen Bedingungen werden gelesen (übrige Sets sind keine Eingabe), jedes Set muss
+  mit dem Modell erzeugt sein, das sie für die Bedingung nennt, und eine Vorabprüfung über dem Budget wird nicht
+  ausgewertet.
   Begründung der Reihenfolge: Die Kernvergleiche sind der Effekt von k beim Antwortmodell (`luna-k1` gegen die Zelle
   k = 5) und der Effekt des Generators bei k = 5 (`mini-k5` mit eigenem K0 gegen die Zelle k = 5); dazu kommt jede
   wegen eines Modellwechsels neu bewertete Zelle k = 5 (`luna-k5`, `main-k5`), ohne die kein Vergleich gültig ist.
