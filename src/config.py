@@ -384,6 +384,9 @@ RAGAS_SEED = 20261021  # best-effort deterministic sampling; fixed, never tuned
 RAGAS_STRICTNESS = 1  # answer-relevancy questions; more repeat one prompt at temperature 0
 RAGAS_METRICS = ("faithfulness", "response_relevancy", "context_precision", "context_recall")
 RAGAS_DECIMALS = 6
+# float rounding of a cosine similarity at a bound (seen: 1.0000000000000002); within it a value is
+# clamped to [0, 1], beyond it the run stops (ADR 0047, Nachtrag 29.11.2026)
+RAGAS_RANGE_TOLERANCE = 1e-9
 RAGAS_SCORES_FILE = DATA_EVAL / "ragas_scores.csv"
 RAGAS_REPEAT_FILE_NAME = "ragas_scores_repeat.csv"
 RAGAS_JUDGE_PRICE_INPUT_PER_MTOK = 2.0  # USD per 1M input tokens, ADR 0033, accessed 17.10.2026
