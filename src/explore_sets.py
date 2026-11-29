@@ -296,6 +296,10 @@ def preflight(
     if out_file is not None:
         stored = {"label": "explorativ", "time": datetime.now(UTC).isoformat(), **result}
         out_file.parent.mkdir(parents=True, exist_ok=True)
+        if out_file.exists():  # keep the earlier result: which preflight a set relied on
+            old = json.loads(out_file.read_text(encoding="utf-8")).get("time", "unknown")
+            stamp = "".join(ch for ch in old if ch.isalnum())
+            out_file.rename(out_file.with_name(f"{out_file.stem}.{stamp}{out_file.suffix}"))
         out_file.write_text(json.dumps(stored, indent=2, ensure_ascii=False) + "\n", "utf-8")
     return result
 
@@ -332,7 +336,7 @@ def generation_condition(
     # require_run cannot check this: the main ranking shares its file name with the prefix
     main = latest_run(_at(EMBEDDING_RUNS_FILE, root), "retrieve", EXPERIMENT)
     main_hash = (main or {}).get("outputs_sha256", {}).get(RETRIEVED_RESULTS_FILE.name)
-    if prefix.get("source_sha256") != main_hash:
+    if main_hash is None or prefix.get("source_sha256") != main_hash:
         raise RuntimeError(
             f"{set_dir}: the source_sha256 of its prefix differs from the output of the latest "
             "main retrieve run; prepare the set again from the current main ranking"
@@ -354,6 +358,21 @@ def generation_condition(
         raise RuntimeError(
             f"{model} was created {now}, the preflight of {pre['time']} saw {then}: run "
             "`uv run python src/explore.py --mode preflight` again (model-change rule, ADR 0052)"
+        )
+    # one snapshot per model across conditions: a set generated against another creation time
+    # would compare two models under one name
+    stale = []
+    for other, c in conditions(pre["weak_model"], luna_k5=True).items():
+        if other == name or c["model"] != model:
+            continue
+        done = latest_run(sets_dir / other / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
+        if done is not None and done.get("model_created") != now:
+            stale.append(f"{other} ({done.get('model_created')})")
+    if stale:
+        raise RuntimeError(
+            f"{model} is now the snapshot created {now}, but {', '.join(stale)} was generated "
+            "with another one: regenerate those sets (move them aside and prepare them again) or "
+            "restart the stress test, so no comparison spans two snapshots (ADR 0052)"
         )
     return cond
 

@@ -762,12 +762,16 @@ Modell: das Feld wird nicht gesendet) und `seed`, `cost_usd` zum Preis des Model
 in USD je 1 Mio. Tokens), `condition` und `label` (`explorativ`); beim schwachen Modell (`strict_fingerprint`
 `false`) zählt `system_fingerprints` die Antworten je gemeldetem Fingerprint (`system_fingerprint` ist dann `null`,
 sobald es mehrere gab). Diese Felder fehlen im Eintrag des Hauptlaufs; mit den Standardwerten schreibt `generate.py`
-Journal und Eintrag unverändert (der Hauptlauf verweigert andere Werte). Vor dem ersten bezahlten Aufruf prüft
-`generate`: `preflight.json` liegt vor und nennt die Bedingung; das Modell hat dieselbe Erstellzeit wie dort; das
-`source_sha256` des `explore_prefix`-Eintrags gleicht der Ausgabe des letzten `retrieve`-Eintrags des Hauptlaufs; alle
-Bedingungen des schwachen Modells laufen mit demselben Modell.
+Journal und Eintrag unverändert (der Hauptlauf verweigert andere Werte, ebenso Laufprotokolle des Hauptlaufs als
+Ziel; `strict_fingerprint` `false` nur für das schwache Modell). Vor dem ersten bezahlten Aufruf prüft `generate`:
+sauberer Arbeitsbaum (der Eintrag nennt genau den gelaufenen Code, ADR 0050); `preflight.json` liegt vor und nennt
+die Bedingung; das Modell hat dieselbe Erstellzeit wie dort; jede schon erzeugte Bedingung mit demselben Modell lief
+mit derselben Erstellzeit (`model_created`; sonst sind diese Sets neu zu erzeugen); das `source_sha256` des
+`explore_prefix`-Eintrags gleicht der Ausgabe des letzten `retrieve`-Eintrags des Hauptlaufs (fehlt sie, bricht
+`generate` ab); alle Bedingungen des schwachen Modells laufen mit demselben Modell.
 
-`preflight.json` (`config.STRESS_PREFLIGHT_FILE`, im Ordner der Sets; `explore.py --mode preflight` überschreibt es):
+`preflight.json` (`config.STRESS_PREFLIGHT_FILE`, im Ordner der Sets; `explore.py --mode preflight` ersetzt es und
+benennt das vorige in `preflight.<Zeitpunkt>.json` um):
 `label` (`explorativ`), `time` (UTC, ISO 8601), `luna_changed`, `judge_changed`, `weak_model` (das schwache Modell
 oder das Ersatzmodell, das alle `mini-*`-Bedingungen verwenden), `estimate_usd`, `conditions`, `rerate_main_k5`,
 `created` (je Modell Erstellzeit im Hauptlauf und jetzt) und `estimate` (Zeilen je Bedingung, `raw_usd`,

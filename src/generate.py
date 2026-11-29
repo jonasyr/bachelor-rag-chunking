@@ -195,6 +195,17 @@ def generate(
             f"reasoning effort, seed and price, TOP_K = {TOP_K}, K0, strict fingerprint; ADR "
             "0033); other settings are for the exploratory sets (ADR 0052)"
         )
+    main_logs = {GENERATION_RUNS_FILE.resolve(), EMBEDDING_RUNS_FILE.resolve()}
+    if exploratory and {runs_file.resolve(), retrieval_runs_file.resolve()} & main_logs:
+        raise ValueError(
+            "an exploratory run never reads its retrieval from or logs into the main run log "
+            "(ADR 0052); pass the set's runs.jsonl"
+        )
+    if not strict_fingerprint and model == LLM_MODEL:
+        raise ValueError(
+            f"strict_fingerprint=False is for the weak model only; {LLM_MODEL} always stops on a "
+            "changed system_fingerprint (ADR 0033, 0052)"
+        )
     # settings other than the pinned ones go to the completer explicitly (llm_client.complete)
     with_settings = cast(Callable[..., Completion], completer)
     ask = (

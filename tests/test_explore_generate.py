@@ -276,6 +276,7 @@ def test_scaffold_accepts_the_set(sets, main_root):  # noqa: F811 (fixture)
 
 
 def test_cli_generate(sets, main_root, monkeypatch, capsys):  # noqa: F811 (fixture)
+    monkeypatch.setattr(explore, "require_clean_tree", lambda: None)
     monkeypatch.setattr(explore_sets.llm_client, "_openai_client", lambda: FakeOpenAI())
     monkeypatch.setattr("llm_client._openai_client", lambda: FakeOpenAI())
     argv = ["--mode", "generate", "--condition", "luna-k1", "--sets", str(sets)]
@@ -287,3 +288,62 @@ def test_cli_generate(sets, main_root, monkeypatch, capsys):  # noqa: F811 (fixt
 def test_cli_generate_needs_a_condition(sets, main_root):  # noqa: F811 (fixture)
     with pytest.raises(SystemExit):
         explore.main(["--mode", "generate", "--sets", str(sets), "--root", str(main_root)])
+
+
+def test_cli_generate_needs_a_clean_tree(sets, main_root, monkeypatch):  # noqa: F811
+    """The record names the exact code that ran (ADR 0050): a dirty tree stops before any call."""
+    client = FakeOpenAI()
+    monkeypatch.setattr("llm_client._openai_client", lambda: client)
+
+    def dirty():
+        raise RuntimeError("uncommitted changes")
+
+    monkeypatch.setattr(explore, "require_clean_tree", dirty)
+    argv = ["--mode", "generate", "--condition", "luna-k1", "--sets", str(sets)]
+    with pytest.raises(RuntimeError, match="uncommitted"):
+        explore.main([*argv, "--root", str(main_root)])
+    assert client.requests == [] and client.log == []
+
+
+def test_refuses_another_snapshot_of_a_model_used_before(sets, main_root):  # noqa: F811
+    """luna-k1 generated against creation time A; the API now reports B (preflight rerun): luna-k3
+    must not mix snapshots, it names the set to regenerate."""
+    gen("luna-k1", sets, main_root)
+    changed = {**CREATED, LLM_MODEL: LUNA_CREATED + 3600}
+    explore_sets.preflight(
+        FakeOpenAI(changed),
+        root=main_root,
+        out=lambda _: None,
+        out_file=sets / STRESS_PREFLIGHT_FILE.name,
+    )
+    client = FakeOpenAI(changed)
+    with pytest.raises(RuntimeError, match="luna-k1"):
+        gen("luna-k3", sets, main_root, client)
+    assert client.requests == []
+
+
+def test_refuses_a_missing_main_retrieval_hash(sets, main_root):  # noqa: F811 (fixture)
+    """No None == None pass: a main retrieve record without the output hash stops."""
+    runs = sets / "luna-k1" / PILOT_RUNS_FILE_NAME
+    records = [json.loads(line) for line in runs.read_text(encoding="utf-8").splitlines()]
+    for r in records:
+        r.pop("source_sha256", None)
+    runs.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    main_runs = at(main_root, EMBEDDING_RUNS_FILE)
+    latest = json.loads(main_runs.read_text(encoding="utf-8").splitlines()[-1])
+    del latest["outputs_sha256"]
+    with main_runs.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(latest) + "\n")
+    client = FakeOpenAI()
+    with pytest.raises(RuntimeError, match="source_sha256"):
+        gen("luna-k1", sets, main_root, client)
+    assert client.requests == []
+
+
+def test_preflight_keeps_the_previous_result(main_root, tmp_path):  # noqa: F811 (fixture)
+    out_file = tmp_path / STRESS_PREFLIGHT_FILE.name
+    for _ in range(2):
+        explore_sets.preflight(FakeOpenAI(), root=main_root, out=lambda _: None, out_file=out_file)
+    kept = sorted(tmp_path.glob("preflight.*.json"))
+    assert len(kept) == 1 and json.loads(kept[0].read_text(encoding="utf-8"))["weak_model"]
+    assert out_file.exists()

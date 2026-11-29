@@ -644,6 +644,9 @@ def test_defaults_unchanged(files, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
+WEAK = {"model": "weak-model", "reasoning_effort": None, "strict_fingerprint": False}
+
+
 class KwargsCompleter(FakeCompleter):
     """Also records the keyword arguments of every call (the settings generate passes)."""
 
@@ -695,7 +698,7 @@ def test_chosen_model_is_sent_and_recorded(files):
 
 
 def test_fingerprint_change_recorded_when_not_strict(files):
-    run(files, FakeCompleter(fingerprints={3: "fp_b"}), strict_fingerprint=False)
+    run(files, KwargsCompleter(fingerprints={3: "fp_b"}), **WEAK)
     calls = len(QUESTIONS) * (len(STRATEGIES) + 1)
     assert len(read(files["out_file"])) == len(QUESTIONS) * len(STRATEGIES)
     (record,) = runs(files)
@@ -712,7 +715,29 @@ def test_fingerprint_change_stops_when_strict(files):
 
 def test_not_strict_still_stops_on_another_model(files):
     with pytest.raises(RuntimeError, match="models"):
-        run(files, FakeCompleter(models={2: "other"}), strict_fingerprint=False)
+        run(files, KwargsCompleter(models={2: "other"}), **WEAK)
+
+
+def test_not_strict_is_refused_for_the_answer_model(files):
+    """Only the weak model may change its fingerprint; LLM_MODEL always stops (ADR 0033)."""
+    completer = FakeCompleter()
+    with pytest.raises(ValueError, match="strict_fingerprint"):
+        run(files, completer, strict_fingerprint=False)
+    assert completer.calls == []
+
+
+@pytest.mark.parametrize("log", ["runs_file", "retrieval_runs_file"])
+def test_exploratory_run_never_logs_into_the_main_run_logs(files, log):
+    import config
+
+    main = {
+        "runs_file": config.GENERATION_RUNS_FILE,
+        "retrieval_runs_file": config.EMBEDDING_RUNS_FILE,
+    }
+    completer = FakeCompleter()
+    with pytest.raises(ValueError, match="main run log"):
+        run(files, completer, k=1, **{log: main[log]})
+    assert completer.calls == []
 
 
 def test_prefix_set_needs_its_k(files):

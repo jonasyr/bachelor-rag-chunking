@@ -52,6 +52,7 @@ from config import (
 from embed import load_jsonl
 from evaluate_answers import read_scores
 from explore_retrieval import Rankings, load_wanted, rankings
+from run_log import require_clean_tree
 
 MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
 EXPLORE_FILE_NAME = "explore.json"
@@ -178,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "generate":
         if not args.condition:
             p.error("--mode generate needs --condition NAME")
+        require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
         count = generate_condition(args.condition, sets_dir=args.sets, root=args.root)
         print(f"{args.condition}: {count} answers -> {args.sets / args.condition}")
         return 0
