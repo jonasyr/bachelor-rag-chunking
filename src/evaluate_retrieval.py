@@ -81,9 +81,16 @@ def question_scores(ranked: list[dict], wanted: list[dict], k: int, min_overlap:
 
 
 def ranked_results(
-    path: Path, qids: list[str], strategies: list[str], chunks: dict[str, dict]
+    path: Path,
+    qids: list[str],
+    strategies: list[str],
+    chunks: dict[str, dict],
+    k: int = TOP_K,
 ) -> dict[tuple[str, str], list[dict]]:
-    """Result rows per (question, strategy) in rank order; raise unless complete and known."""
+    """Result rows per (question, strategy) in rank order; raise unless complete and known.
+
+    Every group must hold ranks 1..k; `k` other than TOP_K is for the prefix sets of the
+    exploratory stress test only (ADR 0052), the experiment always checks TOP_K."""
     rows = read_rows(path, "retrieval results", HEADER, HEADER, unique_ids=False)
     grouped: dict[tuple[str, str], list[dict]] = {}
     for row in rows:
@@ -100,8 +107,8 @@ def ranked_results(
         raise ValueError(f"{path}: results missing for {missing}; run src/retrieve.py")
     for (qid, key), group in grouped.items():
         group.sort(key=lambda r: int(r["rank"]))
-        if [int(r["rank"]) for r in group] != list(range(1, TOP_K + 1)):
-            raise ValueError(f"{path}: {qid}/{key} must have ranks 1-{TOP_K}")
+        if [int(r["rank"]) for r in group] != list(range(1, k + 1)):
+            raise ValueError(f"{path}: {qid}/{key} must have ranks 1-{k}")
     return grouped
 
 

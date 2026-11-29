@@ -81,8 +81,11 @@ def scaffold_control(
     items_file: Path = SCORING_ITEMS_CONTROL_FILE,
     sheet_file: Path = SCORING_SHEET_CONTROL_FILE,
     generation_runs_file: Path = GENERATION_RUNS_FILE,
+    answers_step: str = "generate",
 ) -> int:
-    """Write the K0 item file and sheet; return the number of codes."""
+    """Write the K0 item file and sheet; return the number of codes. `answers_step` is the
+    record that made the K0 answers (default `generate`; an exploratory set holding the main
+    run's answers copied names its copy record, ADR 0052)."""
     questions, truth = catalogue(
         questions_file, ground_truth_file, sections_file, documents_file, freeze_file
     )
@@ -109,7 +112,7 @@ def scaffold_control(
         raise ValueError(f"{control_answers_file}: needs exactly one answer per catalogue question")
     require_run(
         generation_runs_file,
-        "generate",
+        answers_step,
         EXPERIMENT,
         [questions_file, ground_truth_file],
         [control_answers_file],

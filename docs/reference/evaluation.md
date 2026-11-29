@@ -370,7 +370,8 @@ sind byte-reproduzierbar.
 Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
 [Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
 [Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 29.11.2026:
-Nachauswertung `--mode reanalyse`; Stresstest folgt).
+Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`; Ablauf:
+[Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest)).
 
 **Warum explorativ:** Die Analysen dieses Abschnitts wurden erst nach Sicht der Ergebnisse des Hauptlaufs geplant
 (Nullergebnis der konfirmatorischen Tests, Antworten nahe der Decke). Sie ersetzen und deuten die vorab festgelegten
@@ -399,10 +400,17 @@ Chunking.
 
 | Analyse | Verfahren |
 |---|---|
-| Antwortqualität je Bedingung | Mittel je Kriterium und Gesamtwert, nur Werte des Sprachmodells (auch die wiederverwendete Zelle `gpt-6-luna`, k = 5 aus `llm_rater/scores.csv`); Friedman mit Kendalls W und n; Paardifferenzen mit 95-%-Bootstrap-Intervall (wie [Statistische Auswertung](#statistische-auswertung)) |
+| Antwortqualität je Bedingung | Mittel je Kriterium und Gesamtwert, nur Werte des Sprachmodells (auch die Zelle `gpt-6-luna`, k = 5: `llm_rater/scores.csv` des Hauptlaufs, oder `main-k5`/`luna-k5`, wenn die Vorabprüfung einen Modellwechsel fand; `explore_sets.k5_cell_scores_file`); Friedman mit Kendalls W und n, p unkorrigiert; Paardifferenzen mit 95-%-Bootstrap-Intervall (`config.ANALYSIS_BOOTSTRAP_REPS`, `ANALYSIS_SEED`, wie [Statistische Auswertung](#statistische-auswertung)) |
 | Effekt über die Bedingungen | Kendalls W und Paardifferenzen über k und Generator: wächst der Strategieeffekt bei kleinerem k oder schwächerem Generator? |
-| RAG gegen K0 | je Generator über `config.CONTROL_CRITERIA`, beide Seiten mit den Werten des Sprachmodells |
+| RAG gegen K0 | je Generator und k: Mittel der gepaarten Differenzen Strategie minus K0 über `config.CONTROL_CRITERIA` (Gesamtwert der vier gemeinsamen Kriterien) mit 95-%-Bootstrap-Intervall, beschreibend; beide Seiten mit den Werten des Sprachmodells; K0 von `gpt-6-luna` aus `explore_sets.k0_cell_scores_file`, K0 des schwachen Modells aus `mini-k5` |
 | RAGAS | Mittel und Kendalls W je Bedingung; Faithfulness und Response Relevancy für jede neue Bedingung, Context Precision und Context Recall einmal je neuem k |
 
 Fehlende Werte (eine Frage ohne Wert in einer Strategie, ein RAGAS-NaN): Die gepaarten Rechnungen nutzen nur Fragen
 mit Werten in allen verglichenen Strategien und nennen n.
+
+`--mode analyse` liest jede Datei nur so, wie ihr Laufeintrag sie gehasht hat (`scores.csv` eines Sets:
+`explore_scores`; `scores_control.csv`: `summarise_control`; `ragas_scores.csv`: `ragas`; `llm_rater/scores.csv` des
+Hauptlaufs: die LLM-Ausgaben des letzten `hybrid_summarise`-Eintrags), und verweigert ein Set, dessen Richter
+(`llm_rater`, `llm_rater_control`, `ragas`) eine andere Erstellzeit hat als die gespeicherte Vorabprüfung. Fehlt eine
+Datei, weil eine Bedingung nicht lief, wird das als Hinweis in `explore.json` vermerkt und die übrigen Bedingungen
+werden ausgewertet; eine geänderte Datei bricht ab.

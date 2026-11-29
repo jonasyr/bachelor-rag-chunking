@@ -169,6 +169,31 @@ def ragas_result(value, reason=None):
     return MetricResult(value=value, reason=reason)
 
 
+def test_make_scorer_without_metrics_asks_all_four(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ragas_client, "scorer_for", lambda metrics: seen.append(tuple(metrics)))
+    ragas_client.make_scorer(mock_client())
+    ragas_client.make_scorer(mock_client(), metrics=("faithfulness", "response_relevancy"))
+    assert seen == [RAGAS_METRICS, ("faithfulness", "response_relevancy")]
+
+
+def test_build_metrics_subset_keeps_the_configured_objects():
+    from ragas.metrics.collections import AnswerRelevancy, Faithfulness
+
+    metrics = ragas_client.build_metrics(mock_client(), ("faithfulness", "response_relevancy"))
+    assert tuple(metrics) == ("faithfulness", "response_relevancy")
+    assert isinstance(metrics["faithfulness"], Faithfulness)
+    assert isinstance(metrics["response_relevancy"], AnswerRelevancy)
+    assert metrics["response_relevancy"].strictness == RAGAS_STRICTNESS
+    assert metrics["faithfulness"].llm.model == RAGAS_JUDGE_MODEL
+
+
+@pytest.mark.parametrize("bad", [(), ("faithfulness", "bleu")])
+def test_build_metrics_refuses_unknown_or_no_metrics(bad):
+    with pytest.raises(ValueError, match="metrics"):
+        ragas_client.build_metrics(mock_client(), bad)
+
+
 def test_scorer_keeps_sample_order_and_maps_nan():
     # the first sample finishes last; the middle one is NaN with the metric's own reason
     slow = Stub(

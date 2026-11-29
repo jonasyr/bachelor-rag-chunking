@@ -20,3 +20,14 @@ def test_explore_ragas_scope():
     context = set(config.STRESS_RAGAS_CONTEXT_METRICS)
     assert answer.isdisjoint(context)
     assert answer | context == set(config.RAGAS_METRICS)
+
+
+def test_stress_drop_order_keeps_the_core_comparisons():
+    # ADR 0052: dropped first when the budget is short; luna-k1 (k effect of the answer model),
+    # mini-k5 (weak model at the main k, with K0) and the re-rated k = TOP_K cells stay
+    order = config.STRESS_DROP_ORDER
+    assert order == ("mini-k3", "luna-k3", "mini-k1")
+    assert len(set(order)) == len(order)
+    kept = {"luna-k1", f"mini-k{config.TOP_K}", f"luna-k{config.TOP_K}"}
+    kept.add(config.STRESS_MAIN_K5_CONDITION)
+    assert kept.isdisjoint(order)

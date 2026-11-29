@@ -23,9 +23,12 @@ sources, prompt_tokens, completion_tokens
 
 import hashlib
 import json
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, fields
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
 from atomic_csv import write_csv
 from config import (
@@ -41,11 +44,16 @@ from config import (
     GROUND_TRUTH_FILE,
     ID_SEPARATOR,
     LLM_MODEL,
+    LLM_PRICE_INPUT_PER_MTOK,
+    LLM_PRICE_OUTPUT_PER_MTOK,
+    LLM_REASONING_EFFORT,
+    LLM_SEED,
     PILOT_RUNS_FILE_NAME,
     QUESTIONS_FILE,
     RETRIEVED_RESULTS_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
+    TOP_K,
 )
 from embed import load_jsonl
 from embedding_client import drain_http_errors
@@ -93,9 +101,17 @@ def usage_detail(response: dict, name: str) -> int:
     return 0
 
 
-def checked(answer: Completion, label: str, models: set[str], fingerprints: set[str]) -> Completion:
+def checked(
+    answer: Completion,
+    label: str,
+    models: set[str],
+    fingerprints: set[str],
+    strict_fingerprint: bool = True,
+) -> Completion:
     """The answer, unless it is cut off, empty or from another model or backend configuration
-    (system_fingerprint, when the API reports one) than the run so far."""
+    (system_fingerprint, when the API reports one) than the run so far. Without
+    `strict_fingerprint` (the weak model of the stress test only, ADR 0052) a changed
+    fingerprint is collected in `fingerprints` instead of stopping the run."""
     if answer.finish_reason != "stop":
         raise RuntimeError(
             f"{label}: the answer ended with finish_reason={answer.finish_reason!r}, not 'stop'; "
@@ -111,7 +127,7 @@ def checked(answer: Completion, label: str, models: set[str], fingerprints: set[
         )
     if answer.system_fingerprint:
         fingerprints.add(answer.system_fingerprint)
-    if len(fingerprints) > 1:
+    if strict_fingerprint and len(fingerprints) > 1:
         raise RuntimeError(
             f"{label}: the backend configuration changed within one run (system_fingerprint "
             f"{sorted(fingerprints)}); nothing was written (ADR 0033)"
@@ -139,14 +155,80 @@ def generate(
     retrieval_runs_file: Path = EMBEDDING_RUNS_FILE,
     legacy_retrieval: bool = False,
     journal_file: Path | None = None,
+    *,
+    model: str = LLM_MODEL,
+    reasoning_effort: str | None = LLM_REASONING_EFFORT,
+    seed: int = LLM_SEED,
+    price: tuple[float, float] | None = None,
+    retrieval_step: str = "retrieve",
+    with_control: bool = True,
+    strict_fingerprint: bool = True,
+    k: int = TOP_K,
+    extra: dict | None = None,
 ) -> int:
     """Write one answer per question and experiment strategy; return the number of answers.
 
     `legacy_retrieval` lets a retrieval record without an output checksum (pilot sets, written
     before 17.10.2026) pass on its inputs; the main experiment always needs the checksum.
+
+    The keyword-only parameters exist for the exploratory stress test (ADR 0052) and are
+    refused for the main answer files: another model, reasoning effort (None: the field is not
+    sent), seed and price (input, output USD per 1M tokens); the run record `retrieval_step`
+    that produced `results_file`; K0 only `with_control`; fingerprint changes logged, not
+    fatal, without `strict_fingerprint`; `k` results per question and strategy; `extra`
+    fields for journal header and run record. With every default the run, its journal and its
+    record are exactly those of the main experiment.
     """
+    prices = price or (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK)
+    chosen = (model, reasoning_effort, seed)
+    pinned = (LLM_MODEL, LLM_REASONING_EFFORT, LLM_SEED)
+    exploratory = (
+        chosen != pinned
+        or prices != (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK)
+        or (retrieval_step, with_control, strict_fingerprint, k) != ("retrieve", True, True, TOP_K)
+        or bool(extra)
+    )
+    main_files = {GENERATED_ANSWERS_FILE.resolve(), GENERATED_ANSWERS_CONTROL_FILE.resolve()}
+    if exploratory and {out_file.resolve(), control_file.resolve()} & main_files:
+        raise ValueError(
+            "the main answer file is written only with the pinned settings (LLM_MODEL, its "
+            f"reasoning effort, seed and price, TOP_K = {TOP_K}, K0, strict fingerprint; ADR "
+            "0033); other settings are for the exploratory sets (ADR 0052)"
+        )
+    main_logs = {GENERATION_RUNS_FILE.resolve(), EMBEDDING_RUNS_FILE.resolve()}
+    if exploratory and {runs_file.resolve(), retrieval_runs_file.resolve()} & main_logs:
+        raise ValueError(
+            "an exploratory run never reads its retrieval from or logs into the main run log "
+            "(ADR 0052); pass the set's runs.jsonl"
+        )
+    if not strict_fingerprint and model == LLM_MODEL:
+        raise ValueError(
+            f"strict_fingerprint=False is for the weak model only; {LLM_MODEL} always stops on a "
+            "changed system_fingerprint (ADR 0033, 0052)"
+        )
+    # settings other than the pinned ones go to the completer explicitly (llm_client.complete)
+    with_settings = cast(Callable[..., Completion], completer)
+    ask = (
+        completer
+        if chosen == pinned
+        else lambda msgs: with_settings(
+            msgs, model=model, reasoning_effort=reasoning_effort, seed=seed
+        )
+    )
+    explore_fields = (
+        {
+            "top_k": k,
+            "retrieval_step": retrieval_step,
+            "with_control": with_control,
+            "strict_fingerprint": strict_fingerprint,
+            "price_per_mtok": list(prices),
+            **(extra or {}),
+        }
+        if exploratory
+        else {}
+    )
     journal_file = journal_file or out_file.with_name(GENERATION_JOURNAL_FILE.name)
-    for path in (out_file, control_file):
+    for path in (out_file, control_file) if with_control else (out_file,):
         if path.exists():
             raise FileExistsError(
                 f"{path} exists; answers are generated once (ADR 0033). If it was written without "
@@ -171,13 +253,13 @@ def generate(
     # the results must come from the latest retrieval over exactly these files (ADR 0033)
     require_run(
         retrieval_runs_file,
-        "retrieve",
+        retrieval_step,
         ",".join(keys),
         inputs,
         [results_file],
         outputs_required=not legacy_retrieval,
     )
-    grouped = ranked_results(results_file, qids, keys, chunks)
+    grouped = ranked_results(results_file, qids, keys, chunks, k=k)
 
     created_before = model_created()  # free lookup, only after every local check
     jobs = [
@@ -193,16 +275,20 @@ def generate(
         for key in keys
     ]
     (control,) = CONTROL_ANSWER_STRATEGIES  # K0: no retrieval, the closed-book prompt (ADR 0041)
-    jobs += [(q["question_id"], control, closed_book_messages(q["question"])) for q in questions]
+    if with_control:
+        jobs += [
+            (q["question_id"], control, closed_book_messages(q["question"])) for q in questions
+        ]
     journal = Journal(
         journal_file,
         {
             "step": "generate",
             "strategy": ",".join(keys),
-            **generation_settings(),
+            **generation_settings(model, reasoning_effort, seed),
             "prompts_sha256": prompts_sha256(),
             "model_created": created_iso(created_before),
             "inputs_sha256": {f.name: sha256_of(f) for f in [results_file, *inputs]},
+            **explore_fields,
         },
         session=environment(),
     )
@@ -216,7 +302,7 @@ def generate(
             digest = messages_sha256(msgs)
             entry = done.get((qid, key))
             if entry is None:  # not yet paid for: ask the API and journal the answer at once
-                answer = completer(msgs)
+                answer = ask(msgs)
                 entry = {
                     "kind": "item",
                     "question_id": qid,
@@ -238,11 +324,12 @@ def generate(
                 f"{qid}/{key}",
                 models,
                 fingerprints,
+                strict_fingerprint,
             )
         created_after = model_created()
         if created_after != created_before:
             raise RuntimeError(
-                f"the model behind {LLM_MODEL} changed during the run (created "
+                f"the model behind {model} changed during the run (created "
                 f"{created_iso(created_before)}, now {created_iso(created_after)}); nothing was "
                 "written (ADR 0033)"
             )
@@ -265,7 +352,7 @@ def generate(
     rows = [row(qid, key) for qid, key, _ in jobs if key != control]
     control_rows = [row(qid, key) for qid, key, _ in jobs if key == control]
     by_strategy = {}
-    for key in [*keys, control]:
+    for key in [*keys, control] if with_control else keys:
         items = [e for e in journal.of("item") if e["strategy"] == key]
         p = sum(e["prompt_tokens"] for e in items)
         c = sum(e["completion_tokens"] for e in items)
@@ -274,17 +361,23 @@ def generate(
             "completion_tokens": c,
             "reasoning_tokens": sum(usage_detail(e["response"], "reasoning_tokens") for e in items),
             "cached_tokens": sum(usage_detail(e["response"], "cached_tokens") for e in items),
-            "cost_usd": generation_cost(p, c),
+            "cost_usd": generation_cost(p, c, price),
         }
+    if not strict_fingerprint:  # every reported configuration and how many answers it gave
+        counts = Counter(a.system_fingerprint for a in answers.values() if a.system_fingerprint)
+        explore_fields["system_fingerprints"] = dict(sorted(counts.items()))
+    outputs = [out_file, control_file] if with_control else [out_file]
     write_csv(out_file, ANSWERS_HEADER, rows)
-    write_csv(control_file, ANSWERS_HEADER, control_rows)
+    if with_control:
+        write_csv(control_file, ANSWERS_HEADER, control_rows)
     append_generation_run(
         {
             "step": "generate",
             "strategy": ",".join(keys),
             "model_reported": next(iter(models), None),
             "model_created": created_iso(created_before),
-            "system_fingerprint": next(iter(fingerprints), None),
+            # one configuration, or None (none reported, or several without strict_fingerprint)
+            "system_fingerprint": next(iter(fingerprints)) if len(fingerprints) == 1 else None,
             "prompts_sha256": prompts_sha256(),
             "answers": len(rows),
             "control_answers": len(control_rows),
@@ -293,16 +386,15 @@ def generate(
             "aborts": len(journal.of("abort")),
             "http_errors": sum(len(e.get("http_errors", [])) for e in journal.entries),
             "inputs_sha256": {f.name: sha256_of(f) for f in [results_file, *inputs]},
-            "outputs_sha256": {
-                out_file.name: sha256_of(out_file),
-                control_file.name: sha256_of(control_file),
-                journal_file.name: sha256_of(journal_file),
-            },
+            "outputs_sha256": {f.name: sha256_of(f) for f in [*outputs, journal_file]},
             "by_strategy": by_strategy,
+            **explore_fields,
         },
         sum(v["prompt_tokens"] for v in by_strategy.values()),
         sum(v["completion_tokens"] for v in by_strategy.values()),
         runs_file,
+        settings=generation_settings(model, reasoning_effort, seed),
+        price=price,
     )
     return len(rows)
 

@@ -273,6 +273,83 @@ Als Letztes, wenn alle Ergebnisdateien zu den aktuellen Läufen gehören ([ADR 0
 eine Ergebnisdatei nicht zum letzten Laufeintrag passt (dann den Schritt wiederholen); entfallene Teile meldet es als
 `note:`. Die Retrieval-Metriken aus Schritt 4 nur dann erneut berechnen, wenn sie älter sind als das letzte Retrieval.
 
+## Explorativer Stresstest
+
+Nach der Auswertung des Hauptlaufs, explorativ und getrennt von ihm
+([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Verfahren:
+[Evaluation](../reference/evaluation.md#explorative-auswertung), Dateien:
+[Datenformate](../reference/data-formats.md#explorative-auswertung-outputexplore)). Läuft auf `run/hauptlauf`, nachdem
+der Code über `main` dort angekommen ist. Die bezahlten Schritte (`generate`, `rate`, `ragas`) brauchen Jonas'
+Freigabe und aufgeladene Credits; jeder läuft einmal mit Journal, setzt nach einem Abbruch dort fort, überschreibt nie
+und verlangt einen sauberen Arbeitsbaum für Code, Doku und Konfiguration (der Laufeintrag nennt genau den gelaufenen
+Code; `data/` und `output/` hashen die Einträge selbst). Nach **jedem** Schritt committen, damit jedes bezahlte
+Ergebnis sofort gesichert ist (`scoring_packet.md` und `scoring_items.jsonl` der Sets sind ignoriert, alles andere
+versioniert).
+
+```bash
+# 0. Vorabprüfung, kostenlos (nur Abfragen der Erstellzeit): gpt-6-luna, gpt-6-sol und das schwache Modell gegen
+#    den Hauptlauf, dazu die Kostenschätzung; schreibt data/explore/preflight.json. Ausgabe Jonas zeigen: Schätzung
+#    mit Aufschlag (config.STRESS_COST_MARGIN) gegen config.STRESS_BUDGET_USD, gemeldeter Modellwechsel,
+#    gewähltes schwaches Modell (Ersatzmodell nur, wenn die API das erste nicht listet)
+uv run python src/explore.py --mode preflight
+# 0a. Entscheidung nach der Urteilszeile: "Schätzung im Budget" -> weiter mit Schritt 1. "Schätzung über Budget:
+#    X USD > Y USD" -> prepare und generate verweigern; Jonas entscheidet:
+#    (a) Credits aufladen, config.STRESS_BUDGET_USD per Pull Request erhöhen (Nachtrag in ADR 0052), danach die
+#        Vorabprüfung erneut ausführen; oder
+#    (b) die Vorabprüfung mit --drop N wiederholen: verwirft die ersten N Bedingungen von config.STRESS_DROP_ORDER
+#        (mini-k3, luna-k3, mini-k1), schätzt neu und hält "dropped" in preflight.json fest. Kleinstes N wählen, bei
+#        dem die Urteilszeile "im Budget" sagt (ADR 0052 nennt die Schätzungen je Fall).
+#    Die alte Datei bleibt jeweils als preflight.<Zeitpunkt>.json erhalten.
+uv run python src/explore.py --mode preflight --drop 1   # nur im Fall (b), N nach Jonas' Entscheidung
+git add data/explore/preflight.json data/explore/preflight.*.json
+git commit -m "chore(data): stress-test preflight"
+
+# 1. Set-Ordner aller Bedingungen der Vorabprüfung anlegen (ohne API)
+uv run python src/explore.py --mode prepare
+git add data/explore/
+git commit -m "chore(data): stress-test sets prepared"
+
+# 2. Je Bedingung aus "conditions" in preflight.json, main-k5 (falls vorhanden) zuerst; main-k5 hat kopierte
+#    Antworten und überspringt generate. Verworfene Bedingungen ("dropped") stehen nicht in "conditions"; jeder
+#    Schritt verweigert sie, analyse meldet sie als "nicht durchgeführt (Budget)"
+C=luna-k1
+uv run python src/explore.py --mode generate --condition "$C"
+git add "data/explore/$C" && git commit -m "chore(data): stress-test answers $C"
+uv run python src/explore.py --mode rate --condition "$C"
+git add "data/explore/$C" && git commit -m "chore(data): stress-test LLM scores $C"
+uv run python src/explore.py --mode ragas --condition "$C"
+git add "data/explore/$C" && git commit -m "chore(data): stress-test RAGAS $C"
+# ... dasselbe für luna-k3, mini-k1, mini-k3, mini-k5 (und luna-k5, wenn die Vorabprüfung es nennt)
+
+# 3. Auswertung ohne API: Tabellen explore_stress_*, Abbildungen, Schlüssel stress in explore.json
+uv run python src/explore.py --mode analyse
+git add output/explore/
+git commit -m "chore(data): exploratory stress-test analysis"
+```
+
+- **Abbruch mitten im Schritt** (Netz, Rate-Limit, Strg+C): denselben Befehl erneut ausführen; er nimmt alles aus
+  dem Journal und bezahlt keine Antwort zweimal. Das Journal des abgebrochenen Laufs nicht löschen; committet wird
+  nach dem erfolgreichen Neustart.
+- **Budget verweigert** (`generate`, `rate` oder `ragas` bricht vor dem ersten bezahlten Aufruf ab und nennt
+  Neuschätzung, bisherige Ausgaben, Summe und Budget): ausgegeben ist nichts. Anhalten und Jonas fragen. Entweder
+  Credits aufladen und `config.STRESS_BUDGET_USD` per Pull Request erhöhen (mit Nachtrag in ADR 0052), oder die
+  Bedingung weglassen: `analyse` wertet die übrigen aus und vermerkt die fehlende in `explore.json`. Nie die Prüfung
+  umgehen. Die Prüfung steht vor einem Schritt: ein einzelner Schritt kann seine Schätzung um bis zur Marge
+  überschreiten, bevor die nächste Prüfung das sieht.
+- **Modellwechsel nach der Vorabprüfung** (`generate`, `rate` oder `ragas` meldet eine andere Erstellzeit als
+  `preflight.json`): nichts ist ausgegeben. Jonas informieren, dann `--mode preflight` erneut ausführen (die alte
+  Datei bleibt als `preflight.<Zeitpunkt>.json`) und committen. Meldet sie jetzt `luna_changed`, kommt `luna-k5` dazu
+  (C1–C3 und K0 neu mit dem jetzigen `gpt-6-luna`); meldet sie nur `judge_changed`, kommt `main-k5` dazu (Antworten
+  des Hauptlaufs, vom jetzigen Richter neu bewertet); neue Sets mit `--mode prepare --condition NAME` anlegen. Sets,
+  die schon mit dem alten Stand erzeugt oder bewertet wurden, verweigern die Schritte (kein Vergleich über zwei
+  Modellstände); dann nennt die Meldung, was neu zu erzeugen ist, oder der Stresstest beginnt neu (mit Jonas
+  entscheiden). Veraltete Sets nach `data/explore/superseded/<name>.<Zeitpunkt>/` verschieben
+  (`config.STRESS_SUPERSEDED_DIR_NAME`), nie aus `data/explore/` heraus: nur dort zählen ihre Kosten weiter zu den
+  bisherigen Ausgaben der Budgetprüfung, die Auswertung liest sie nicht. Danach das Set mit `--mode prepare
+  --condition NAME` neu anlegen.
+- **Ergebnisse festhalten:** Werte je Schritt im
+  [Experiment-Protokoll](../reference/experiment-record.md#explorativer-stresstest) eintragen.
+
 ## Vor jedem Evaluationslauf prüfen
 
 Erzwungen durch den Freeze-Datensatz und die Laufeinträge: `questions.csv`, `ground_truth.csv`, `sections.jsonl` und

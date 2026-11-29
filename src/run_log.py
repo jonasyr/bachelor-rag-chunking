@@ -132,21 +132,26 @@ def append_run(
     return full
 
 
-def generation_cost(prompt_tokens: int, completion_tokens: int) -> float:
-    return round(
-        (prompt_tokens * LLM_PRICE_INPUT_PER_MTOK + completion_tokens * LLM_PRICE_OUTPUT_PER_MTOK)
-        / 1_000_000,
-        10,
-    )
+def generation_cost(
+    prompt_tokens: int, completion_tokens: int, price: tuple[float, float] | None = None
+) -> float:
+    """USD at `price` (input, output per 1M tokens; default the answer model's, ADR 0033)."""
+    p_in, p_out = price or (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK)
+    return round((prompt_tokens * p_in + completion_tokens * p_out) / 1_000_000, 10)
 
 
-def generation_settings() -> dict:
-    """The pinned settings of the answer model (ADR 0033) and the SDK that sent them."""
+def generation_settings(
+    model: str = LLM_MODEL,
+    reasoning_effort: str | None = LLM_REASONING_EFFORT,
+    seed: int = LLM_SEED,
+) -> dict:
+    """The pinned settings of the answer model (ADR 0033) and the SDK that sent them; another
+    model, effort or seed only for the exploratory stress test (ADR 0052)."""
     return {
-        "model": LLM_MODEL,
-        "reasoning_effort": LLM_REASONING_EFFORT,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
         "temperature": LLM_TEMPERATURE,
-        "seed": LLM_SEED,
+        "seed": seed,
         "max_completion_tokens": LLM_MAX_TOKENS,
         "openai_sdk": version("openai"),
     }
@@ -167,17 +172,23 @@ def prompts_sha256() -> str:
 
 
 def append_generation_run(
-    record: dict, prompt_tokens: int, completion_tokens: int, runs_file: Path = GENERATION_RUNS_FILE
+    record: dict,
+    prompt_tokens: int,
+    completion_tokens: int,
+    runs_file: Path = GENERATION_RUNS_FILE,
+    settings: dict | None = None,
+    price: tuple[float, float] | None = None,
 ) -> dict:
-    """Append one JSON line with the pinned settings, versions, date, tokens and cost."""
+    """Append one JSON line with the pinned settings, versions, date, tokens and cost
+    (`settings` and `price`: those actually used, default the answer model's)."""
     full = {
         "date": date.today().isoformat(),
-        **generation_settings(),
+        **(settings or generation_settings()),
         **environment(),
         **record,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
-        "cost_usd": generation_cost(prompt_tokens, completion_tokens),
+        "cost_usd": generation_cost(prompt_tokens, completion_tokens, price),
     }
     _append(full, runs_file)
     return full

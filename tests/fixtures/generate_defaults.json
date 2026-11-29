@@ -1,0 +1,252 @@
+{
+  "journal_start": {
+    "kind": "start",
+    "time": "<masked>",
+    "step": "generate",
+    "strategy": "C1,C2,C3",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "none",
+    "temperature": 0.0,
+    "seed": 20261017,
+    "max_completion_tokens": 1024,
+    "openai_sdk": "<masked>",
+    "prompts_sha256": "e4d0876e9d73281ad8260b5379e7376125becf3aab046b9776c0cb11004d61f7",
+    "model_created": "2026-09-14T17:15:02+00:00",
+    "inputs_sha256": {
+      "retrieved_results.csv": "a0d5eb46e8ff4f435cc15ceab77dfb6fa05dab33f78b812188f80d30e5cc3c8f",
+      "questions.csv": "897ff03332bf62b7fca8622d7ab316ffd801272c9c89770b4eb3eac09097f60b",
+      "ground_truth.csv": "26009e399da13a934106a8950602da492932d9c4b313c4f6834da6dc5473944e",
+      "chunks_c1.jsonl": "e36e134055cec1502def73ef82616d6ece09b74eba10fe1670c7383bb3a109a3",
+      "chunks_c2.jsonl": "9bce9531a0582116e7d0fed8b0f1a21750313e3627d7d62e97fb4ff94ddcd44a",
+      "chunks_c3.jsonl": "817941fa83e4a43c134532645319fabd33f49e93b103300c7bd5eb83a69f5372"
+    }
+  },
+  "journal": [
+    {
+      "kind": "start",
+      "time": "<masked>",
+      "step": "generate",
+      "strategy": "C1,C2,C3",
+      "model": "gpt-6-luna",
+      "reasoning_effort": "none",
+      "temperature": 0.0,
+      "seed": 20261017,
+      "max_completion_tokens": 1024,
+      "openai_sdk": "<masked>",
+      "prompts_sha256": "e4d0876e9d73281ad8260b5379e7376125becf3aab046b9776c0cb11004d61f7",
+      "model_created": "2026-09-14T17:15:02+00:00",
+      "inputs_sha256": {
+        "retrieved_results.csv": "a0d5eb46e8ff4f435cc15ceab77dfb6fa05dab33f78b812188f80d30e5cc3c8f",
+        "questions.csv": "897ff03332bf62b7fca8622d7ab316ffd801272c9c89770b4eb3eac09097f60b",
+        "ground_truth.csv": "26009e399da13a934106a8950602da492932d9c4b313c4f6834da6dc5473944e",
+        "chunks_c1.jsonl": "e36e134055cec1502def73ef82616d6ece09b74eba10fe1670c7383bb3a109a3",
+        "chunks_c2.jsonl": "9bce9531a0582116e7d0fed8b0f1a21750313e3627d7d62e97fb4ff94ddcd44a",
+        "chunks_c3.jsonl": "817941fa83e4a43c134532645319fabd33f49e93b103300c7bd5eb83a69f5372"
+      }
+    },
+    {
+      "kind": "session",
+      "resumed_entries": 0,
+      "git_commit": "c0ffee",
+      "git_dirty": false,
+      "python": "3.x",
+      "uv_lock_sha256": "u",
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q001",
+      "strategy": "C1",
+      "messages_sha256": "fd326f6e8d383cd9876f2c5186aaf114bf116d5ee85343a54280a2c36ac2a274",
+      "text": "Answer. #1",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1001,
+      "completion_tokens": 101,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q001",
+      "strategy": "C2",
+      "messages_sha256": "674e448f06432a3f3a54cf7210f10d7d066ff9829dbc548026aed4cb6723dea7",
+      "text": "Answer. #2",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1002,
+      "completion_tokens": 102,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q001",
+      "strategy": "C3",
+      "messages_sha256": "4176ce977ca9acf26893539ccfbe626db08381728a047bb6b21556249878bd8b",
+      "text": "Answer. #3",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1003,
+      "completion_tokens": 103,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q002",
+      "strategy": "C1",
+      "messages_sha256": "46b7ca117dc7fe9b8963b72c883f7dcf8c3966648467b6c4bb5eb78acecae078",
+      "text": "Answer. #4",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1004,
+      "completion_tokens": 104,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q002",
+      "strategy": "C2",
+      "messages_sha256": "858a0627115fec04d159f3ca0329e897bf5bef20008cae74bd5b229df3fdf6c2",
+      "text": "Answer. #5",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1005,
+      "completion_tokens": 105,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q002",
+      "strategy": "C3",
+      "messages_sha256": "1109e32e7c0ef132b775366966f1f6268cb0b8b8ddbd94498e321ca1a54c426a",
+      "text": "Answer. #6",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1006,
+      "completion_tokens": 106,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q001",
+      "strategy": "K0",
+      "messages_sha256": "9c1d10cf05d01513984d3a19befadaee003ffd229a997aec2d6cea6c54eb09d3",
+      "text": "Answer. #7",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1007,
+      "completion_tokens": 107,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    },
+    {
+      "kind": "item",
+      "question_id": "Q002",
+      "strategy": "K0",
+      "messages_sha256": "9f4a91790d6645f98f66d14c72801310f36aa6189e13a8a8740cf5e9d1d9dce3",
+      "text": "Answer. #8",
+      "model": "gpt-6-luna-2026-05-18",
+      "finish_reason": "stop",
+      "prompt_tokens": 1008,
+      "completion_tokens": 108,
+      "system_fingerprint": "fp_a",
+      "response": {},
+      "http_errors": [],
+      "time": "<masked>"
+    }
+  ],
+  "run_record": {
+    "date": "<masked>",
+    "model": "gpt-6-luna",
+    "reasoning_effort": "none",
+    "temperature": 0.0,
+    "seed": 20261017,
+    "max_completion_tokens": 1024,
+    "openai_sdk": "<masked>",
+    "git_commit": "c0ffee",
+    "git_dirty": false,
+    "python": "3.x",
+    "uv_lock_sha256": "u",
+    "step": "generate",
+    "strategy": "C1,C2,C3",
+    "model_reported": "gpt-6-luna-2026-05-18",
+    "model_created": "2026-09-14T17:15:02+00:00",
+    "system_fingerprint": "fp_a",
+    "prompts_sha256": "e4d0876e9d73281ad8260b5379e7376125becf3aab046b9776c0cb11004d61f7",
+    "answers": 6,
+    "control_answers": 2,
+    "sessions": 1,
+    "session_commits": [
+      "c0ffee"
+    ],
+    "aborts": 0,
+    "http_errors": 0,
+    "inputs_sha256": {
+      "retrieved_results.csv": "a0d5eb46e8ff4f435cc15ceab77dfb6fa05dab33f78b812188f80d30e5cc3c8f",
+      "questions.csv": "897ff03332bf62b7fca8622d7ab316ffd801272c9c89770b4eb3eac09097f60b",
+      "ground_truth.csv": "26009e399da13a934106a8950602da492932d9c4b313c4f6834da6dc5473944e",
+      "chunks_c1.jsonl": "e36e134055cec1502def73ef82616d6ece09b74eba10fe1670c7383bb3a109a3",
+      "chunks_c2.jsonl": "9bce9531a0582116e7d0fed8b0f1a21750313e3627d7d62e97fb4ff94ddcd44a",
+      "chunks_c3.jsonl": "817941fa83e4a43c134532645319fabd33f49e93b103300c7bd5eb83a69f5372"
+    },
+    "outputs_sha256": {
+      "generated_answers.csv": "d096aaf0bdf8a26c94b23f0cf5d5f65c0bac96d53cc2151ce5839afc49072588",
+      "generated_answers_control.csv": "50af0274f057520cd558a026769d2d782c66315d6ab8131259ea73505576a883",
+      "generation_journal.jsonl": "<masked>"
+    },
+    "by_strategy": {
+      "C1": {
+        "prompt_tokens": 2005,
+        "completion_tokens": 205,
+        "reasoning_tokens": 0,
+        "cached_tokens": 0,
+        "cost_usd": 0.000303
+      },
+      "C2": {
+        "prompt_tokens": 2007,
+        "completion_tokens": 207,
+        "reasoning_tokens": 0,
+        "cached_tokens": 0,
+        "cost_usd": 0.0003042
+      },
+      "C3": {
+        "prompt_tokens": 2009,
+        "completion_tokens": 209,
+        "reasoning_tokens": 0,
+        "cached_tokens": 0,
+        "cost_usd": 0.0003054
+      },
+      "K0": {
+        "prompt_tokens": 2015,
+        "completion_tokens": 215,
+        "reasoning_tokens": 0,
+        "cached_tokens": 0,
+        "cost_usd": 0.000309
+      }
+    },
+    "prompt_tokens": 8036,
+    "completion_tokens": 836,
+    "cost_usd": 0.0012216
+  },
+  "answers_sha256": "d096aaf0bdf8a26c94b23f0cf5d5f65c0bac96d53cc2151ce5839afc49072588",
+  "control_sha256": "50af0274f057520cd558a026769d2d782c66315d6ab8131259ea73505576a883"
+}
