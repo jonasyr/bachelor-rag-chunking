@@ -1,0 +1,22 @@
+\begin{table}[htbp]
+\caption{Gleichwertigkeitstest (TOST) des Gesamtwerts (explorativ)}
+\label{tab:explore_equivalence}
+\begin{tabular}{lrrrrrrr}
+\toprule
+& & & \multicolumn{2}{c}{Gleichwertig bei} & \multicolumn{2}{c}{MDE} & \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Paar & Differenz & 90-\%-KI & ±0,2 & ±0,25 & einzeln & Bonferroni & n \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Gemischter Satz (scores.csv)}} \\
+C1–C2 & −0,03 & [−0,07; 0,01] & ja & ja & 0,07 & 0,08 & 48 \\
+C1–C3 & −0,04 & [−0,13; 0,05] & ja & ja & 0,15 & 0,18 & 48 \\
+C2–C3 & −0,01 & [−0,11; 0,08] & ja & ja & 0,16 & 0,19 & 48 \\
+\addlinespace
+\multicolumn{8}{@{}l}{\textit{Nur Sprachmodell (llm\_rater/scores.csv)}} \\
+C1–C2 & −0,04 & [−0,09; 0,00] & ja & ja & 0,08 & 0,09 & 48 \\
+C1–C3 & −0,08 & [−0,18; 0,01] & ja & ja & 0,16 & 0,18 & 48 \\
+C2–C3 & −0,04 & [−0,13; 0,06] & ja & ja & 0,16 & 0,19 & 48 \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Differenz: Mittel der gepaarten Differenzen erste minus zweite Strategie (Skala 0 bis 2) mit 90-\%-Bootstrap-Intervall; gleichwertig, wenn das Intervall ganz innerhalb der Grenze liegt (zwei einseitige Tests bei α = 0,05; Grenzen nachträglich gewählt). MDE: kleinster nachweisbarer mittlerer Unterschied bei Teststärke 0,80 und α = 0,05, einzeln und mit Bonferroni über 3 Paare.}
+\end{table}
