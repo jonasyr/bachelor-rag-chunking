@@ -1,0 +1,76 @@
+{
+  "label": "explorativ",
+  "time": "2026-11-29T23:23:12.081401+00:00",
+  "luna_changed": false,
+  "judge_changed": false,
+  "weak_model": "gpt-4o-mini-2024-07-18",
+  "estimate_usd": 27.492856624999998,
+  "budget_usd": 30.0,
+  "over_budget": false,
+  "dropped": [],
+  "conditions": [
+    "luna-k1",
+    "luna-k3",
+    "mini-k1",
+    "mini-k3",
+    "mini-k5"
+  ],
+  "rerate_main_k5": false,
+  "created": {
+    "gpt-6-luna": {
+      "main_run": "2026-09-14T17:15:02+00:00",
+      "now": "2026-09-14T17:15:02+00:00"
+    },
+    "gpt-6-sol": {
+      "main_run": [
+        "2026-09-14T17:12:17+00:00"
+      ],
+      "now": "2026-09-14T17:12:17+00:00"
+    },
+    "gpt-4o-mini-2024-07-18": {
+      "main_run": null,
+      "now": "2024-07-16T23:31:57+00:00"
+    }
+  },
+  "estimate": {
+    "rows": [
+      {
+        "condition": "luna-k1",
+        "generation_usd": 0.0818367,
+        "rater_usd": 1.0156079999999998,
+        "ragas_usd": 4.23500198,
+        "total_usd": 5.332446679999999
+      },
+      {
+        "condition": "luna-k3",
+        "generation_usd": 0.0950423,
+        "rater_usd": 1.0156079999999998,
+        "ragas_usd": 5.32366038,
+        "total_usd": 6.434310679999999
+      },
+      {
+        "condition": "mini-k1",
+        "generation_usd": 0.10063665,
+        "rater_usd": 1.0156079999999998,
+        "ragas_usd": 2.2262487799999997,
+        "total_usd": 3.3424934299999993
+      },
+      {
+        "condition": "mini-k3",
+        "generation_usd": 0.12044504999999998,
+        "rater_usd": 1.0156079999999998,
+        "ragas_usd": 2.2262487799999997,
+        "total_usd": 3.36230183
+      },
+      {
+        "condition": "mini-k5",
+        "generation_usd": 0.1702479,
+        "rater_usd": 1.1262359999999998,
+        "ragas_usd": 2.2262487799999997,
+        "total_usd": 3.5227326799999994
+      }
+    ],
+    "raw_usd": 21.994285299999998,
+    "total_usd": 27.492856624999998
+  }
+}
