@@ -510,6 +510,30 @@ FIGURE_SEQUENTIAL = [
 FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
 
 # ---------------------------------------------------------------------------
+# Exploratory analysis and stress test (D52): after the main run, never replaces the
+# confirmatory tests; TOP_K, LLM_MODEL, prompt and main-run files stay untouched
+# ---------------------------------------------------------------------------
+EXPLORE_DIR = ROOT / "data" / "explore"  # one set folder per stress-test condition (D52)
+EXPLORE_OUTPUT_DIR = OUTPUT_DIR / "explore"  # exploratory tables, figures, explore.json (D52)
+EXPLORE_KS = (1, 2, 3, 5, 8, 10, 15, 20)  # k of the retrieval curves; contains TOP_K (D52)
+EXPLORE_TOKEN_BUDGETS = (500, 1000, 2000, 4000)  # context budgets in tokens of src/tokens.py (D52)
+EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chosen post hoc (D52)
+EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
+EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)
+STRESS_TOP_KS = (1, 3)  # new k of the stress test: prefixes of the main top-5 ranking (D52)
+STRESS_WEAK_MODEL = "gpt-4o-mini-2024-07-18"  # weaker generator, dated snapshot, no reasoning (D52)
+STRESS_WEAK_MODEL_FALLBACK = "gpt-4.1-mini-2025-04-14"  # named in advance, only if primary absent
+STRESS_WEAK_PRICE_INPUT_PER_MTOK = 0.15  # USD per 1M input tokens, OpenAI pricing, acc. 29.11.2026
+STRESS_WEAK_PRICE_OUTPUT_PER_MTOK = 0.60  # USD per 1M output tokens, same page and date
+STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK = 0.40  # USD per 1M input tokens, same page and date
+STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK = 1.60  # USD per 1M output tokens, same page and date
+STRESS_SEED = 20261129  # sampling seed of the weak model; fixed, never tuned (D52)
+# RAGAS scope (D52): answer metrics in every new condition; context metrics depend only on the
+# retrieval, so they run once per new k (with LLM_MODEL), never twice for the same contexts
+STRESS_RAGAS_ANSWER_METRICS = ("faithfulness", "response_relevancy")
+STRESS_RAGAS_CONTEXT_METRICS = ("context_precision", "context_recall")
+
+# ---------------------------------------------------------------------------
 # Corpus selection probe (D38): a diagnostic run once to choose the corpus, not part of the
 # experiment; scripts/corpus_probe/, method in docs/reference/corpus-selection.md
 # ---------------------------------------------------------------------------

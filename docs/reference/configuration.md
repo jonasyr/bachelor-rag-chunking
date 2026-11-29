@@ -253,6 +253,31 @@ beschrieben.
 | `FIGURE_SEQUENTIAL` | `#F2F7FE` → `#CDE2FB` → `#184F95` | einfarbige Skala der Heatmap und Zähltabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HISTOGRAM_BINS` | `20` | Klassen der Chunk-Längen-Histogramme | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 
+## Explorative Auswertung und Stresstest
+
+Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MODEL`, Prompt, Dateien des Hauptlaufs);
+[ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md). Verfahren:
+[Evaluation](evaluation.md#explorative-auswertung), Dateien:
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore).
+
+| Schlüssel | Wert/Typ | Bedeutung | Entscheidung |
+|---|---|---|---|
+| `EXPLORE_DIR` | `data/explore` | je Bedingung des Stresstests ein Set-Ordner `data/explore/<Bedingung>/` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_OUTPUT_DIR` | `output/explore` | explorative Tabellen, Abbildungen und `explore.json`, getrennt von den Ausgaben von `analyse.py` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_KS` | `(1, 2, 3, 5, 8, 10, 15, 20)` | k der Retrieval-Kurven (Recall, Hit, MRR, nDCG); enthält `TOP_K` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_TOKEN_BUDGETS` | `(500, 1000, 2000, 4000)` | Kontextbudgets in Tokens (`src/tokens.py`) für Recall bei festem Budget | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_TOST_MARGINS` | `(0.2, 0.25)` | Äquivalenzgrenzen des TOST in Punkten (Skala 0–2), nachträglich gewählt | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_TOST_LEVEL` | `0.90` | Niveau des Bootstrap-Intervalls des TOST (zwei einseitige Tests bei `ANALYSIS_ALPHA`) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_POWER` | `0.80` | Teststärke der Sensitivitätsanalyse (kleinster nachweisbarer Unterschied) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_TOP_KS` | `(1, 3)` | neue k des Stresstests, Präfixe der Top-5-Rangliste des Hauptlaufs | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_WEAK_MODEL` | `"gpt-4o-mini-2024-07-18"` | schwacher Generator: datierter Snapshot, kein Reasoning-Modell (kein `reasoning_effort`), Temperatur `LLM_TEMPERATURE`, `max_completion_tokens` `LLM_MAX_TOKENS` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_WEAK_MODEL_FALLBACK` | `"gpt-4.1-mini-2025-04-14"` | vorab festgelegtes Ersatzmodell, nur wenn die API das schwache Modell nicht listet | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_WEAK_PRICE_INPUT_PER_MTOK`, `STRESS_WEAK_PRICE_OUTPUT_PER_MTOK` | `0.15`, `0.60` | USD je 1 Mio. Ein- bzw. Ausgabe-Tokens des schwachen Modells (OpenAI-Preisseite, abgerufen 29.11.2026) | [ADR 0008](../adr/0008-kosten-als-variable.md), [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK`, `STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK` | `0.40`, `1.60` | dasselbe für das Ersatzmodell (gleiche Seite, gleiches Datum) | [ADR 0008](../adr/0008-kosten-als-variable.md), [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_SEED` | `20261129` | `seed` jeder Anfrage an das schwache Modell (nur „best effort“); fest, nie getunt | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_RAGAS_ANSWER_METRICS` | `("faithfulness", "response_relevancy")` | RAGAS-Metriken jeder neuen Bedingung | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `STRESS_RAGAS_CONTEXT_METRICS` | `("context_precision", "context_recall")` | RAGAS-Metriken, die nur vom Retrieval abhängen: einmal je neuem k (Bedingungen mit `LLM_MODEL`) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+
 ## Korpusauswahl
 
 Einmalige Diagnose, kein Teil des Experiments; Verfahren: [Korpusauswahl](corpus-selection.md).

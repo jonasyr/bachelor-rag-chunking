@@ -364,3 +364,42 @@ Gestaltung nach den PaperLab-Regeln (Werte in `config.FIGURE_*`): Endgröße, Ei
 kein Titel im Bild (Titel über `\caption`), deutsche Dezimalkommas, Klassenfarben FigBlue und FigOrange plus ein auf
 Farbsehschwäche geprüfter dritter Farbton, Kontrollen grau und schraffiert, Werte der Heatmap beschriftet. Die PDFs
 sind byte-reproduzierbar.
+
+## Explorative Auswertung
+
+Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
+[Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (geplant, Stand
+29.11.2026).
+
+**Warum explorativ:** Die Analysen dieses Abschnitts wurden erst nach Sicht der Ergebnisse des Hauptlaufs geplant
+(Nullergebnis der konfirmatorischen Tests, Antworten nahe der Decke). Sie ersetzen und deuten die vorab festgelegten
+Tests der [Statistischen Auswertung](#statistische-auswertung) nicht um; diese bleiben unverändert, ebenso `TOP_K`,
+Antwortmodell, Prompt, Fragen, Ground Truth und die Ausgaben von `analyse.py`. Jede Tabelle, Abbildung und jeder
+Block in `explore.json` trägt „explorativ“; p-Werte stehen unkorrigiert und als solche benannt.
+
+**Nachauswertung des Hauptlaufs** (ohne API-Aufruf):
+
+| Analyse | Verfahren |
+|---|---|
+| Retrieval-Kurven | Recall, Hit, MRR und nDCG (binäre Relevanz, log2-Diskont) über `config.EXPLORE_KS`, je Strategie C1–C3 und K1, mit derselben Relevanzregel wie [Retrieval-Evaluation](#retrieval-evaluation); bei k = 5 dieselben Werte wie `retrieval.main` in `analysis.json`; Friedman mit Kendalls W über C1–C3 je k |
+| Recall bei Kontextbudget | Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget (`config.EXPLORE_TOKEN_BUDGETS`) ergeben; ist schon der erste Chunk größer, zählt kein Chunk (Recall 0) |
+| Äquivalenztest (TOST) | gepaarte Differenzen des Gesamtwerts je Paar, Bootstrap-Intervall zum Niveau `config.EXPLORE_TOST_LEVEL`; gleichwertig, wenn es ganz innerhalb von ± jeder Grenze aus `config.EXPLORE_TOST_MARGINS` liegt (Grenzen nachträglich gewählt); auf dem gemischten Satz (`scores.csv`) und als Gegenprobe nur mit den Werten des Sprachmodells |
+| Sensitivitätsanalyse | kleinster nachweisbarer mittlerer Unterschied bei n gepaarten Fragen, α = `config.ANALYSIS_ALPHA`, Teststärke `config.EXPLORE_POWER` (Normalapproximation des gepaarten t-Tests, auch mit Bonferroni über drei Paare) |
+| Gewinne, Verluste, Gleichstände | je Strategiepaar die Zahl der Fragen, in denen die erste Strategie einen höheren, niedrigeren oder gleichen Gesamtwert hat |
+| Fallbeispiele | Fragen mit der größten Spannweite des Gesamtwerts über C1–C3, mit dem Rang des ersten relevanten Chunks je Strategie |
+
+**Stresstest** (bezahlte Schritte, nur mit Jonas' Freigabe): fünf neue Bedingungen aus Generator × k mit je 144
+Antworten C1–C3 und K0 mit dem schwachen Modell; Raster, Modelle und Regeln in
+[ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md). Innerhalb einer Bedingung unterscheidet sich nur das
+Chunking.
+
+| Analyse | Verfahren |
+|---|---|
+| Antwortqualität je Bedingung | Mittel je Kriterium und Gesamtwert, nur Werte des Sprachmodells (auch die wiederverwendete Zelle `gpt-6-luna`, k = 5 aus `llm_rater/scores.csv`); Friedman mit Kendalls W und n; Paardifferenzen mit 95-%-Bootstrap-Intervall (wie [Statistische Auswertung](#statistische-auswertung)) |
+| Effekt über die Bedingungen | Kendalls W und Paardifferenzen über k und Generator: wächst der Strategieeffekt bei kleinerem k oder schwächerem Generator? |
+| RAG gegen K0 | je Generator über `config.CONTROL_CRITERIA`, beide Seiten mit den Werten des Sprachmodells |
+| RAGAS | Mittel und Kendalls W je Bedingung; Faithfulness und Response Relevancy für jede neue Bedingung, Context Precision und Context Recall einmal je neuem k |
+
+Fehlende Werte (eine Frage ohne Wert in einer Strategie, ein RAGAS-NaN): Die gepaarten Rechnungen nutzen nur Fragen
+mit Werten in allen verglichenen Strategien und nennen n.
