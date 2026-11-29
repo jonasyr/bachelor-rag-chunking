@@ -292,7 +292,16 @@ versioniert).
 #    mit Aufschlag (config.STRESS_COST_MARGIN) gegen config.STRESS_BUDGET_USD, gemeldeter Modellwechsel,
 #    gewähltes schwaches Modell (Ersatzmodell nur, wenn die API das erste nicht listet)
 uv run python src/explore.py --mode preflight
-git add data/explore/preflight.json
+# 0a. Entscheidung nach der Urteilszeile: "Schätzung im Budget" -> weiter mit Schritt 1. "Schätzung über Budget:
+#    X USD > Y USD" -> prepare und generate verweigern; Jonas entscheidet:
+#    (a) Credits aufladen, config.STRESS_BUDGET_USD per Pull Request erhöhen (Nachtrag in ADR 0052), danach die
+#        Vorabprüfung erneut ausführen; oder
+#    (b) die Vorabprüfung mit --drop N wiederholen: verwirft die ersten N Bedingungen von config.STRESS_DROP_ORDER
+#        (mini-k3, luna-k3, mini-k1), schätzt neu und hält "dropped" in preflight.json fest. Kleinstes N wählen, bei
+#        dem die Urteilszeile "im Budget" sagt (ADR 0052 nennt die Schätzungen je Fall).
+#    Die alte Datei bleibt jeweils als preflight.<Zeitpunkt>.json erhalten.
+uv run python src/explore.py --mode preflight --drop 1   # nur im Fall (b), N nach Jonas' Entscheidung
+git add data/explore/preflight.json data/explore/preflight.*.json
 git commit -m "chore(data): stress-test preflight"
 
 # 1. Set-Ordner aller Bedingungen der Vorabprüfung anlegen (ohne API)
@@ -301,7 +310,8 @@ git add data/explore/
 git commit -m "chore(data): stress-test sets prepared"
 
 # 2. Je Bedingung aus "conditions" in preflight.json, main-k5 (falls vorhanden) zuerst; main-k5 hat kopierte
-#    Antworten und überspringt generate
+#    Antworten und überspringt generate. Verworfene Bedingungen ("dropped") stehen nicht in "conditions"; jeder
+#    Schritt verweigert sie, analyse meldet sie als "nicht durchgeführt (Budget)"
 C=luna-k1
 uv run python src/explore.py --mode generate --condition "$C"
 git add "data/explore/$C" && git commit -m "chore(data): stress-test answers $C"
@@ -320,19 +330,23 @@ git commit -m "chore(data): exploratory stress-test analysis"
 - **Abbruch mitten im Schritt** (Netz, Rate-Limit, Strg+C): denselben Befehl erneut ausführen; er nimmt alles aus
   dem Journal und bezahlt keine Antwort zweimal. Das Journal des abgebrochenen Laufs nicht löschen; committet wird
   nach dem erfolgreichen Neustart.
-- **Budget verweigert** (`rate` oder `ragas` bricht vor dem ersten bezahlten Aufruf ab und nennt Neuschätzung,
-  bisherige Ausgaben, Summe und Budget): ausgegeben ist nichts. Anhalten und Jonas fragen. Entweder Credits aufladen
-  und `config.STRESS_BUDGET_USD` per Pull Request erhöhen (mit Nachtrag in ADR 0052), oder die Bedingung weglassen:
-  `analyse` wertet die übrigen aus und vermerkt die fehlende in `explore.json`. Nie die Prüfung umgehen.
+- **Budget verweigert** (`generate`, `rate` oder `ragas` bricht vor dem ersten bezahlten Aufruf ab und nennt
+  Neuschätzung, bisherige Ausgaben, Summe und Budget): ausgegeben ist nichts. Anhalten und Jonas fragen. Entweder
+  Credits aufladen und `config.STRESS_BUDGET_USD` per Pull Request erhöhen (mit Nachtrag in ADR 0052), oder die
+  Bedingung weglassen: `analyse` wertet die übrigen aus und vermerkt die fehlende in `explore.json`. Nie die Prüfung
+  umgehen. Die Prüfung steht vor einem Schritt: ein einzelner Schritt kann seine Schätzung um bis zur Marge
+  überschreiten, bevor die nächste Prüfung das sieht.
 - **Modellwechsel nach der Vorabprüfung** (`generate`, `rate` oder `ragas` meldet eine andere Erstellzeit als
   `preflight.json`): nichts ist ausgegeben. Jonas informieren, dann `--mode preflight` erneut ausführen (die alte
   Datei bleibt als `preflight.<Zeitpunkt>.json`) und committen. Meldet sie jetzt `luna_changed`, kommt `luna-k5` dazu
   (C1–C3 und K0 neu mit dem jetzigen `gpt-6-luna`); meldet sie nur `judge_changed`, kommt `main-k5` dazu (Antworten
   des Hauptlaufs, vom jetzigen Richter neu bewertet); neue Sets mit `--mode prepare --condition NAME` anlegen. Sets,
   die schon mit dem alten Stand erzeugt oder bewertet wurden, verweigern die Schritte (kein Vergleich über zwei
-  Modellstände); dann nennt die Meldung, was neu zu erzeugen ist, oder der Stresstest beginnt neu (Ordner
-  `data/explore/` beiseitelegen, mit Jonas entscheiden). Beiseitegelegte Sets zählen nicht mehr zu den bisherigen
-  Ausgaben der Budgetprüfung; das Budget für den Neubeginn deshalb mit Jonas neu festlegen.
+  Modellstände); dann nennt die Meldung, was neu zu erzeugen ist, oder der Stresstest beginnt neu (mit Jonas
+  entscheiden). Veraltete Sets nach `data/explore/superseded/<name>.<Zeitpunkt>/` verschieben
+  (`config.STRESS_SUPERSEDED_DIR_NAME`), nie aus `data/explore/` heraus: nur dort zählen ihre Kosten weiter zu den
+  bisherigen Ausgaben der Budgetprüfung, die Auswertung liest sie nicht. Danach das Set mit `--mode prepare
+  --condition NAME` neu anlegen.
 - **Ergebnisse festhalten:** Werte je Schritt im
   [Experiment-Protokoll](../reference/experiment-record.md#explorativer-stresstest) eintragen.
 

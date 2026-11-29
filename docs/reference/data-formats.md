@@ -780,8 +780,9 @@ in USD je 1 Mio. Tokens), `condition` und `label` (`explorativ`); beim schwachen
 sobald es mehrere gab). Diese Felder fehlen im Eintrag des Hauptlaufs; mit den Standardwerten schreibt `generate.py`
 Journal und Eintrag unverändert (der Hauptlauf verweigert andere Werte, ebenso Laufprotokolle des Hauptlaufs als
 Ziel; `strict_fingerprint` `false` nur für das schwache Modell). Vor dem ersten bezahlten Aufruf prüft `generate`:
-sauberer Arbeitsbaum (der Eintrag nennt genau den gelaufenen Code, ADR 0050); `preflight.json` liegt vor und nennt
-die Bedingung; das Modell hat dieselbe Erstellzeit wie dort; jede schon erzeugte Bedingung mit demselben Modell lief
+sauberer Arbeitsbaum (der Eintrag nennt genau den gelaufenen Code, ADR 0050); `preflight.json` liegt vor, nennt
+die Bedingung, ist nicht über dem Budget und hat sie nicht verworfen; die Generierungszeile der Schätzung für die
+Bedingung × `STRESS_COST_MARGIN` plus das bisher Ausgegebene bleibt unter `STRESS_BUDGET_USD`; das Modell hat dieselbe Erstellzeit wie dort; jede schon erzeugte Bedingung mit demselben Modell lief
 mit derselben Erstellzeit (`model_created`; sonst sind diese Sets neu zu erzeugen); das `source_sha256` des
 `explore_prefix`-Eintrags gleicht der Ausgabe des letzten `retrieve`-Eintrags des Hauptlaufs (fehlt sie, bricht
 `generate` ab); alle Bedingungen des schwachen Modells laufen mit demselben Modell.
@@ -789,9 +790,12 @@ mit derselben Erstellzeit (`model_created`; sonst sind diese Sets neu zu erzeuge
 `preflight.json` (`config.STRESS_PREFLIGHT_FILE`, im Ordner der Sets; `explore.py --mode preflight` ersetzt es und
 benennt das vorige in `preflight.<Zeitpunkt>.json` um):
 `label` (`explorativ`), `time` (UTC, ISO 8601), `luna_changed`, `judge_changed`, `weak_model` (das schwache Modell
-oder das Ersatzmodell, das alle `mini-*`-Bedingungen verwenden), `estimate_usd`, `conditions`, `rerate_main_k5`,
-`created` (je Modell Erstellzeit im Hauptlauf und jetzt) und `estimate` (Zeilen je Bedingung, `raw_usd`,
-`total_usd`).
+oder das Ersatzmodell, das alle `mini-*`-Bedingungen verwenden), `estimate_usd` (mit Aufschlag), `budget_usd`
+(`STRESS_BUDGET_USD` zur Zeit der Prüfung), `over_budget` (`estimate_usd` > `budget_usd`: `prepare` und alle
+bezahlten Schritte verweigern), `dropped` (mit `--drop N` verworfene Bedingungen, die ersten N von
+`STRESS_DROP_ORDER`; sonst leer), `conditions` (ohne die verworfenen), `rerate_main_k5`, `created` (je Modell
+Erstellzeit im Hauptlauf und jetzt) und `estimate` (Zeilen je Bedingung, `raw_usd`, `total_usd`). Der übernommene
+`key_points`-Eintrag in `runs.jsonl` jedes Sets trägt zusätzlich `"copied_from": "main"`.
 
 `explore.py --mode rate --condition NAME` bewertet die Antworten des Sets allein mit dem Sprachmodell (dieselben
 Einstellungen, Prompts und Regeln wie `llm_rater.py`, Umfang `all`) und schreibt, in den Formaten des Hauptlaufs:
