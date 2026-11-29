@@ -685,6 +685,61 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 `second_rater_disagreements.csv`, `intra_rater_disagreements.csv` und `llm_rater_disagreements.csv` liegen ebenfalls in
 `output/` ([Zweitbewertung](#zweitbewertung)).
 
+## Explorative Auswertung (`output/explore/`)
+
+Stand 29.11.2026: `reanalyse` umgesetzt, Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+[Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
+`output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
+und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
+jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es klein oben rechts).
+
+**Tabellen** (`output/explore/tables/<Name>.tex`):
+
+| Name | Inhalt | Modus |
+|---|---|---|
+| `explore_retrieval_k` | Retrieval-Metriken je Strategie über `config.EXPLORE_KS` | `reanalyse` |
+| `explore_budget` | Recall bei Kontextbudget je Strategie | `reanalyse` |
+| `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, Urteil je Grenze; Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
+| `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
+| `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
+| `explore_stress_answers` | Gesamtwert und Kriterien je Bedingung und Strategie, W, p (unkorrigiert), n | `analyse` |
+| `explore_stress_ragas` | RAGAS-Mittel und W je Bedingung | `analyse` |
+| `explore_stress_k0` | RAG gegen K0 je Generator | `analyse` |
+
+**Abbildungen** (`output/explore/figures/<Name>.pdf`):
+
+| Name | Inhalt | Modus |
+|---|---|---|
+| `explore_recall_k` | Recall@k je Strategie (C1–C3, K1 gestrichelt), k = 5 markiert | `reanalyse` |
+| `explore_budget` | Recall bei Kontextbudget je Strategie | `reanalyse` |
+| `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25; gemischter Satz und nur Sprachmodell | `reanalyse` |
+| `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
+| `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und Bedingung Generator × k (Spalten), Werte beschriftet | `analyse` |
+| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator | `analyse` |
+
+**`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
+`analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
+Fallbeispiele; `--mode reanalyse`) und `stress` (je Bedingung Mittel, Friedman mit W, p und n, Paardifferenzen, RAG
+gegen K0, RAGAS; `--mode analyse`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
+Hinweis darin. Ein Modus ersetzt nur seinen eigenen Schlüssel.
+
+`reanalysis` im Einzelnen: `label` (`"explorativ"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
+`means` (Strategie → k → `recall`/`hit`/`reciprocal_rank`/`ndcg`), `budget` (Strategie → Budget → Recall),
+`friedman` (je k, Recall), `friedman_budget` (je Budget) und `tests` (Metrik → k → `kendalls_w`, `p` unkorrigiert,
+`n`; Friedman über C1–C3, `null` wenn nicht testbar); `first_rank` (Strategie → Frage → Rang des ersten relevanten
+Chunks in der vollständigen Rangliste, `null` ohne relevanten Chunk); `answers` mit `hybrid` (gemischter Satz
+`scores.csv`) und `llm` (`llm_rater/scores.csv`; fehlt mit Hinweis, wenn die Datei fehlt), je Paar `C1-C2`, `C1-C3`,
+`C2-C3`: `tost` (`mean_diff`, `low`, `high`, `n`, `equivalent` je Grenze), `min_detectable` (`single`,
+`bonferroni`), `win_loss` (`wins`, `losses`, `ties`); `cases` (die `config.EXPLORE_CASES` Fragen mit der größten
+Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je Strategie) mit `cases_source`;
+`notes`.
+
+**Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
+`mini-k1`, `mini-k3`, `mini-k5`): je Bedingung ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets) mit denselben
+Dateinamen und Formaten (Kopien von Fragen, Ground Truth und eingefrorenen Kernpunkten, `retrieved_results.csv` mit
+den ersten k Treffern je Frage und Strategie, Antworten, Bewertung des Sprachmodells, `ragas_scores.csv`,
+`runs.jsonl`); die genauen Dateien legt die Umsetzung des Stresstests fest.
+
 ## Pilot-Sets
 
 Pilotproben liegen in `config.PILOT_DIR` = `data/pilot/`; sie sind **nicht** Teil des Fragenkatalogs. Ein Set ist ein
@@ -740,6 +795,8 @@ und alles, was Jonas schreibt oder entscheidet.
 | `data/pilot/**/output/` | Auswertung eines Pilot-Sets (`analyse.py --set`), auch die Abweichungslisten | [Auswertung](#auswertung-output) | ignoriert |
 | `output/tables/*.tex`, `output/analysis.json`, `output/second_rater_disagreements.csv`, `output/intra_rater_disagreements.csv`, `output/llm_rater_disagreements.csv` | Tabellen, Kennzahlen und Abweichungslisten der Auswertung | [Auswertung](#auswertung-output), [Zweitbewertung](#zweitbewertung) | versioniert (nicht in `.gitignore`) |
 | `output/figures/*.pdf` | Abbildungen der Auswertung | [Auswertung](#auswertung-output) | versioniert (Ausnahme von `*.pdf`) |
+| `output/explore/` | explorative Tabellen, Abbildungen und `explore.json` ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert wie `output/`; `.gitignore` nimmt `output/explore/figures/*.pdf` von `*.pdf` aus |
+| `data/explore/<Bedingung>/` | Set-Ordner des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | geplant: wie `data/pilot/**/` |
 | `data/corpus_probe/docs/`, `probes/`, `sources/`, `questions/*-sections.json` | nachgebaute Seiten, Proben mit Abschnittstext, Klone der Kandidaten | [Korpusauswahl](corpus-selection.md#dateien-und-befehle) | ignoriert; übrige Dateien in `data/corpus_probe/` versioniert |
 | `*.pdf` | erzeugte Dokumente | – | ignoriert, außer `output/figures/*.pdf` (siehe oben) |
 | `.env`, `.venv/`, `venv/`, `env/`, `__pycache__/`, `*.py[cod]`, `*.pyo`, `.vscode/`, `.DS_Store` | Geheimnisse, Umgebung, Editor | – | ignoriert |
