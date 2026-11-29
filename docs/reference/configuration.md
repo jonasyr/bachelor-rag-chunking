@@ -264,6 +264,7 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 |---|---|---|---|
 | `EXPLORE_DIR` | `data/explore` | je Bedingung des Stresstests ein Set-Ordner `data/explore/<Bedingung>/` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_OUTPUT_DIR` | `output/explore` | explorative Tabellen, Abbildungen und `explore.json`, getrennt von den Ausgaben von `analyse.py` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_FILE` | `output/explore/explore.json` | Ergebnisse von `explore.py` (Kennzahlen der Re-Analyse); bei `--out DIR` derselbe Name in `DIR` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_KS` | `(1, 2, 3, 5, 8, 10, 15, 20)` | k der Retrieval-Kurven (Recall, Hit, MRR, nDCG); enthält `TOP_K` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_TOKEN_BUDGETS` | `(500, 1000, 2000, 4000)` | Kontextbudgets in Tokens (`src/tokens.py`) für Recall bei festem Budget | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_TOST_MARGINS` | `(0.2, 0.25)` | Äquivalenzgrenzen des TOST in Punkten (Skala 0–2), nachträglich gewählt | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |

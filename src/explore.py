@@ -24,11 +24,15 @@ from config import (
     CHUNK_FILES,
     CONTROL_CHUNK_FILES,
     CONTROL_EMBEDDING_FILES,
+    CONTROL_RETRIEVED_FILE,
+    CONTROL_STRATEGIES,
     EMBEDDING_FILES,
+    EXPLORE_FILE,
     EXPLORE_OUTPUT_DIR,
     FIGURES_DIR,
     OUTPUT_DIR,
     QUERY_EMBEDDINGS_FILE,
+    RETRIEVED_RESULTS_FILE,
     ROOT,
     STRATEGY_IDS,
     TABLES_DIR,
@@ -36,9 +40,10 @@ from config import (
 from embed import load_jsonl
 from evaluate_answers import read_scores
 from explore_retrieval import Rankings, load_wanted, rankings
+from run_log import require_run
 
 MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
-EXPLORE_FILE_NAME = "explore.json"
+(K1,) = CONTROL_STRATEGIES  # "K1"
 
 
 def rebase(obj, root: Path):
@@ -51,6 +56,23 @@ def rebase(obj, root: Path):
     if isinstance(obj, Path) and obj.is_relative_to(ROOT):
         return root / obj.relative_to(ROOT)
     return obj
+
+
+def require_retrieved(
+    runs_file: Path,
+    chunk_files: dict[str, Path],
+    vector_files: dict[str, Path],
+    query_file: Path,
+    retrieved: dict[str, Path],
+) -> None:
+    """Refuse unless the chunk, vector and query files are exactly those the latest `retrieve`
+    record hashed for each results file in ``retrieved`` (record strategy, e.g. "C1,C2,C3" or
+    "K1" -> its results file): `analysis_data.load` checks the results and the chunks, but the
+    re-ranking reads the vectors themselves, so a regenerated .npz must not slip through."""
+    for strategy, results_file in retrieved.items():
+        keys = strategy.split(",")
+        inputs = [query_file, *(chunk_files[k] for k in keys), *(vector_files[k] for k in keys)]
+        require_run(runs_file, "retrieve", strategy, inputs, [results_file])
 
 
 def rank_all(
@@ -79,12 +101,14 @@ def load_inputs(root: Path) -> dict:
     qids, wanted = load_wanted(
         paths["questions_file"], paths["ground_truth_file"], paths["sections_file"]
     )
-    ranked, total = rank_all(
-        rebase({**CHUNK_FILES, **CONTROL_CHUNK_FILES}, root),
-        rebase({**EMBEDDING_FILES, **CONTROL_EMBEDDING_FILES}, root),
-        rebase(QUERY_EMBEDDINGS_FILE, root),
-        qids,
+    chunk_files = rebase({**CHUNK_FILES, **CONTROL_CHUNK_FILES}, root)
+    vector_files = rebase({**EMBEDDING_FILES, **CONTROL_EMBEDDING_FILES}, root)
+    query_file = rebase(QUERY_EMBEDDINGS_FILE, root)
+    retrieved = {",".join(STRATEGY_IDS): RETRIEVED_RESULTS_FILE, K1: CONTROL_RETRIEVED_FILE}
+    require_retrieved(
+        paths["retrieval_runs_file"], chunk_files, vector_files, query_file, rebase(retrieved, root)
     )
+    ranked, total = rank_all(chunk_files, vector_files, query_file, qids)
     llm_file = paths["llm_scores_file"]
     return {
         "ranked": ranked,
@@ -100,7 +124,8 @@ def load_inputs(root: Path) -> dict:
 
 
 def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
-    """Write the re-analysis below ``out_dir`` (tables/, figures/, explore.json); return it."""
+    """Write the re-analysis below ``out_dir`` (tables/, figures/, config.EXPLORE_FILE's name);
+    return it."""
     inputs = load_inputs(root)
     block = explore_report.build_reanalysis(
         inputs["ranked"], inputs["wanted"], inputs["total"], inputs["scores"], inputs["notes"]
@@ -109,7 +134,7 @@ def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
         block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]
     )
     explore_report.write_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
-    explore_report.write_json(block, out_dir / EXPLORE_FILE_NAME)
+    explore_report.write_json(block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR))
     return block
 
 
@@ -129,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:
         print(f"note: {note}")
-    print(f"exploratory tables, figures and {EXPLORE_FILE_NAME} -> {args.out}")
+    print(f"exploratory tables, figures and {EXPLORE_FILE.name} -> {args.out}")
     return 0
 
 

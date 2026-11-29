@@ -515,6 +515,7 @@ FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
 # ---------------------------------------------------------------------------
 EXPLORE_DIR = ROOT / "data" / "explore"  # one set folder per stress-test condition (D52)
 EXPLORE_OUTPUT_DIR = OUTPUT_DIR / "explore"  # exploratory tables, figures, explore.json (D52)
+EXPLORE_FILE = EXPLORE_OUTPUT_DIR / "explore.json"  # results of src/explore.py (D52)
 EXPLORE_KS = (1, 2, 3, 5, 8, 10, 15, 20)  # k of the retrieval curves; contains TOP_K (D52)
 EXPLORE_TOKEN_BUDGETS = (500, 1000, 2000, 4000)  # context budgets in tokens of src/tokens.py (D52)
 EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chosen post hoc (D52)

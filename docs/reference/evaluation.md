@@ -378,7 +378,10 @@ Tests der [Statistischen Auswertung](#statistische-auswertung) nicht um; diese b
 Antwortmodell, Prompt, Fragen, Ground Truth und die Ausgaben von `analyse.py`. Jede Tabelle, Abbildung und jeder
 Block in `explore.json` trägt „explorativ“; p-Werte stehen unkorrigiert und als solche benannt.
 
-**Nachauswertung des Hauptlaufs** (ohne API-Aufruf):
+**Nachauswertung des Hauptlaufs** (ohne API-Aufruf): Die Eingaben werden geprüft wie bei `analyse.py`; weil die Rangfolgen neu aus
+den Vektoren berechnet werden, müssen zusätzlich Chunk-, Vektor- und Anfragedateien genau die sein, die der letzte
+`retrieve`-Eintrag in `embedding_runs.jsonl` für `retrieved_results.csv` (C1–C3) und
+`retrieved_results_control.csv` (K1) gehasht hat; sonst bricht der Lauf mit Dateiname und `src/retrieve.py` ab.
 
 | Analyse | Verfahren |
 |---|---|
