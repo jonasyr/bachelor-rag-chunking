@@ -1,0 +1,137 @@
+"""Exploratory analysis and stress test of the main run (ADR 0052); never replaces ADR 0044.
+
+`--mode reanalyse` re-analyses the main run without any API call: retrieval curves over k and
+token budgets (exact cosine search over every chunk), equivalence (TOST), sensitivity, win/loss
+and case questions of the answer scores. It reads the main run's files, checked like
+`analyse.py` does (`analysis_data.load`), and writes only below `config.EXPLORE_OUTPUT_DIR`
+(`output/explore/`): never into the files of `analyse.py`. `--root DIR` reads the data of
+another checkout (e.g. the one that holds the main run) while the code runs from this one.
+
+The stress-test modes (preflight, prepare, generate, rate, ragas, analyse) follow in PR B.
+
+Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import analysis_data
+import explore_report
+from config import (
+    CHUNK_FILES,
+    CONTROL_CHUNK_FILES,
+    CONTROL_EMBEDDING_FILES,
+    EMBEDDING_FILES,
+    EXPLORE_OUTPUT_DIR,
+    FIGURES_DIR,
+    OUTPUT_DIR,
+    QUERY_EMBEDDINGS_FILE,
+    ROOT,
+    STRATEGY_IDS,
+    TABLES_DIR,
+)
+from embed import load_jsonl
+from evaluate_answers import read_scores
+from explore_retrieval import Rankings, load_wanted, rankings
+
+MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
+EXPLORE_FILE_NAME = "explore.json"
+
+
+def rebase(obj, root: Path):
+    """``obj`` (paths, possibly nested in dicts and lists) with every path below ``config.ROOT``
+    moved below ``root``; other values unchanged."""
+    if isinstance(obj, dict):
+        return {k: rebase(v, root) for k, v in obj.items()}
+    if isinstance(obj, list | tuple):
+        return type(obj)(rebase(v, root) for v in obj)
+    if isinstance(obj, Path) and obj.is_relative_to(ROOT):
+        return root / obj.relative_to(ROOT)
+    return obj
+
+
+def rank_all(
+    chunk_files: dict[str, Path], vector_files: dict[str, Path], query_file: Path, qids: list[str]
+) -> tuple[Rankings, dict[str, int]]:
+    """Rankings over every chunk of every strategy (depth = the largest chunk count, so curves
+    and budgets never run out of ranking), and the chunk count per strategy."""
+    total = {k: len(load_jsonl(p, "run src/chunking.py")) for k, p in chunk_files.items()}
+    return rankings(chunk_files, vector_files, query_file, qids, max(total.values())), total
+
+
+def _score_map(rows: list[dict]) -> dict[str, dict[str, float]]:
+    """strategy -> question -> total_score of the experiment strategies."""
+    out: dict[str, dict[str, float]] = {s: {} for s in STRATEGY_IDS}
+    for r in rows:
+        if r["strategy"] in out:
+            out[r["strategy"]][r["question_id"]] = float(r["total_score"])
+    return out
+
+
+def load_inputs(root: Path) -> dict:
+    """The checked main-run inputs below ``root``: rankings, relevant sections, chunk counts,
+    and the answer scores (mixed set and, where present, the LLM's values of every answer)."""
+    paths = rebase(analysis_data.main_paths(), root)
+    data = analysis_data.load(paths, main=True)
+    qids, wanted = load_wanted(
+        paths["questions_file"], paths["ground_truth_file"], paths["sections_file"]
+    )
+    ranked, total = rank_all(
+        rebase({**CHUNK_FILES, **CONTROL_CHUNK_FILES}, root),
+        rebase({**EMBEDDING_FILES, **CONTROL_EMBEDDING_FILES}, root),
+        rebase(QUERY_EMBEDDINGS_FILE, root),
+        qids,
+    )
+    llm_file = paths["llm_scores_file"]
+    return {
+        "ranked": ranked,
+        "wanted": wanted,
+        "total": total,
+        "scores": {
+            "hybrid": _score_map(data.scores.to_dict("records")),
+            "llm": _score_map(read_scores(llm_file)) if llm_file.exists() else None,
+        },
+        # data.notes name the skipped parts of analyse.py (agreement tables, ...), not ours
+        "notes": [],
+    }
+
+
+def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
+    """Write the re-analysis below ``out_dir`` (tables/, figures/, explore.json); return it."""
+    inputs = load_inputs(root)
+    block = explore_report.build_reanalysis(
+        inputs["ranked"], inputs["wanted"], inputs["total"], inputs["scores"], inputs["notes"]
+    )
+    explore_report.write_figures(
+        block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]
+    )
+    explore_report.write_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
+    explore_report.write_json(block, out_dir / EXPLORE_FILE_NAME)
+    return block
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
+    p.add_argument("--mode", choices=MODES, required=True)
+    p.add_argument("--out", type=Path, default=EXPLORE_OUTPUT_DIR, help="output folder")
+    p.add_argument(
+        "--root", type=Path, default=ROOT, help="checkout whose data/ is read (default: this one)"
+    )
+    args = p.parse_args(argv)
+    if args.mode != "reanalyse":
+        raise NotImplementedError(
+            f"--mode {args.mode}: the stress test follows in PR B (ADR 0052); "
+            "only --mode reanalyse exists yet"
+        )
+    block = reanalyse(args.out, args.root)
+    for note in block["notes"]:
+        print(f"note: {note}")
+    print(f"exploratory tables, figures and {EXPLORE_FILE_NAME} -> {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -369,8 +369,8 @@ sind byte-reproduzierbar.
 
 Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
 [Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
-[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (geplant, Stand
-29.11.2026).
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 29.11.2026:
+Nachauswertung `--mode reanalyse`; Stresstest folgt).
 
 **Warum explorativ:** Die Analysen dieses Abschnitts wurden erst nach Sicht der Ergebnisse des Hauptlaufs geplant
 (Nullergebnis der konfirmatorischen Tests, Antworten nahe der Decke). Sie ersetzen und deuten die vorab festgelegten

@@ -269,6 +269,7 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `EXPLORE_TOST_MARGINS` | `(0.2, 0.25)` | Äquivalenzgrenzen des TOST in Punkten (Skala 0–2), nachträglich gewählt | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_TOST_LEVEL` | `0.90` | Niveau des Bootstrap-Intervalls des TOST (zwei einseitige Tests bei `ANALYSIS_ALPHA`) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_POWER` | `0.80` | Teststärke der Sensitivitätsanalyse (kleinster nachweisbarer Unterschied) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_CASES` | `8` | Zahl der Fallbeispiele (Fragen mit der größten Spannweite des Gesamtwerts über C1–C3) in `explore_cases` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_TOP_KS` | `(1, 3)` | neue k des Stresstests, Präfixe der Top-5-Rangliste des Hauptlaufs | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_WEAK_MODEL` | `"gpt-4o-mini-2024-07-18"` | schwacher Generator: datierter Snapshot, kein Reasoning-Modell (kein `reasoning_effort`), Temperatur `LLM_TEMPERATURE`, `max_completion_tokens` `LLM_MAX_TOKENS` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_WEAK_MODEL_FALLBACK` | `"gpt-4.1-mini-2025-04-14"` | vorab festgelegtes Ersatzmodell, nur wenn die API das schwache Modell nicht listet | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |

@@ -520,6 +520,7 @@ EXPLORE_TOKEN_BUDGETS = (500, 1000, 2000, 4000)  # context budgets in tokens of 
 EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chosen post hoc (D52)
 EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
 EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)
+EXPLORE_CASES = 8  # case questions: largest range of the total score over C1-C3 (D52)
 STRESS_TOP_KS = (1, 3)  # new k of the stress test: prefixes of the main top-5 ranking (D52)
 STRESS_WEAK_MODEL = "gpt-4o-mini-2024-07-18"  # weaker generator, dated snapshot, no reasoning (D52)
 STRESS_WEAK_MODEL_FALLBACK = "gpt-4.1-mini-2025-04-14"  # named in advance, only if primary absent
