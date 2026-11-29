@@ -716,3 +716,19 @@ def test_scored_step_is_required_instead_of_the_pilot_note(files, capsys):
     (record,) = (r for r in records(files) if r["step"] == "ragas")
     assert files["scores_file"].name in record["inputs_sha256"]  # checked, so hashed
     assert record["condition"] == "luna-k1" and record["label"] == "explorativ"
+
+
+def test_extra_is_refused_on_the_main_run(files, monkeypatch):
+    freeze_catalogue(files, monkeypatch)
+    scorer = FakeScorer()
+    with pytest.raises(RuntimeError, match="exploratory sets only"):
+        go(files, scorer, extra={"condition": "x"})
+    assert scorer.calls == []
+
+
+@pytest.mark.parametrize("key", ["judge_model", "seed", "ragas_version", "git_commit", "date"])
+def test_extra_may_not_shadow_settings_or_environment(files, key):
+    scorer = FakeScorer()
+    with pytest.raises(ValueError, match=key):
+        go(files, scorer, main=False, extra={key: "other"})
+    assert scorer.calls == []

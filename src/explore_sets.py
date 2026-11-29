@@ -100,7 +100,7 @@ from retrieve import HEADER, QUESTIONS_HEADER, QUESTIONS_REQUIRED, read_rows
 from run_log import append_record, append_step_run, latest_run, require_run, sha256_of
 
 EXPERIMENT = ",".join(STRATEGY_IDS)
-(K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, held by the weak model at TOP_K
+(K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, held by the sets at TOP_K
 PREFIX_STEP = "explore_prefix"  # the set's retrieved_results.csv: first k of the main ranking
 COPY_STEP = "explore_copy"  # byte-identical copies of the frozen main inputs
 COPIED = (QUESTIONS_FILE, GROUND_TRUTH_FILE, KEY_POINTS_FILE, CATALOGUE_FREEZE_FILE)
@@ -147,9 +147,12 @@ def conditions(
     rerate_main_k5: bool = False,
 ) -> dict[str, dict]:
     """The stress-test conditions: `LLM_MODEL` at each k of `STRESS_TOP_KS` (with the context
-    metrics, once per new k), the weak model at those k and at `TOP_K` (that one also holds K0).
-    `luna_k5` adds `LLM_MODEL` at `TOP_K` (the answer model changed since the main run); its
-    context metrics run only if the judge changed too, else the main run's values hold.
+    metrics, once per new k), the weak model at those k and at `TOP_K` (that one also holds K0,
+    as do luna-k5 and main-k5).
+    `luna_k5` adds `LLM_MODEL` at `TOP_K` (the answer model changed since the main run) with
+    its own K0 (closed-book, same prompt), so the luna cells and luna's K0 come from the current
+    answer model and the current judge; its context metrics run only if the judge changed too,
+    else the main run's values hold. It supersedes main-k5 (which the preflight then omits).
     `rerate_main_k5` (judge changed, answer model not) adds STRESS_MAIN_K5_CONDITION: the main
     run's answers at `TOP_K` and its K0 answers, copied, rated again by the current judge (all
     RAGAS metrics), so no comparison (also RAG against K0) mixes two judges."""
@@ -158,7 +161,7 @@ def conditions(
     out = {f"luna-k{k}": _condition(LLM_MODEL, k, both, False) for k in STRESS_TOP_KS}
     if luna_k5:
         out[f"luna-k{TOP_K}"] = _condition(
-            LLM_MODEL, TOP_K, both if judge_changed else answer, False
+            LLM_MODEL, TOP_K, both if judge_changed else answer, True
         )
     for k in (*STRESS_TOP_KS, TOP_K):
         out[f"mini-k{k}"] = _condition(weak_model, k, answer, k == TOP_K)
@@ -540,22 +543,29 @@ def require_main_k5(pre: dict, sets_dir: Path = EXPLORE_DIR) -> None:
 
 
 def k5_cell_scores_file(pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> Path:
-    """The LLM-only scores of the answer model at k = TOP_K that the stress test compares with:
-    the main-k5 set's when the preflight re-rates the cell (judge changed), luna-k5's when the
-    answer model changed, else the main run's llm_rater/scores.csv."""
-    if pre.get("rerate_main_k5"):
-        return sets_dir / MAIN_K5 / SCORES_FILE.name
+    """The LLM-only scores of the answer model at k = TOP_K that the stress test compares with.
+    Precedence: luna-k5's when the answer model changed (new answers, rated by the current
+    judge, whether or not the judge changed too; the preflight then sets no rerate_main_k5);
+    main-k5's when only the judge changed (the main answers re-rated); else the main run's
+    llm_rater/scores.csv."""
     if pre.get("luna_changed"):
         return sets_dir / f"luna-k{TOP_K}" / SCORES_FILE.name
+    if pre.get("rerate_main_k5"):
+        return sets_dir / MAIN_K5 / SCORES_FILE.name
     return _at(LLM_RATER_SCORES_FILE, root)
 
 
 def k0_cell_scores_file(pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> Path:
     """The LLM-only K0 scores of the answer model that the stress test compares its RAG cells
-    with: the main-k5 set's scores_control.csv when the preflight re-rates the k = TOP_K cell
-    (judge changed: K0 re-rated by the same judge), else the main run's scores_control.csv (the
-    LLM's control checks, ADR 0051). With a changed answer model (luna-k5) K0 stays the main
-    run's: luna-k5 holds no K0."""
+    with, by the precedence of `k5_cell_scores_file`: luna-k5's scores_control.csv when the
+    answer model changed (K0 generated again by the current model, rated by the current judge);
+    main-k5's when only the judge changed (the main K0 answers re-rated); else the main run's
+    scores_control.csv. That file is LLM-only: in the hybrid run (ADR 0051) K0 is rated by the
+    LLM alone, and `hybrid.py --mode summarise-control` (`llm_control_scores`) derives it from
+    llm_rater/scoring_sheet_control.csv and scoring_checks_control.csv against
+    llm_rater/scores.csv, which its summarise_control record hashes."""
+    if pre.get("luna_changed"):
+        return sets_dir / f"luna-k{TOP_K}" / SCORES_CONTROL_FILE.name
     if pre.get("rerate_main_k5"):
         return sets_dir / MAIN_K5 / SCORES_CONTROL_FILE.name
     return _at(SCORES_CONTROL_FILE, root)
@@ -607,7 +617,7 @@ def summary(result: dict) -> str:
     if result["luna_changed"]:
         lines.append(
             f"  ACHTUNG: {LLM_MODEL} hat sich seit dem Hauptlauf geändert: die Zelle k = {TOP_K} "
-            "wird neu erzeugt (Bedingung luna-k5)."
+            "und K0 werden neu erzeugt (Bedingung luna-k5)."
         )
     if result["judge_changed"]:
         lines.append(

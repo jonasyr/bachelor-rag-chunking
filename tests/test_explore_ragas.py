@@ -25,6 +25,9 @@ from config import (
     GENERATED_ANSWERS_CONTROL_FILE,
     GENERATED_ANSWERS_FILE,
     GENERATION_RUNS_FILE,
+    LLM_MODEL,
+    LLM_RATER_MODEL,
+    LLM_RATER_SCORES_FILE,
     PILOT_RUNS_FILE_NAME,
     RAGAS_JOURNAL_SUFFIX,
     RAGAS_JUDGE_MODEL,
@@ -321,3 +324,84 @@ def test_cli_ragas_needs_a_clean_tree(sets, main_root, monkeypatch):  # noqa: F8
 def test_cli_ragas_needs_a_condition(sets, main_root):  # noqa: F811 (fixture)
     with pytest.raises(SystemExit):
         explore.main(["--mode", "ragas", "--sets", str(sets), "--root", str(main_root)])
+
+
+# --- the four preflight states: conditions and the k = TOP_K cells they resolve to ----------
+
+LUNA = "luna-k5"
+
+
+def state_client(luna: bool, judge: bool):
+    client = FakeJudge()
+    if luna:
+        client.created[LLM_MODEL] = CREATED[LLM_MODEL] + 1
+    if judge:
+        client.created[LLM_RATER_MODEL] = CREATED[LLM_RATER_MODEL] + 1
+    return client
+
+
+@pytest.fixture(params=[(False, False), (True, False), (False, True), (True, True)],
+                ids=["neither", "luna", "judge", "both"])  # fmt: skip
+def state(request, main_root, tmp_path):  # noqa: F811 (fixture)
+    luna, judge = request.param
+    out = tmp_path / "state-sets"
+    explore_sets.preflight(
+        state_client(luna, judge),
+        root=main_root,
+        out=lambda _: None,
+        out_file=out / "preflight.json",
+    )
+    return luna, judge, out, preflight_of(out)
+
+
+def test_four_states_conditions_and_resolvers(state, main_root):  # noqa: F811 (fixture)
+    luna, judge, out, pre = state
+    base = sorted(explore_sets.CONDITIONS)
+    expected = sorted(base + ([LUNA] if luna else []) + ([MAIN_K5] if judge and not luna else []))
+    assert pre["conditions"] == expected
+    assert pre["rerate_main_k5"] is (judge and not luna)  # luna-k5 supersedes main-k5
+    conds = explore_sets.conditions(
+        pre["weak_model"], pre["luna_changed"], pre["judge_changed"], pre["rerate_main_k5"]
+    )
+    if luna:  # new luna answers and a new luna K0, rated by the current judge
+        assert conds[LUNA]["with_control"] is True
+        assert set(conds[LUNA]["ragas_metrics"]) == set(RAGAS_METRICS if judge else
+                                                       STRESS_RAGAS_ANSWER_METRICS)  # fmt: skip
+    if judge and not luna:
+        assert conds[MAIN_K5]["with_control"] is True
+    k5 = explore_sets.k5_cell_scores_file(pre, out, main_root)
+    k0 = explore_sets.k0_cell_scores_file(pre, out, main_root)
+    if luna:
+        assert (k5, k0) == (out / LUNA / SCORES_FILE.name, out / LUNA / SCORES_CONTROL_FILE.name)
+    elif judge:
+        assert (k5, k0) == (
+            out / MAIN_K5 / SCORES_FILE.name,
+            out / MAIN_K5 / SCORES_CONTROL_FILE.name,
+        )
+    else:
+        assert (k5, k0) == (
+            at(main_root, LLM_RATER_SCORES_FILE),
+            at(main_root, SCORES_CONTROL_FILE),
+        )
+
+
+def test_resolvers_prefer_luna_k5_over_main_k5(tmp_path, main_root):  # noqa: F811 (fixture)
+    pre = {"luna_changed": True, "judge_changed": True, "rerate_main_k5": True}
+    assert explore_sets.k5_cell_scores_file(pre, tmp_path, main_root).parent.name == LUNA
+    assert explore_sets.k0_cell_scores_file(pre, tmp_path, main_root).parent.name == LUNA
+
+
+def test_luna_k5_generates_and_rates_its_own_k0(main_root, tmp_path):  # noqa: F811 (fixture)
+    out = tmp_path / "luna-sets"
+    explore_sets.preflight(
+        state_client(True, False), root=main_root, out=lambda _: None,
+        out_file=out / "preflight.json",
+    )  # fmt: skip
+    explore_sets.prepare(LUNA, main_root, out)
+    explore.generate_condition(LUNA, client=state_client(True, False), sets_dir=out, root=main_root)
+    k0 = rows(out / LUNA / GENERATED_ANSWERS_CONTROL_FILE.name)
+    assert [r["strategy"] for r in k0] == ["K0"] * QUESTIONS
+    client = state_client(True, False)
+    done = explore.rate_condition(LUNA, client=client, sets_dir=out, root=main_root)
+    assert done["control_answers"] == QUESTIONS and len(client.judged) == ROWS + QUESTIONS
+    assert (out / LUNA / SCORES_CONTROL_FILE.name).exists()

@@ -785,7 +785,7 @@ Einstellungen, Prompts und Regeln wie `llm_rater.py`, Umfang `all`) und schreibt
 `llm_rater`-Eintrag; `scores.csv` im Format von `data/evaluation/llm_rater/scores.csv` (`SCORES_HEADER`, abgeleitet
 wie dort mit `hybrid.llm_scores`: jede Zeile des Bogens gleich dem, was ihre Prüfungen ergeben) und einen
 `explore_scores`-Eintrag (`inputs_sha256`: Bogen und Prüfungen des Sprachmodells, Schlüssel, Kernpunkte;
-`outputs_sha256`: `scores.csv`; `condition`, `rater` `llm`, `label` `explorativ`). Nur `mini-k5` zusätzlich K0:
+`outputs_sha256`: `scores.csv`; `condition`, `rater` `llm`, `label` `explorativ`). Nur `mini-k5`, `luna-k5` und `main-k5` zusätzlich K0:
 `scoring_items_control.jsonl`, `scoring_sheet_control.csv` und `scaffold`-Eintrag über K0
 (`control_k0.scaffold_control`), `llm_rater/scoring_checks_control.csv`, `llm_rater/scoring_sheet_control.csv`,
 `llm_rater/llm_rater_control_journal.jsonl` und `llm_rater_control`-Eintrag, `scores_control.csv` und
@@ -817,10 +817,14 @@ Hauptlaufs nach Name) und `source_model_created` (Erstellzeit des Antwortmodells
 bewertet es wie jede Bedingung und dazu K0 wie in `mini-k5` (`scores_control.csv`), damit RAG gegen K0 für
 `gpt-6-luna` nie zwei Richter mischt. Solange `main-k5` fehlt,
 verweigert jeder Richter-Schritt jeder Bedingung (`explore_sets.require_main_k5`). Welche Datei die Zelle k = 5
-der Auswertung liefert, sagt `explore_sets.k5_cell_scores_file(preflight)`: `main-k5/scores.csv` bei
-`rerate_main_k5`, `luna-k5/scores.csv` bei geändertem Antwortmodell, sonst `data/evaluation/llm_rater/scores.csv`;
-für K0 sagt es `explore_sets.k0_cell_scores_file(preflight)`: `main-k5/scores_control.csv` bei `rerate_main_k5`, sonst
-`data/evaluation/scores_control.csv` (aus den Prüfungen des Sprachmodells, ADR 0051; `luna-k5` hat kein K0).
+der Auswertung liefert, sagt `explore_sets.k5_cell_scores_file(preflight)`, für K0
+`explore_sets.k0_cell_scores_file(preflight)`, in dieser Rangfolge: bei geändertem Antwortmodell `luna-k5/scores.csv`
+und `luna-k5/scores_control.csv` (`luna-k5` erzeugt C1–C3 und K0 mit dem jetzigen `gpt-6-luna`, bewertet vom
+jetzigen Richter, auch wenn sich der Richter mitgeändert hat; dann gibt es kein `main-k5`); bei nur geändertem
+Richter `main-k5/scores.csv` und `main-k5/scores_control.csv`; sonst `data/evaluation/llm_rater/scores.csv` und
+`data/evaluation/scores_control.csv`. Letztere ist allein vom Sprachmodell bewertet (ADR 0051): `hybrid.py --mode
+summarise-control` leitet sie aus `llm_rater/scoring_sheet_control.csv` und `llm_rater/scoring_checks_control.csv`
+gegen `llm_rater/scores.csv` ab, und ihr `summarise_control`-Eintrag hasht genau diese Dateien.
 `prepare` ohne `--condition` legt die Bedingungen der gespeicherten Vorabprüfung an.
 
 `explore.py --mode ragas --condition NAME` bewertet die Antworten C1–C3 des Sets mit RAGAS (dieselben Einstellungen

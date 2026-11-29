@@ -239,7 +239,7 @@ def run(
     questions, ground truth and chunk files and whose outputs hold the answers and the ranking
     (`explore_main_answers`: the main run's files, copied). `scored_step` must be the latest
     record that wrote scores.csv (no pilot note; scores.csv becomes an input). `extra` is
-    added to the record.
+    added to the record; it may not name a field of the run, its settings or environment.
     """
     if not metrics or list(metrics) != [m for m in RAGAS_METRICS if m in metrics]:
         raise ValueError(
@@ -247,11 +247,16 @@ def run(
             "in that order (ADR 0052)"
         )
     main = main or is_main_catalogue(paths["questions_file"], paths["ground_truth_file"])
-    if main and (metrics != RAGAS_METRICS or scored_step or answers_step != "generate"):
+    if main and (metrics != RAGAS_METRICS or scored_step or answers_step != "generate" or extra):
         raise RuntimeError(
-            "metrics, answers_step and scored_step are for exploratory sets only; the main run "
-            "measures all four metrics on its generated answers (ADR 0047, 0052)"
+            "metrics, answers_step, scored_step and extra are for exploratory sets only; the "
+            "main run measures all four metrics on its generated answers (ADR 0047, 0052)"
         )
+    # ragas_record puts the settings, the environment and the date first and the record over
+    # them: an extra field of the same name would replace what the run really used
+    shadowed = sorted(set(extra or {}) & {"date", *ragas_settings(), *environment()})
+    if shadowed:
+        raise ValueError(f"extra fields {shadowed} would replace the run's own settings")
     if repeat and main:
         raise RuntimeError("--repeat is for pilot sets only; the main run happens once (ADR 0047)")
     if repeat:  # the repeat compares with the first run, which must be the current file
