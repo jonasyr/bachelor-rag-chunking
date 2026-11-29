@@ -64,6 +64,15 @@ Strategien. Ein NaN ohne erwarteten Grund, ein Wert außerhalb 0–1, ein Fehler
 Richters und ein wechselndes Modell brechen den Lauf ab, ohne etwas zu schreiben. Einzelheiten:
 [Evaluation](../reference/evaluation.md#triangulation).
 
+## Nachtrag 29.11.2026: Rundung an den Grenzen
+
+Der Hauptlauf brach nach allen 144 Bewertungen ab, weil Response Relevancy (eine Kosinus-Ähnlichkeit) für Q034/C1
+`1.0000000000000002` lieferte: ein Rundungsfehler der Gleitkommarechnung, kein Wert außerhalb 0–1 im Sinn der Regel.
+Ein Wert höchstens `config.RAGAS_RANGE_TOLERANCE` (1e-9) jenseits einer Grenze wird deshalb auf die Grenze gesetzt;
+alles darüber hinaus bricht weiter ab. Die Werte stehen mit 6 Nachkommastellen in der Datei, die Toleranz ändert also
+keinen geschriebenen Wert außer dem gerundeten. Der Neustart nimmt die Bewertungen aus dem Journal, ohne die API erneut
+zu rufen.
+
 ## Literatur
 
 - Es, S., James, J., Espinosa-Anke, L., & Schockaert, S. (2024). RAGAS: Automated evaluation of retrieval augmented

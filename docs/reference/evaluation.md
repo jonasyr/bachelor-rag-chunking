@@ -254,7 +254,9 @@ Hauptkatalog `summarise` gelaufen ist.
   berichtet. Liefert RAGAS 0.4.3 ein NaN ohne Grund, steht der feste Grund je Metrik aus `config.RAGAS_NAN_REASONS`
   (keine Aussagen oder Urteile bei Faithfulness, keine Klassifikationen bei Context Recall, NaN als mittlere Präzision
   bei Context Precision). Response Relevancy liefert 0,0 statt NaN, ein NaN dort wäre unerwartet, hat keinen Grund und
-  bricht den Lauf. Ebenso brechen ein Wert außerhalb 0–1, ein Fehler des Richters, eine abgeschnittene Ausgabe
+  bricht den Lauf. Ebenso brechen ein Wert außerhalb 0–1 (jenseits der Rundungstoleranz
+  `config.RAGAS_RANGE_TOLERANCE`; ein Wert innerhalb wird auf die Grenze gesetzt,
+  [Nachtrag 29.11.2026](../adr/0047-ragas-als-triangulation.md#nachtrag-29112026-rundung-an-den-grenzen)), ein Fehler des Richters, eine abgeschnittene Ausgabe
   (`RAGAS_MAX_TOKENS`) und ein wechselndes Modell oder mehrere System-Fingerabdrücke ab; dann wird nichts geschrieben.
   Mittel gelten über die Fragen mit Wert, Effektstärken über die Fragen mit Wert in allen Strategien
   ([ADR 0047, Nachtrag](../adr/0047-ragas-als-triangulation.md#nachtrag-26102026-fehlende-werte)).
