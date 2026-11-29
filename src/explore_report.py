@@ -11,6 +11,7 @@ ADR 0044: every table and figure says "explorativ", p-values are uncorrected. Ta
 from __future__ import annotations
 
 import json
+import math
 from itertools import combinations
 from pathlib import Path
 
@@ -19,12 +20,18 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.ticker import FixedLocator, MultipleLocator, NullLocator  # noqa: E402
 
 import report_tables  # noqa: E402
 from config import (  # noqa: E402
     ANALYSIS_ALPHA,
+    ANALYSIS_BOOTSTRAP_REPS,
+    ANALYSIS_CI_LEVEL,
+    ANALYSIS_SEED,
+    CONTROL_CRITERIA,
     CONTROL_STRATEGIES,
     EXPLORE_CASES,
     EXPLORE_KS,
@@ -68,18 +75,36 @@ from config import (  # noqa: E402
     FIGURE_MARKER_SIZE,
     FIGURE_MARKERS,
     FIGURE_MUTED,
+    FIGURE_STRESS_CELL_DECIMALS,
+    FIGURE_STRESS_CELL_GAP,
+    FIGURE_STRESS_COLORBAR,
+    FIGURE_STRESS_END_LABEL_OFFSET,
+    FIGURE_STRESS_GENERATOR_STYLE,
+    FIGURE_STRESS_HEAT_HEIGHT_CM,
+    FIGURE_STRESS_HEAT_KNOCKOUT,
+    FIGURE_STRESS_HEAT_STEP,
+    FIGURE_STRESS_K_PAD,
+    FIGURE_STRESS_MARKER_EDGE,
+    FIGURE_STRESS_NO_LINE,
+    FIGURE_STRESS_W_DECIMALS,
+    FIGURE_STRESS_W_HEADROOM,
+    FIGURE_STRESS_W_TICK,
+    LLM_RATER_MODEL,
     RELEVANCE_MIN_OVERLAP,
     REPORT_DECIMALS,
+    RUBRIC_CRITERIA,
     RUBRIC_MAX_SCORE,
     STRATEGY_IDS,
+    STRESS_RAGAS_ANSWER_METRICS,
+    STRESS_RAGAS_CONTEXT_METRICS,
     TOP_K,
 )
 from explore_retrieval import LABEL, METRICS, Rankings, retrieval_block  # noqa: E402
 from explore_stats import min_detectable_diff, paired, spread, tost, win_loss  # noqa: E402
 from relevance import is_relevant  # noqa: E402
-from report_figures import CM, WIDTH, _de_axis, _save, _style, _ygrid  # noqa: E402
+from report_figures import CM, SEQUENTIAL, WIDTH, _de_axis, _save, _style, _ygrid  # noqa: E402
 from report_tables import DASH, MINUS, fmt_de, fmt_p, latex_table  # noqa: E402
-from stats import friedman  # noqa: E402
+from stats import friedman, mean_diff_ci  # noqa: E402
 
 (K1,) = CONTROL_STRATEGIES  # "K1"
 STRATEGIES = [*STRATEGY_IDS, K1]
@@ -196,10 +221,10 @@ def build_reanalysis(
     }
 
 
-def write_json(block: dict, path: Path) -> None:
-    """Set the ``reanalysis`` key of ``path`` (other blocks, e.g. ``stress``, stay)."""
+def write_json(block: dict, path: Path, key: str = "reanalysis") -> None:
+    """Set ``key`` of ``path`` (``reanalysis`` or ``stress``; the other blocks stay)."""
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    data["reanalysis"] = block
+    data[key] = block
     report_tables.write_json(data, path)
 
 
@@ -604,3 +629,474 @@ def write_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
     else:
         notes.append("Abbildungen explore_equivalence/explore_winloss entfallen: keine Werte")
     return paths
+
+
+# ---------------------------------------------------------------- stress test
+
+STRESS_TABLE_NAMES = [
+    "explore_stress_answers.tex", "explore_stress_ragas.tex", "explore_stress_k0.tex",
+]  # fmt: skip
+STRESS_FIGURE_NAMES = ["explore_stress_heatmap.pdf", "explore_stress_effect.pdf"]
+MISSING_MARK = "\u2013"  # a missing cell in a figure (DASH is LaTeX's "--")
+STRESS_P_VALUES = "unkorrigiert"  # stress-test p-values: no correction over the conditions
+TOTAL_COLUMNS = [*RUBRIC_CRITERIA, "total_score"]
+
+
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values)
+
+
+def _four(row: dict[str, float]) -> float:
+    """The total over the criteria K0 and C1-C3 share (no groundedness), as in analyse.py."""
+    return sum(row[c] for c in CONTROL_CRITERIA) / len(CONTROL_CRITERIA)
+
+
+def _common(values: dict[str, dict]) -> list[str]:
+    """The questions every strategy has a value for, sorted (the tests pair by question)."""
+    return sorted(set.intersection(*(set(v) for v in values.values())))
+
+
+def _ci_diff(a: list[float], b: list[float]) -> dict:
+    return mean_diff_ci(a, b, ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_CI_LEVEL, ANALYSIS_SEED)
+
+
+def _answer_cell(scores: dict[str, dict[str, dict[str, float]]]) -> dict | None:
+    """Means per criterion, total and four-criteria total, Friedman over C1-C3 on the total and
+    the pairwise mean differences with their bootstrap CI, on the paired questions."""
+    qids = _common({s: scores[s] for s in STRATEGY_IDS})
+    if not qids:
+        return None
+
+    def col(s: str, c: str) -> list[float]:
+        return [scores[s][q][c] for q in qids]
+
+    means = {
+        s: {c: _mean(col(s, c)) for c in TOTAL_COLUMNS}
+        | {"total_four": _mean([_four(scores[s][q]) for q in qids])}
+        for s in STRATEGY_IDS
+    }
+    totals = {s: col(s, "total_score") for s in STRATEGY_IDS}
+    return {
+        "n": len(qids),
+        "means": means,
+        "friedman": friedman(totals),
+        "pairs": {pair_key(a, b): _ci_diff(totals[a], totals[b]) for a, b in PAIRS},
+    }
+
+
+def _ragas_cell(values: dict[str, dict[str, float]]) -> dict | None:
+    """Means and Friedman over C1-C3 of one RAGAS metric, on the questions with a value of
+    every strategy."""
+    qids = _common(values)
+    if not qids:
+        return None
+    lists = {s: [values[s][q] for q in qids] for s in STRATEGY_IDS}
+    return {"n": len(qids), "means": {s: _mean(v) for s, v in lists.items()},
+            "friedman": friedman(lists)}  # fmt: skip
+
+
+def _ragas_cells(block: dict | None) -> dict:
+    out = {}
+    for metric, values in (block or {}).items():
+        cell = _ragas_cell(values)
+        if cell is not None:
+            out[metric] = cell
+    return out
+
+
+def _k0_block(k0: dict[str, dict[str, float]], answers: dict, generator: str, ks: list) -> dict:
+    """K0 of one generator: its means and, at every k with answers, RAG minus K0 per strategy on
+    the four shared criteria (paired over the questions with both, bootstrap CI), plus the
+    per-criterion mean differences (descriptive, as the main K0 table)."""
+    qids = sorted(k0)
+    means = {c: _mean([k0[q][c] for q in qids]) for c in [*CONTROL_CRITERIA, "total_score"]}
+    means["total_four"] = _mean([_four(k0[q]) for q in qids])
+    diffs, criteria = {}, {}
+    for k in ks:
+        scores = answers.get(f"{generator}-k{k}")
+        if scores is None:
+            continue
+        diffs[k], criteria[k] = {}, {}
+        for s in STRATEGY_IDS:
+            common = sorted(set(scores[s]) & set(k0))
+            diffs[k][s] = _ci_diff(
+                [_four(scores[s][q]) for q in common], [_four(k0[q]) for q in common]
+            )
+            criteria[k][s] = {
+                c: _mean([scores[s][q][c] - k0[q][c] for q in common]) for c in CONTROL_CRITERIA
+            }
+    return {"n": len(qids), "means": means, "rag_minus_k0": diffs, "criteria_diff": criteria}
+
+
+def build_stress(inputs: dict) -> dict:
+    """The ``stress`` block from `explore.load_stress`: per cell (generator x k) the LLM-only
+    answer statistics and the RAGAS answer metrics, the context metrics once per k, K0 and RAG
+    minus K0 per generator, Kendall's W over k per generator (the effect curve). A missing cell
+    is marked ``missing`` and noted; every p-value is uncorrected (``p_values``)."""
+    notes = list(inputs["notes"])
+    ks = inputs["ks"]
+    conditions = {}
+    for name, scores in inputs["answers"].items():
+        generator, k = name.split("-k")
+        cell: dict = {"generator": generator, "model": inputs["generators"][generator],
+                      "k": int(k), "source": inputs["sources"]["conditions"][name]}  # fmt: skip
+        stats_cell = None if scores is None else _answer_cell(scores)
+        if stats_cell is None:
+            if scores is not None:
+                notes.append(f"{name}: keine Frage mit Werten aller drei Strategien")
+            cell["missing"] = True
+        else:
+            cell |= stats_cell | {"missing": False}
+        cell["ragas"] = _ragas_cells(inputs["ragas"].get(name))
+        conditions[name] = cell
+    k0 = {}
+    for generator, values in inputs["k0"].items():
+        k0[generator] = (
+            {"missing": True}
+            if not values
+            else _k0_block(values, inputs["answers"], generator, ks) | {"missing": False}
+        )
+        k0[generator]["source"] = inputs["sources"]["k0"][generator]
+    effect = {
+        g: {
+            k: None
+            if conditions[f"{g}-k{k}"]["missing"]
+            else conditions[f"{g}-k{k}"]["friedman"]["kendalls_w"]
+            for k in ks
+        }
+        for g in inputs["generators"]
+    }
+    return {
+        "label": LABEL,
+        "p_values": STRESS_P_VALUES,
+        "ci_level": ANALYSIS_CI_LEVEL,
+        "rater": LLM_RATER_MODEL,
+        "preflight": inputs["preflight"],
+        "generators": inputs["generators"],
+        "ks": ks,
+        "conditions": conditions,
+        "context": {k: _ragas_cells(v) for k, v in inputs["context"].items()},
+        "context_sources": inputs["sources"]["context"],
+        "k0": k0,
+        "effect": effect,
+        "notes": notes,
+    }
+
+
+# ---------------------------------------------------------------- stress tables
+
+
+def _cell_name(generator: str, k: int) -> str:
+    return f"{generator}-k{k}"
+
+
+def _k5_source(block: dict) -> str:
+    """Where the answer model's k = TOP_K cell comes from, for the source lines."""
+    pre = block["preflight"]
+    model = block["generators"]["luna"]
+    if pre.get("luna_changed"):
+        return (f"k = {TOP_K} bei {model}: Antworten neu erzeugt (luna-k{TOP_K}), weil sich das "
+                "Modell seit dem Hauptlauf geändert hat")  # fmt: skip
+    if pre.get("rerate_main_k5"):
+        return (f"k = {TOP_K} bei {model}: Antworten des Hauptlaufs, vom heutigen Richter neu "
+                "bewertet (main-k5)")  # fmt: skip
+    return f"k = {TOP_K} bei {model}: Antworten und Werte des Hauptlaufs (llm_rater/scores.csv)"
+
+
+def _two_level(groups: list[tuple[str, int]], columns: list[str]) -> str:
+    """A header with group labels over column spans (an empty label spans nothing) and the
+    column names below."""
+    top, rules, start = [], [], 1
+    for label, span in groups:
+        top.append(rf"\multicolumn{{{span}}}{{c}}{{{report_tables.latex_escape(label)}}}"
+                   if label else " & ".join([""] * span))  # fmt: skip
+        if label:
+            rules.append(rf"\cmidrule(lr){{{start}-{start + span - 1}}}")
+        start += span
+    names = " & ".join(report_tables.latex_escape(c) for c in columns)
+    return " & ".join(top) + r" \\" + "\n" + "".join(rules) + "\n" + names + r" \\"
+
+
+def _diff(d: dict) -> str:
+    return _f(d["mean_diff"])
+
+
+def _pct() -> str:
+    return fmt_de(100 * ANALYSIS_CI_LEVEL, EXPLORE_LEVEL_DECIMALS)
+
+
+def _stress_answers_table(block: dict) -> str:
+    pair_names = [f"{a}{MINUS}{b}" for a, b in PAIRS]
+    n = len(STRATEGY_IDS)
+    columns = 1 + n + 2 + len(PAIRS) + 1
+    header = _two_level(
+        [("", 1), ("Gesamtwert", n), ("Friedman", 2), (f"Differenz ({_pct()}-%-KI)", len(PAIRS)),
+         ("", 1)],
+        ["k", *STRATEGY_IDS, "W", "p", *pair_names, "n"],
+    )  # fmt: skip
+    rows: list = []
+    for i, (g, model) in enumerate(block["generators"].items()):
+        rows.append(report_tables._group(model, columns, i == 0))
+        for k in block["ks"]:
+            c = block["conditions"][_cell_name(g, k)]
+            if c["missing"]:
+                rows.append([str(k), *[DASH] * (columns - 1)])
+                continue
+            test = c["friedman"]
+            pairs = [c["pairs"][pair_key(a, b)] for a, b in PAIRS]
+            rows.append(
+                [str(k), *(_f(c["means"][s]["total_score"]) for s in STRATEGY_IDS), _w(test),
+                 fmt_p(test.get("p")), *map(_diff, pairs), str(c["n"])]
+            )  # fmt: skip
+            rows.append(["", *[""] * (n + 2), *map(_ci, pairs), ""])
+    reps = _int_de(ANALYSIS_BOOTSTRAP_REPS)
+    return latex_table(
+        "explore_stress_answers",
+        "Gesamtwert je Strategie und Bedingung im Stresstest (explorativ)",
+        header,
+        rows,
+        "l" + "r" * (columns - 1),
+        f"{EXPLORATIVE}. Nur Werte des Sprachmodells ({block['rater']}), in jeder Zelle dasselbe "
+        f"Messinstrument; Mittelwerte über n gepaarte Fragen (Skala 0 bis {RUBRIC_MAX_SCORE}). "
+        "W: Kendalls W des Friedman-Tests über C1 bis C3; p unkorrigiert, ohne Korrektur für die "
+        "Zahl der Bedingungen. Differenz: erste minus zweite Strategie mit "
+        f"{_pct()}-%-Bootstrap-Intervall über die Fragen ({reps} Wiederholungen). "
+        f"{_k5_source(block)}.",
+    )
+
+
+def _ragas_rows(cells: dict, metrics: tuple[str, ...], k: int) -> list[str]:
+    row = [str(k)]
+    for m in metrics:
+        cell = cells.get(m)
+        if cell is None:
+            row += [DASH] * (len(STRATEGY_IDS) + 1)
+        else:
+            row += [*(_f(cell["means"][s]) for s in STRATEGY_IDS), _w(cell["friedman"])]
+    return row
+
+
+def _stress_ragas_table(block: dict) -> str:
+    n = len(STRATEGY_IDS)
+    columns = 1 + 2 * (n + 1)
+    strategy_columns = [*STRATEGY_IDS, "W"] * 2
+
+    def header(metrics: tuple[str, ...]) -> str:
+        return _two_level(
+            [("", 1), *((report_tables.RAGAS_LABELS[m], n + 1) for m in metrics)],
+            ["k", *strategy_columns],
+        )
+
+    rows: list = []
+    for i, (g, model) in enumerate(block["generators"].items()):
+        rows.append(report_tables._group(model, columns, i == 0))
+        for k in block["ks"]:
+            cells = block["conditions"][_cell_name(g, k)]["ragas"]
+            rows.append(_ragas_rows(cells, STRESS_RAGAS_ANSWER_METRICS, k))
+    rows.append(r"\midrule")
+    rows.append(header(STRESS_RAGAS_CONTEXT_METRICS))
+    rows.append(r"\midrule")
+    rows.append(report_tables._group("Kontext, für beide Generatoren gleich", columns, True))
+    for k in block["ks"]:
+        rows.append(_ragas_rows(block["context"].get(k, {}), STRESS_RAGAS_CONTEXT_METRICS, k))
+    return latex_table(
+        "explore_stress_ragas",
+        "RAGAS-Werte je Strategie und Bedingung im Stresstest (explorativ)",
+        header(STRESS_RAGAS_ANSWER_METRICS),
+        rows,
+        "l" + "r" * (columns - 1),
+        f"{EXPLORATIVE}. RAGAS mit dem Richter und den Einstellungen des Hauptlaufs (ADR 0047); "
+        "Mittelwerte über die Fragen mit Werten aller drei Strategien. W: Kendalls W des "
+        "Friedman-Tests über C1 bis C3 (p unkorrigiert in explore.json). Die Kontextmetriken "
+        f"hängen nur vom Retrieval ab und wurden je k einmal gemessen (mit "
+        f"{block['generators']['luna']}). {_k5_source(block)}.",
+    )
+
+
+def _stress_k0_table(block: dict) -> str:
+    columns = 2 + len(STRATEGY_IDS)
+    header = ["k", *(f"{s} {MINUS} K0" for s in STRATEGY_IDS), "n"]
+    rows: list = []
+    for i, (g, model) in enumerate(block["generators"].items()):
+        k0 = block["k0"][g]
+        mean = DASH if k0["missing"] else _f(k0["means"]["total_four"])
+        rows.append(report_tables._group(f"{model} (K0: {mean})", columns, i == 0))
+        for k in block["ks"]:
+            diffs = None if k0["missing"] else k0["rag_minus_k0"].get(k)
+            if diffs is None:
+                rows.append([str(k), *[DASH] * (columns - 1)])
+                continue
+            rows.append([str(k), *(_diff(diffs[s]) for s in STRATEGY_IDS),
+                         str(min(diffs[s]["n"] for s in STRATEGY_IDS))])  # fmt: skip
+            rows.append(["", *(_ci(diffs[s]) for s in STRATEGY_IDS), ""])
+    return latex_table(
+        "explore_stress_k0",
+        "Antwortqualität gegenüber der Kontrolle K0 im Stresstest (explorativ)",
+        header,
+        rows,
+        "l" + "r" * (columns - 1),
+        f"{EXPLORATIVE}. Gesamtwert über die vier Kriterien, die K0 und C1 bis C3 teilen (ohne "
+        "Quellenbezug); Mittel der gepaarten Differenzen Strategie minus K0 (Antwort ohne "
+        f"Retrieval, für jedes k dieselbe) mit {_pct()}-%-Bootstrap-Intervall, deskriptiv, ohne "
+        "p-Werte. In Klammern: Mittel von K0. Nur Werte des Sprachmodells "
+        f"({block['rater']}). {_k5_source(block)}; K0 von {block['generators']['luna']}: "
+        f"{block['k0']['luna']['source']}.",
+    )
+
+
+def write_stress_tables(block: dict, out_dir: Path) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    builders = [_stress_answers_table, _stress_ragas_table, _stress_k0_table]
+    paths = []
+    for name, build in zip(STRESS_TABLE_NAMES, builders, strict=True):
+        path = out_dir / name
+        path.write_text(build(block), encoding="utf-8")
+        paths.append(path)
+    return paths
+
+
+# ---------------------------------------------------------------- stress figures
+
+
+def _heat_range(values: list[float]) -> tuple[float, float]:
+    """The colour range: the data's, rounded outward to FIGURE_STRESS_HEAT_STEP (never wider than
+    the scale), so the small differences near the ceiling stay visible; the colour bar says it."""
+    step = FIGURE_STRESS_HEAT_STEP
+    if not values:
+        return 0.0, float(RUBRIC_MAX_SCORE)
+    low = max(math.floor(min(values) / step + 1e-9) * step, 0.0)
+    high = min(math.ceil(max(values) / step - 1e-9) * step, float(RUBRIC_MAX_SCORE))
+    return (low, high) if high > low else (max(low - step, 0.0), low + step)
+
+
+def _k_label(block: dict, generator: str, k: int) -> str:
+    main_answers = generator == "luna" and k == TOP_K and not block["preflight"].get("luna_changed")
+    return f"k = {k} (Hauptlauf)" if main_answers else f"k = {k}"
+
+
+def _stress_heatmap(block: dict, path: Path) -> Path:
+    """Mean total score per strategy (rows) and k (columns), one panel per generator, one-hue
+    sequential scale over the data range, the value in every cell (colour is never alone); a
+    missing cell stays blank with a dash."""
+    generators = list(block["generators"])
+    ks = block["ks"]
+    matrices = {}
+    for g in generators:
+        cells = [block["conditions"][_cell_name(g, k)] for k in ks]
+        matrices[g] = np.array(
+            [[np.nan if c["missing"] else c["means"][s]["total_score"] for c in cells]
+             for s in STRATEGY_IDS]
+        )  # fmt: skip
+    finite = [float(v) for m in matrices.values() for v in m.flat if np.isfinite(v)]
+    low, high = _heat_range(finite)
+    height = FIGURE_STRESS_HEAT_HEIGHT_CM * CM
+    fig, grid = plt.subplots(1, len(generators), sharey=True, figsize=(WIDTH, height),
+                             squeeze=False)  # fmt: skip
+    axes = list(grid[0])
+    mesh = None
+    for ax, g in zip(axes, generators, strict=True):
+        matrix = matrices[g]
+        mesh = ax.pcolormesh(np.ma.masked_invalid(matrix), cmap=SEQUENTIAL, vmin=low, vmax=high)
+        rows, cols = matrix.shape
+        ax.hlines(range(1, rows), 0, cols, colors=FIGURE_EXPLORE_KNOCKOUT,
+                  linewidth=FIGURE_STRESS_CELL_GAP)  # fmt: skip
+        ax.vlines(range(1, cols), 0, rows, colors=FIGURE_EXPLORE_KNOCKOUT,
+                  linewidth=FIGURE_STRESS_CELL_GAP)  # fmt: skip
+        ax.set_xlim(0, cols)
+        ax.set_ylim(rows, 0)
+        ax.tick_params(length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        for (i, j), v in np.ndenumerate(matrix):
+            if not np.isfinite(v):
+                ax.text(j + 0.5, i + 0.5, MISSING_MARK, ha="center", va="center",
+                        color=FIGURE_MUTED)  # fmt: skip
+                continue
+            share = (v - low) / (high - low)
+            ink = FIGURE_EXPLORE_KNOCKOUT if share > FIGURE_STRESS_HEAT_KNOCKOUT else FIGURE_INK
+            ax.text(j + 0.5, i + 0.5, fmt_de(v, FIGURE_STRESS_CELL_DECIMALS), ha="center",
+                    va="center", color=ink)  # fmt: skip
+        ax.set_xticks(np.arange(cols) + 0.5, [_k_label(block, g, k) for k in ks])
+        ax.set_title(block["generators"][g], loc="left", fontsize=plt.rcParams["font.size"])
+    axes[0].set_yticks(np.arange(len(STRATEGY_IDS)) + 0.5, list(STRATEGY_IDS))
+    _mark_explorative(axes[-1])
+    assert mesh is not None  # one panel per generator, at least one
+    bar = fig.colorbar(mesh, ax=axes, **FIGURE_STRESS_COLORBAR)
+    bar.set_label(f"Gesamtwert (Mittel, Skala 0 bis {RUBRIC_MAX_SCORE})")
+    bar.outline.set_visible(False)
+    bar.ax.yaxis.set_major_locator(MultipleLocator(FIGURE_STRESS_HEAT_STEP))
+    _de_axis(bar.ax.yaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
+    return _save(fig, path)
+
+
+def _stress_effect(block: dict, path: Path) -> Path:
+    """Kendall's W over C1-C3 per condition against k, one line per generator (ink and grey with
+    their own dash and marker, labelled at the line's end); a filled marker: p below
+    ANALYSIS_ALPHA (uncorrected), hollow: not. A missing cell breaks the line."""
+    ks = block["ks"]
+    fig, ax = plt.subplots()
+    top = 0.0
+    for g, model in block["generators"].items():
+        style = FIGURE_STRESS_GENERATOR_STYLE[g]
+        ws = [block["effect"][g][k] for k in ks]
+        ax.plot(ks, [np.nan if w is None else w for w in ws], color=style["color"],
+                linestyle=style["linestyle"], linewidth=FIGURE_LINE_WIDTH, zorder=2)  # fmt: skip
+        for k, w in zip(ks, ws, strict=True):
+            if w is None:
+                continue
+            top = max(top, w)
+            p = block["conditions"][_cell_name(g, k)]["friedman"].get("p")
+            filled = p is not None and p < ANALYSIS_ALPHA
+            ax.plot([k], [w], marker=style["marker"], markersize=FIGURE_MARKER_SIZE,
+                    color=style["color"],
+                    markerfacecolor=style["color"] if filled else FIGURE_EXPLORE_KNOCKOUT,
+                    markeredgecolor=style["color"],
+                    markeredgewidth=FIGURE_STRESS_MARKER_EDGE, zorder=3)  # fmt: skip
+        last = next(
+            ((k, w) for k, w in reversed(list(zip(ks, ws, strict=True))) if w is not None), None
+        )
+        if last is not None:
+            ax.annotate(model, last, xytext=FIGURE_STRESS_END_LABEL_OFFSET,
+                        textcoords="offset points", ha="left", va="center",
+                        color=FIGURE_INK)  # fmt: skip
+    ax.axvline(TOP_K, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
+               linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1)  # fmt: skip
+    step = FIGURE_STRESS_W_TICK
+    ax.set_ylim(0, (math.floor(top / step + FIGURE_STRESS_W_HEADROOM) + 1) * step)
+    ax.yaxis.set_major_locator(MultipleLocator(step))
+    _de_axis(ax.yaxis, FIGURE_STRESS_W_DECIMALS)
+    _ygrid(ax)
+    left, right = FIGURE_STRESS_K_PAD
+    ax.set_xlim(ks[0] - left, ks[-1] + right)
+    ax.set_xticks(ks, [str(k) for k in ks])
+    ax.set_xlabel(f"k (Zahl der Chunks im Kontext; k = {TOP_K}: Hauptlauf)")
+    ax.set_ylabel("Kendalls W über C1 bis C3")
+    _mark_explorative(ax)
+    alpha = fmt_de(ANALYSIS_ALPHA, EXPLORE_PARAM_DECIMALS)
+    handles = [
+        Line2D([], [], color=s["color"], linestyle=s["linestyle"], marker=s["marker"],
+               linewidth=FIGURE_LINE_WIDTH, markersize=FIGURE_MARKER_SIZE, label=model)
+        for s, model in ((FIGURE_STRESS_GENERATOR_STYLE[g], m)
+                         for g, m in block["generators"].items())
+    ]  # fmt: skip
+    point = FIGURE_STRESS_GENERATOR_STYLE["luna"]
+    for face, label in (
+        (FIGURE_INK, f"p < {alpha} (unkorrigiert)"),
+        (FIGURE_EXPLORE_KNOCKOUT, f"p ≥ {alpha}"),
+    ):
+        handles.append(Line2D([], [], color=FIGURE_INK, linestyle=FIGURE_STRESS_NO_LINE,
+                              marker=point["marker"], markersize=FIGURE_MARKER_SIZE,
+                              markerfacecolor=face, markeredgewidth=FIGURE_STRESS_MARKER_EDGE,
+                              label=label))  # fmt: skip
+    # above the panel, flush with the top edge (as the win/loss figure): never over a point
+    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
+               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
+               borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
+    return _save(fig, path)
+
+
+def write_stress_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
+    _style(notes)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    heatmap, effect = (out_dir / name for name in STRESS_FIGURE_NAMES)
+    return [_stress_heatmap(block, heatmap), _stress_effect(block, effect)]

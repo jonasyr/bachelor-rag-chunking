@@ -52,12 +52,6 @@ def test_reanalyse_returns_block(inputs, tmp_path):
     assert result["label"] == "explorativ"
 
 
-@pytest.mark.parametrize("mode", ["analyse"])
-def test_stress_modes_not_yet_implemented(mode):
-    with pytest.raises(NotImplementedError, match="PR B"):
-        explore.main(["--mode", mode])
-
-
 def test_rebase_moves_paths_below_root(tmp_path):
     paths = {
         "a": ROOT / "data" / "x.csv",

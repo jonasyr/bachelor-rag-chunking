@@ -1,6 +1,7 @@
 """Exploratory tables, figures and explore.json of the re-analysis (ADR 0052); no API."""
 
 import ast
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -8,9 +9,42 @@ from pathlib import Path
 import pytest
 from test_explore_retrieval import WANTED, chunks_for
 
-from config import EXPLORE_TOST_LEVEL, EXPLORE_TOST_MARGINS, STRATEGY_IDS
+import explore
+import explore_sets
+import hybrid
+import run_log
+import stats
+from atomic_csv import read_csv, write_csv
+from config import (
+    ANALYSIS_BOOTSTRAP_REPS,
+    ANALYSIS_CI_LEVEL,
+    ANALYSIS_SEED,
+    CONTROL_CRITERIA,
+    EXPLORE_TOST_LEVEL,
+    EXPLORE_TOST_MARGINS,
+    GENERATION_RUNS_FILE,
+    LLM_RATER_MODEL,
+    LLM_RATER_SCORES_FILE,
+    PILOT_RUNS_FILE_NAME,
+    RAGAS_JUDGE_MODEL,
+    RAGAS_METRICS,
+    RAGAS_SCORES_FILE,
+    ROOT,
+    RUBRIC_CRITERIA,
+    SCORES_CONTROL_FILE,
+    SCORES_FILE,
+    STRATEGY_IDS,
+    STRESS_PREFLIGHT_FILE,
+    STRESS_TOP_KS,
+    STRESS_WEAK_MODEL,
+    TOP_K,
+)
+from control_k0 import CONTROL_SCORES_HEADER
+from evaluate_answers import HYBRID_SCORES_HEADER, SCORES_HEADER
 from explore_report import (
     FIGURE_NAMES,
+    STRESS_FIGURE_NAMES,
+    STRESS_TABLE_NAMES,
     TABLE_NAMES,
     build_reanalysis,
     first_relevant_rank,
@@ -19,6 +53,8 @@ from explore_report import (
     write_tables,
 )
 from explore_stats import paired, tost, win_loss
+from ragas_eval import RAGAS_HEADER
+from run_log import append_step_run
 
 QIDS = sorted(WANTED)  # Q1, Q2, Q3
 KEYS = [*STRATEGY_IDS, "K1"]
@@ -221,3 +257,292 @@ def test_output_parameters_come_from_config(source):
                 f"{call.lineno}: {_name(call.func)}({v!r})" for a in args for v in _literals(a)
             ]
     assert not found, f"{source}: literal output parameters {found}"
+
+
+# ---------------------------------------------------------------- stress test (Task 9)
+
+STRESS_QIDS = ["Q1", "Q2", "Q3", "Q4", "Q5"]
+JUDGE = "2026-10-01T00:00:00+00:00"
+STATES = {  # preflight state -> (luna_changed, judge_changed)
+    "neither": (False, False),
+    "luna": (True, False),
+    "judge": (False, True),
+    "both": (True, True),
+}
+MAIN_LLM_SEED, MAIN_HYBRID_SEED = 100, 200
+
+
+def _value(seed: int, s: int, q: int, c: int) -> int:
+    """A fixed, well-mixed 0-2 value per file (seed), strategy, question and criterion."""
+    return int(hashlib.sha256(f"{seed}/{s}/{q}/{c}".encode()).hexdigest(), 16) % 3
+
+
+def _score_rows(seed: int, strategies: list[str], criteria: list[str]) -> list[dict]:
+    rows = []
+    for si, s in enumerate(strategies):
+        for qi, q in enumerate(STRESS_QIDS):
+            values = [_value(seed, si, qi, ci) for ci in range(len(criteria))]
+            rows.append(
+                {"question_id": q, "strategy": s}
+                | dict(zip(criteria, (str(v) for v in values), strict=True))
+                | {"total_score": f"{sum(values) / len(values):.2f}"}
+            )
+    return rows
+
+
+def _ragas_rows(seed: int, measured: tuple[str, ...]) -> list[dict]:
+    rows = []
+    for si, s in enumerate(STRATEGY_IDS):
+        for qi, q in enumerate(STRESS_QIDS):
+            cells = {
+                m: (f"{((seed + si * 3 + qi * 2 + mi) % 10) / 10:.6f}" if m in measured else "")
+                for mi, m in enumerate(RAGAS_METRICS)
+            }
+            rows.append({"question_id": q, "strategy": s, **cells, "nan_reasons": ""})
+    return rows
+
+
+def _at(path: Path, root: Path) -> Path:
+    return root / path.relative_to(ROOT)
+
+
+def _write_set(set_dir: Path, seed: int, cond: dict, judge: str = JUDGE) -> None:
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    set_dir.mkdir(parents=True, exist_ok=True)
+    scores = set_dir / SCORES_FILE.name
+    write_csv(scores, SCORES_HEADER, _score_rows(seed, list(STRATEGY_IDS), RUBRIC_CRITERIA))
+    append_step_run("llm_rater", "C1,C2,C3", [], [], runs, extra={"model_created": judge})
+    append_step_run(explore.SCORES_STEP, "C1,C2,C3", [], [scores], runs)
+    if cond["with_control"]:
+        control = set_dir / SCORES_CONTROL_FILE.name
+        write_csv(control, CONTROL_SCORES_HEADER, _score_rows(seed + 1, ["K0"], CONTROL_CRITERIA))
+        append_step_run("summarise_control", "K0", [], [control], runs)
+        append_step_run("llm_rater_control", "K0", [], [], runs, extra={"model_created": judge})
+    ragas = set_dir / RAGAS_SCORES_FILE.name
+    write_csv(ragas, RAGAS_HEADER, _ragas_rows(seed, tuple(cond["ragas_metrics"])))
+    append_step_run("ragas", "C1,C2,C3", [], [ragas], runs, extra={"model_created": judge})
+
+
+def stress_fixture(tmp_path: Path, state: str = "neither") -> tuple[Path, Path, dict]:
+    """A main run below root (LLM-only and mixed scores, K0, RAGAS, their records) and every set
+    the preflight state names, each with LLM-only scores, K0 where the condition has it and
+    RAGAS on its metrics; returns (root, sets_dir, conditions)."""
+    root, sets = tmp_path / "root", tmp_path / "sets"
+    luna, judge = STATES[state]
+    rerate = judge and not luna
+    conds = explore_sets.conditions(STRESS_WEAK_MODEL, luna, judge, rerate)
+    runs = _at(GENERATION_RUNS_FILE, root)
+    llm = _at(LLM_RATER_SCORES_FILE, root)
+    mixed = _at(SCORES_FILE, root)
+    llm.parent.mkdir(parents=True, exist_ok=True)
+    write_csv(llm, SCORES_HEADER, _score_rows(MAIN_LLM_SEED, list(STRATEGY_IDS), RUBRIC_CRITERIA))
+    rows = _score_rows(MAIN_HYBRID_SEED, list(STRATEGY_IDS), RUBRIC_CRITERIA)
+    write_csv(mixed, HYBRID_SCORES_HEADER, [r | {"rater": "jonas"} for r in rows])
+    append_step_run(
+        hybrid.SUMMARISE_STEP, hybrid.STRATEGY, [], [mixed], runs,
+        extra={"llm_outputs_sha256": {llm.name: run_log.sha256_of(llm)}},
+    )  # fmt: skip
+    control = _at(SCORES_CONTROL_FILE, root)
+    write_csv(
+        control, CONTROL_SCORES_HEADER, _score_rows(MAIN_LLM_SEED + 1, ["K0"], CONTROL_CRITERIA)
+    )
+    append_step_run("summarise_control", "K0", [], [control], runs)
+    ragas = _at(RAGAS_SCORES_FILE, root)
+    write_csv(ragas, RAGAS_HEADER, _ragas_rows(MAIN_LLM_SEED, RAGAS_METRICS))
+    append_step_run("ragas", "C1,C2,C3", [], [ragas], runs, extra={"model_created": JUDGE})
+    for i, (name, cond) in enumerate(sorted(conds.items())):
+        _write_set(sets / name, i, cond)
+    pre = {
+        "label": "explorativ", "time": "2026-11-29T10:00:00+00:00", "luna_changed": luna,
+        "judge_changed": judge, "rerate_main_k5": rerate, "weak_model": STRESS_WEAK_MODEL,
+        "conditions": sorted(conds),
+        "created": {LLM_RATER_MODEL: {"now": JUDGE}, RAGAS_JUDGE_MODEL: {"now": JUDGE}},
+    }  # fmt: skip
+    (sets / STRESS_PREFLIGHT_FILE.name).write_text(json.dumps(pre), encoding="utf-8")
+    return root, sets, conds
+
+
+def _means(rows: list[dict], strategy: str, column: str) -> float:
+    values = [float(r[column]) for r in rows if r["strategy"] == strategy]
+    return sum(values) / len(values)
+
+
+def _analyse(tmp_path: Path, state: str = "neither") -> tuple[dict, Path, Path, Path]:
+    root, sets, _ = stress_fixture(tmp_path, state)
+    out = tmp_path / "out"
+    return explore.analyse_stress(out, sets_dir=sets, root=root), root, sets, out
+
+
+CELLS = [f"{g}-k{k}" for g in ("luna", "mini") for k in (*STRESS_TOP_KS, TOP_K)]
+
+
+def test_stress_block_has_all_conditions(tmp_path):
+    block, root, sets, _ = _analyse(tmp_path)
+    assert block["label"] == "explorativ"
+    assert sorted(block["conditions"]) == sorted(CELLS)
+    rows = read_csv(sets / "luna-k1" / SCORES_FILE.name, SCORES_HEADER)
+    cell = block["conditions"]["luna-k1"]
+    assert cell["k"] == 1 and cell["generator"] == "luna" and cell["n"] == len(STRESS_QIDS)
+    for s in STRATEGY_IDS:
+        assert cell["means"][s]["total_score"] == pytest.approx(_means(rows, s, "total_score"))
+        assert set(cell["means"][s]) >= {*RUBRIC_CRITERIA, "total_score", "total_four"}
+    assert {"kendalls_w", "p", "n"} <= set(cell["friedman"])
+    a = [float(r["total_score"]) for r in rows if r["strategy"] == "C1"]
+    b = [float(r["total_score"]) for r in rows if r["strategy"] == "C3"]
+    expected = stats.mean_diff_ci(a, b, ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_CI_LEVEL, ANALYSIS_SEED)
+    assert cell["pairs"]["C1-C3"] == expected
+    assert set(cell["pairs"]) == {"C1-C2", "C1-C3", "C2-C3"}
+    # RAGAS: answer metrics per condition, context metrics once per k
+    assert set(block["conditions"]["mini-k1"]["ragas"]) == {"faithfulness", "response_relevancy"}
+    assert sorted(block["context"]) == sorted((*STRESS_TOP_KS, TOP_K))
+    assert set(block["context"][1]) == {"context_precision", "context_recall"}
+    assert "kendalls_w" in block["context"][1]["context_recall"]["friedman"]
+    # RAG minus K0 per generator, at every k
+    for g in ("luna", "mini"):
+        k0 = block["k0"][g]
+        assert sorted(k0["rag_minus_k0"]) == sorted((*STRESS_TOP_KS, TOP_K))
+        assert set(k0["rag_minus_k0"][1]) == set(STRATEGY_IDS)
+    # the effect over k: Kendall's W per generator and k
+    assert block["effect"]["mini"][1] == block["conditions"]["mini-k1"]["friedman"]["kendalls_w"]
+    assert block["p_values"] == "unkorrigiert"
+
+
+def test_rag_minus_k0_on_the_four_shared_criteria(tmp_path):
+    block, root, sets, _ = _analyse(tmp_path)
+    rag = read_csv(sets / "mini-k3" / SCORES_FILE.name, SCORES_HEADER)
+    k0 = read_csv(sets / "mini-k5" / SCORES_CONTROL_FILE.name, CONTROL_SCORES_HEADER)
+
+    def four(rows, s):
+        return [sum(float(r[c]) for c in CONTROL_CRITERIA) / 4 for r in rows if r["strategy"] == s]
+
+    expected = stats.mean_diff_ci(
+        four(rag, "C2"), four(k0, "K0"), ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_CI_LEVEL, ANALYSIS_SEED
+    )
+    assert block["k0"]["mini"]["rag_minus_k0"][3]["C2"] == expected
+
+
+@pytest.mark.parametrize("state", sorted(STATES))
+def test_reused_cell_reads_llm_only_scores(tmp_path, state):
+    """The k = TOP_K cell of the answer model and its K0 come from the resolvers, in every
+    preflight state, and never from the mixed scores.csv."""
+    block, root, sets, _ = _analyse(tmp_path, state)
+    pre = json.loads((sets / STRESS_PREFLIGHT_FILE.name).read_text(encoding="utf-8"))
+    scores_file = explore_sets.k5_cell_scores_file(pre, sets, root)
+    k0_file = explore_sets.k0_cell_scores_file(pre, sets, root)
+    rows = read_csv(scores_file, SCORES_HEADER)
+    cell = block["conditions"][f"luna-k{TOP_K}"]
+    for s in STRATEGY_IDS:
+        assert cell["means"][s]["total_score"] == pytest.approx(_means(rows, s, "total_score"))
+    mixed = read_csv(_at(SCORES_FILE, root), HYBRID_SCORES_HEADER)
+    assert any(
+        cell["means"][s]["total_score"] != pytest.approx(_means(mixed, s, "total_score"))
+        for s in STRATEGY_IDS
+    )
+    assert cell["source"]["scores"].endswith(
+        {"neither": "llm_rater/scores.csv", "luna": "luna-k5/scores.csv",
+         "judge": "main-k5/scores.csv", "both": "luna-k5/scores.csv"}[state]
+    )  # fmt: skip
+    k0_rows = read_csv(k0_file, CONTROL_SCORES_HEADER)
+    assert block["k0"]["luna"]["means"]["total_score"] == pytest.approx(
+        _means(k0_rows, "K0", "total_score")
+    )
+    # RAGAS of the cell: the re-rated set measures what it measures, the rest is the main run's
+    sources = explore_sets.k5_cell_ragas_files(pre, sets, root)
+    assert set(sources) == set(RAGAS_METRICS)
+    expected_main = {
+        "neither": set(RAGAS_METRICS),
+        "luna": {"context_precision", "context_recall"},
+        "judge": set(),
+        "both": set(),
+    }[state]
+    assert {m for m, p in sources.items() if p == _at(RAGAS_SCORES_FILE, root)} == expected_main
+
+
+def test_missing_condition_is_reported_not_crashing(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    (sets / "mini-k3" / SCORES_FILE.name).unlink()
+    (sets / "luna-k3" / RAGAS_SCORES_FILE.name).unlink()
+    out = tmp_path / "out"
+    block = explore.analyse_stress(out, sets_dir=sets, root=root)
+    assert block["conditions"]["mini-k3"]["missing"] is True
+    assert "means" in block["conditions"]["mini-k1"]
+    assert any("mini-k3" in n for n in block["notes"])
+    assert any("luna-k3" in n and "RAGAS" in n for n in block["notes"])
+    assert 3 not in block["k0"]["mini"]["rag_minus_k0"]
+    assert block["effect"]["mini"][3] is None
+    for name in STRESS_TABLE_NAMES:
+        assert (out / "tables" / name).exists()
+    for name in STRESS_FIGURE_NAMES:
+        assert (out / "figures" / name).exists()
+
+
+def test_missing_preflight_is_refused(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    (sets / STRESS_PREFLIGHT_FILE.name).unlink()
+    with pytest.raises(RuntimeError, match="preflight"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_stale_set_scores_are_refused(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    path = sets / "luna-k1" / SCORES_FILE.name
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="scores.csv"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_stale_main_llm_scores_are_refused(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    path = _at(LLM_RATER_SCORES_FILE, root)
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="scores.csv"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_set_of_another_judge_is_refused(tmp_path):
+    root, sets, conds = stress_fixture(tmp_path)
+    runs = sets / "mini-k1" / PILOT_RUNS_FILE_NAME
+    append_step_run("llm_rater", "C1,C2,C3", [], [], runs, extra={"model_created": "other"})
+    with pytest.raises(RuntimeError, match="judge"):
+        explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_stress_outputs_labelled_explorativ(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    out = tmp_path / "out"
+    (out).mkdir()
+    (out / "explore.json").write_text(json.dumps({"reanalysis": {"label": "explorativ"}}))
+    explore.analyse_stress(out, sets_dir=sets, root=root)
+    data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
+    assert data["reanalysis"] == {"label": "explorativ"}  # the other block stays
+    assert data["stress"]["label"] == "explorativ"
+    assert data["stress"]["p_values"] == "unkorrigiert"
+    for name in STRESS_TABLE_NAMES:
+        text = (out / "tables" / name).read_text(encoding="utf-8")
+        title = re.search(r"\\caption\{([^}]*)\}", text).group(1)
+        assert title.endswith("(explorativ)") and len(title) <= MAX_TITLE, name
+        assert not set(title) & set("ÄÖÜ"), name
+        assert "Explorativ, nicht vorregistriert" in text, name
+    answers = (out / "tables" / "explore_stress_answers.tex").read_text(encoding="utf-8")
+    assert "unkorrigiert" in answers
+    for name in STRESS_FIGURE_NAMES:
+        assert (out / "figures" / name).read_bytes().startswith(b"%PDF")
+    # no absolute path of this machine in the public JSON
+    assert str(tmp_path) not in (out / "explore.json").read_text(encoding="utf-8")
+
+
+def test_stress_figures_byte_identical_on_rerun(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    outs = []
+    for run in ("a", "b"):
+        explore.analyse_stress(tmp_path / run, sets_dir=sets, root=root)
+        outs.append({n: (tmp_path / run / "figures" / n).read_bytes() for n in STRESS_FIGURE_NAMES})
+    assert outs[0] == outs[1]
+
+
+def test_cli_analyse(tmp_path):
+    root, sets, _ = stress_fixture(tmp_path)
+    out = tmp_path / "out"
+    argv = ["--mode", "analyse", "--out", str(out), "--sets", str(sets), "--root", str(root)]
+    assert explore.main(argv) == 0
+    assert (out / "tables" / "explore_stress_answers.tex").exists()

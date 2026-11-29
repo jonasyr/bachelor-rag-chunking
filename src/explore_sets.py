@@ -571,6 +571,28 @@ def k0_cell_scores_file(pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = RO
     return _at(SCORES_CONTROL_FILE, root)
 
 
+def k5_cell_ragas_files(
+    pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> dict[str, Path]:
+    """Per RAGAS metric the ragas_scores.csv that holds the answer model's k = TOP_K cell, by the
+    precedence of `k5_cell_scores_file`: a re-rated set (luna-k5, main-k5) for every metric it
+    measures, the main run's file for the rest. luna-k5 without a judge change measures only the
+    answer metrics; its context metrics are the main run's (same contexts, same judge). A
+    re-rated set that has not run yet stays the source of its metrics (never the main file)."""
+    main = _at(RAGAS_SCORES_FILE, root)
+    if pre.get("luna_changed"):
+        name = f"luna-k{TOP_K}"
+    elif pre.get("rerate_main_k5"):
+        name = MAIN_K5
+    else:
+        return dict.fromkeys(RAGAS_METRICS, main)
+    cond = conditions(
+        pre["weak_model"], pre["luna_changed"], pre["judge_changed"], pre["rerate_main_k5"]
+    )[name]
+    own = sets_dir / name / RAGAS_SCORES_FILE.name
+    return {m: own if m in cond["ragas_metrics"] else main for m in RAGAS_METRICS}
+
+
 def ragas_condition(
     name: str, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT, client=None
 ) -> dict:

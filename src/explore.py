@@ -15,8 +15,9 @@ creates the set folder of one condition (`--condition NAME`) or of every conditi
 condition's answers into its set (`generate_condition`); `--mode rate --condition NAME` has
 the LLM judge them and writes the set's LLM-only scores (`rate_condition`, behind a cost gate
 from the set's own answers); `--mode ragas --condition NAME` scores them with RAGAS, only the
-metrics the condition measures (`ragas_condition`, after rate, behind the same gate). The mode
-analyse follows.
+metrics the condition measures (`ragas_condition`, after rate, behind the same gate);
+`--mode analyse` analyses every cell (generator x k) with the LLM's values only, RAGAS and RAG
+against K0 per generator (`analyse_stress`); a missing condition is noted, not fatal.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode preflight [--root DIR] [--sets DIR]
@@ -24,6 +25,7 @@ Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode generate --condition NAME [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode rate --condition NAME [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode ragas --condition NAME [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode analyse [--out DIR] [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ import argparse
 import functools
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +51,9 @@ import ragas_eval
 from atomic_csv import read_csv, write_csv
 from config import (
     CHUNK_FILES,
+    CONTROL_ANSWER_STRATEGIES,
     CONTROL_CHUNK_FILES,
+    CONTROL_CRITERIA,
     CONTROL_EMBEDDING_FILES,
     CONTROL_RETRIEVED_FILE,
     CONTROL_STRATEGIES,
@@ -59,6 +63,9 @@ from config import (
     EXPLORE_FILE,
     EXPLORE_OUTPUT_DIR,
     FIGURES_DIR,
+    GENERATION_RUNS_FILE,
+    LLM_MODEL,
+    LLM_RATER_MODEL,
     OUTPUT_DIR,
     PILOT_RUNS_FILE_NAME,
     QUERY_EMBEDDINGS_FILE,
@@ -67,21 +74,28 @@ from config import (
     RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
     ROOT,
+    RUBRIC_CRITERIA,
+    SCORES_CONTROL_FILE,
     SCORES_FILE,
     SCORING_ITEMS_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
     STRESS_PREFLIGHT_FILE,
+    STRESS_RAGAS_ANSWER_METRICS,
+    STRESS_RAGAS_CONTEXT_METRICS,
+    STRESS_TOP_KS,
     TABLES_DIR,
+    TOP_K,
 )
 from embed import load_jsonl
 from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
-from run_log import append_step_run, latest_run, require_clean_tree, require_run
+from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
 
 MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
 EXPERIMENT = ",".join(STRATEGY_IDS)
 (K1,) = CONTROL_STRATEGIES  # "K1"
+(K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
 
 
 def rebase(obj, root: Path):
@@ -428,6 +442,223 @@ def ragas_condition(
     return {"condition": name, "rows": count, "metrics": list(metrics), "budget": budget}
 
 
+# ---------------------------------------------------------------- stress-test analysis
+
+STRESS_GENERATORS = ("luna", "mini")  # name prefixes of the conditions (explore_sets.conditions)
+CONTROL_STEP = "summarise_control"  # the record of a scores_control.csv (control_k0)
+RAGAS_STEP = "ragas"
+
+
+def _shown(path: Path, root: Path, sets_dir: Path) -> str:
+    """A path as explore.json names it: below the sets folder or the checkout, never this
+    machine's absolute path (the repo is public)."""
+    if path.is_relative_to(sets_dir):
+        return (EXPLORE_DIR.relative_to(ROOT) / path.relative_to(sets_dir)).as_posix()
+    if path.is_relative_to(root):
+        return path.relative_to(root).as_posix()
+    return path.name
+
+
+class _StressFiles:
+    """Reads the stress-test inputs, each only as the record that wrote it hashed it: a set's
+    file against the set's runs.jsonl, a main-run file against the main generation runs; a set
+    judged by another snapshot than the preflight saw is refused (one instrument per
+    comparison). A missing file is None (the analysis notes it), a changed one an error."""
+
+    def __init__(self, pre: dict, sets_dir: Path, root: Path):
+        self.sets_dir, self.root = sets_dir, root
+        self.main_runs = root / GENERATION_RUNS_FILE.relative_to(ROOT)
+        self.judge = pre["created"][LLM_RATER_MODEL]["now"]
+        self.ragas_judge = pre["created"][RAGAS_JUDGE_MODEL]["now"]
+
+    def _runs(self, path: Path) -> Path | None:
+        """The set's runs file, or None for a file of the main run."""
+        return path.parent / PILOT_RUNS_FILE_NAME if path.is_relative_to(self.sets_dir) else None
+
+    def _judged(self, runs: Path, step: str, strategy: str, expected: str) -> None:
+        record = latest_run(runs, step, strategy)
+        if record is None or record.get("model_created") != expected:
+            got = None if record is None else record.get("model_created")
+            raise RuntimeError(
+                f"{runs.parent.name}: the {step} judge snapshot {got} is not the one of the "
+                f"preflight ({expected}); a comparison never spans two judges (ADR 0052)"
+            )
+
+    def scores(self, path: Path) -> list[dict] | None:
+        """LLM-only C1-C3 scores: a set's scores.csv (record SCORES_STEP) or the main run's
+        llm_rater/scores.csv (the LLM outputs of the latest hybrid_summarise record), never
+        the mixed scores.csv."""
+        if not path.exists():
+            return None
+        runs = self._runs(path)
+        if runs is None:
+            record = latest_run(self.main_runs, hybrid.SUMMARISE_STEP, hybrid.STRATEGY)
+            if (record or {}).get("llm_outputs_sha256", {}).get(path.name) != sha256_of(path):
+                raise RuntimeError(
+                    f"{_shown(path, self.root, self.sets_dir)} differs from the LLM outputs of "
+                    f"the latest {hybrid.SUMMARISE_STEP} run; run src/hybrid.py --mode summarise"
+                )
+        else:
+            require_run(runs, SCORES_STEP, EXPERIMENT, [], [path])
+            self._judged(runs, llm_rater.STEP, EXPERIMENT, self.judge)
+        return read_csv(path, SCORES_HEADER)
+
+    def control(self, path: Path) -> list[dict] | None:
+        """LLM-only K0 scores (record summarise_control of the set or of the main run)."""
+        if not path.exists():
+            return None
+        runs = self._runs(path)
+        require_run(runs or self.main_runs, CONTROL_STEP, K0, [], [path])
+        if runs is not None:
+            self._judged(runs, llm_rater.CONTROL_STEP, K0, self.judge)
+        return read_csv(path, control_k0.CONTROL_SCORES_HEADER)
+
+    def ragas(self, path: Path) -> list[dict] | None:
+        """A ragas_scores.csv (record ragas of the set or of the main run)."""
+        if not path.exists():
+            return None
+        runs = self._runs(path)
+        require_run(runs or self.main_runs, RAGAS_STEP, EXPERIMENT, [], [path])
+        if runs is not None:
+            self._judged(runs, RAGAS_STEP, EXPERIMENT, self.ragas_judge)
+        return read_csv(path, ragas_eval.RAGAS_HEADER)
+
+
+def _per_question(rows: list[dict], strategies: Iterable[str], columns: list[str]) -> dict:
+    """strategy -> question -> column -> value."""
+    out: dict[str, dict[str, dict[str, float]]] = {s: {} for s in strategies}
+    for r in rows:
+        if r["strategy"] in out:
+            out[r["strategy"]][r["question_id"]] = {c: float(r[c]) for c in columns}
+    return out
+
+
+def _ragas_values(rows: list[dict], metric: str) -> dict[str, dict[str, float]]:
+    """strategy -> question -> value of `metric`; empty cells (not measured, NaN with its
+    reason) are left out."""
+    out: dict[str, dict[str, float]] = {s: {} for s in STRATEGY_IDS}
+    for r in rows:
+        if r["strategy"] in out and r[metric] != "":
+            out[r["strategy"]][r["question_id"]] = float(r[metric])
+    return out
+
+
+def load_stress(sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
+    """The stress-test inputs of every cell (generator x k) as the stored preflight fixes them:
+    LLM-only scores, K0 per generator and RAGAS, the answer model's k = TOP_K cell and its K0
+    from the resolvers of `explore_sets` (main run, main-k5 or luna-k5, all four preflight
+    states); a missing file is noted, never guessed."""
+    pre_file = sets_dir / STRESS_PREFLIGHT_FILE.name
+    if not pre_file.exists():
+        raise RuntimeError(
+            f"{_shown(pre_file, root, sets_dir)} not found: no stress test ran (run `uv run "
+            "python src/explore.py --mode preflight` first, ADR 0052)"
+        )
+    pre = json.loads(pre_file.read_text(encoding="utf-8"))
+    files = _StressFiles(pre, sets_dir, root)
+    generators = {"luna": LLM_MODEL, "mini": pre["weak_model"]}
+    ks = sorted({*STRESS_TOP_KS, TOP_K})
+    k5_ragas = explore_sets.k5_cell_ragas_files(pre, sets_dir, root)
+    criteria = [*RUBRIC_CRITERIA, "total_score"]
+    notes: list[str] = []
+    shown = functools.partial(_shown, root=root, sets_dir=sets_dir)
+
+    def ragas_block(sources: dict[str, Path], what: str) -> dict:
+        """metric -> strategy -> question -> value; one note per missing file."""
+        out, missing = {}, {}
+        for metric, path in sources.items():
+            rows = files.ragas(path)
+            if rows is None:
+                missing.setdefault(path, []).append(metric)
+                continue
+            out[metric] = _ragas_values(rows, metric)
+        for path, metrics in missing.items():
+            notes.append(f"{what}: RAGAS fehlt ({shown(path)}), {', '.join(metrics)} entfällt")
+        return out
+
+    answers, ragas, sources = {}, {}, {}
+    for g in STRESS_GENERATORS:
+        for k in ks:
+            name = f"{g}-k{k}"
+            set_dir = sets_dir / name
+            reused = (g, k) == ("luna", TOP_K)
+            scores_file = (
+                explore_sets.k5_cell_scores_file(pre, sets_dir, root)
+                if reused
+                else set_dir / SCORES_FILE.name
+            )
+            rows = files.scores(scores_file)
+            if rows is None:
+                notes.append(f"{name}: {shown(scores_file)} fehlt, Bedingung nicht ausgewertet")
+            answers[name] = None if rows is None else _per_question(rows, STRATEGY_IDS, criteria)
+            ragas_files = {
+                m: k5_ragas[m] if reused else set_dir / RAGAS_SCORES_FILE.name
+                for m in STRESS_RAGAS_ANSWER_METRICS
+            }
+            ragas[name] = ragas_block(ragas_files, name)
+            sources[name] = {
+                "scores": shown(scores_file),
+                "ragas": {m: shown(p) for m, p in ragas_files.items()},
+            }
+    context, context_sources = {}, {}
+    for k in ks:  # the context metrics depend on the retrieval only: once per k
+        context_files = {
+            m: k5_ragas[m] if k == TOP_K else sets_dir / f"luna-k{k}" / RAGAS_SCORES_FILE.name
+            for m in STRESS_RAGAS_CONTEXT_METRICS
+        }
+        context[k] = ragas_block(context_files, f"Kontext k = {k}")
+        context_sources[k] = {m: shown(p) for m, p in context_files.items()}
+    k0_files = {
+        "luna": explore_sets.k0_cell_scores_file(pre, sets_dir, root),
+        "mini": sets_dir / f"mini-k{TOP_K}" / SCORES_CONTROL_FILE.name,
+    }
+    k0 = {}
+    for g, path in k0_files.items():
+        rows = files.control(path)
+        if rows is None:
+            notes.append(f"K0 {g}: {shown(path)} fehlt, Vergleich mit K0 entfällt")
+        k0[g] = (
+            None
+            if rows is None
+            else _per_question(rows, (K0,), [*CONTROL_CRITERIA, "total_score"])[K0]
+        )
+    return {
+        "preflight": {
+            key: pre.get(key)
+            for key in ("time", "luna_changed", "judge_changed", "rerate_main_k5", "weak_model")
+        },
+        "generators": generators,
+        "ks": ks,
+        "answers": answers,
+        "ragas": ragas,
+        "context": context,
+        "k0": k0,
+        "sources": {
+            "conditions": sources,
+            "context": context_sources,
+            "k0": {g: shown(p) for g, p in k0_files.items()},
+        },
+        "notes": notes,
+    }
+
+
+def analyse_stress(
+    out_dir: Path = EXPLORE_OUTPUT_DIR, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> dict:
+    """The stress-test analysis (`explore_report.build_stress` on `load_stress`): tables and
+    figures below ``out_dir`` and the ``stress`` key of explore.json (other keys stay); return
+    the block."""
+    block = explore_report.build_stress(load_stress(sets_dir, root))
+    explore_report.write_stress_figures(
+        block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]
+    )
+    explore_report.write_stress_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
+    explore_report.write_json(
+        block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR), key="stress"
+    )
+    return block
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -485,11 +716,12 @@ def main(argv: list[str] | None = None) -> int:
         for name in [args.condition] if args.condition else explore_sets.planned(args.sets):
             print(f"{name} -> {explore_sets.prepare(name, args.root, args.sets)}")
         return 0
-    if args.mode != "reanalyse":
-        raise NotImplementedError(
-            f"--mode {args.mode}: not built yet (PR B, ADR 0052); "
-            "reanalyse, preflight, prepare, generate, rate and ragas exist"
-        )
+    if args.mode == "analyse":
+        block = analyse_stress(args.out, args.sets, args.root)
+        for note in block["notes"]:
+            print(f"note: {note}")
+        print(f"exploratory stress-test tables, figures and {EXPLORE_FILE.name} -> {args.out}")
+        return 0
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:
         print(f"note: {note}")

@@ -687,7 +687,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 29.11.2026: `reanalyse`, `preflight`, `prepare`, `generate` und `rate` umgesetzt, übriger Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 29.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -702,9 +702,9 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, Urteil je Grenze; Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
 | `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
-| `explore_stress_answers` | Gesamtwert und Kriterien je Bedingung und Strategie, W, p (unkorrigiert), n | `analyse` |
-| `explore_stress_ragas` | RAGAS-Mittel und W je Bedingung | `analyse` |
-| `explore_stress_k0` | RAG gegen K0 je Generator | `analyse` |
+| `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W und p (unkorrigiert), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
+| `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
+| `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
 
 **Abbildungen** (`output/explore/figures/<Name>.pdf`):
 
@@ -714,8 +714,8 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_budget` | Recall bei Kontextbudget je Strategie | `reanalyse` |
 | `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25; gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
-| `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und Bedingung Generator × k (Spalten), Werte beschriftet | `analyse` |
-| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator | `analyse` |
+| `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator, Werte beschriftet, eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
+| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator (Schwarz und Grau, eigene Marker, Name am Linienende); voller Marker: p < 0,05 unkorrigiert | `analyse` |
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
@@ -734,8 +734,24 @@ Chunks in der vollständigen Rangliste, `null` ohne relevanten Chunk); `answers`
 Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je Strategie) mit `cases_source`;
 `notes`.
 
+`stress` im Einzelnen (`--mode analyse`): `label` (`"explorativ"`), `p_values` (`"unkorrigiert"`), `ci_level`
+(`config.ANALYSIS_CI_LEVEL`), `rater` (`config.LLM_RATER_MODEL`), `preflight` (`time`, `luna_changed`,
+`judge_changed`, `rerate_main_k5`, `weak_model` der gespeicherten Vorabprüfung), `generators` (`luna` →
+`config.LLM_MODEL`, `mini` → das schwache Modell), `ks`; `conditions` je Zelle `luna-k1` … `mini-k5` (die Zelle
+`luna-k5` immer, aus der Quelle, die die Vorabprüfung festlegt): `generator`, `model`, `k`, `source` (`scores` und
+`ragas` je Metrik: Pfad relativ zum Checkout, z. B. `data/evaluation/llm_rater/scores.csv` oder
+`data/explore/main-k5/scores.csv`), `missing` (`true`, wenn die Bewertung fehlt; dann ohne Kennzahlen), `n`
+(gepaarte Fragen), `means` (Strategie → Kriterien, `total_score`, `total_four`), `friedman` (`statistic`,
+`kendalls_w`, `p`, `n`, `testable`), `pairs` (`C1-C2`, `C1-C3`, `C2-C3`: `mean_diff`, `low`, `high`, `n`), `ragas`
+(Faithfulness und Response Relevancy: `n`, `means` je Strategie, `friedman`); `context` (k → Context Precision und
+Context Recall wie `ragas`) mit `context_sources`; `k0` je Generator: `missing`, `source`, `n`, `means` (Kriterien,
+`total_score`, `total_four`), `rag_minus_k0` (k → Strategie → `mean_diff`, `low`, `high`, `n` über `total_four`)
+und `criteria_diff` (k → Strategie → Kriterium → mittlere Differenz); `effect` (Generator → k → Kendalls W, `null`
+bei fehlender Bedingung); `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
+
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
-`mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet): je
+`mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`
+nur, wenn sie allein einen geänderten Richter meldet): je
 Bedingung ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets) mit denselben Dateinamen und Formaten.
 `explore.py --mode prepare` legt ihn einmal an (ein vorhandener Ordner wird verweigert; gebaut in einem temporären
 Ordner und erst am Ende umbenannt) und prüft vorher, dass Fragen und Ground Truth des Hauptlaufs dem Einfrieren

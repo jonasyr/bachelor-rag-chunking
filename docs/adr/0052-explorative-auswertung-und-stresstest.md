@@ -10,7 +10,8 @@ von Claude); ergänzt [ADR 0033](0033-antwortmodell.md) (Ausnahme beim Fingerabd
 [ADR 0044](0044-statistische-auswertung.md) (explorative Analysen neben den konfirmatorischen),
 [ADR 0047](0047-ragas-als-triangulation.md) (RAGAS-Umfang im Stresstest), [ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md)
 und [ADR 0051](0051-hybride-bewertung.md) (Instrument der explorativen Vergleiche). Entwurf:
-[Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md).
+[Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md). Umsetzung des Stresstests:
+[Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests).
 
 ## Kontext
 
@@ -133,6 +134,57 @@ unkorrigiert und als solche benannt.
   [Datenformate](../reference/data-formats.md#explorative-auswertung-outputexplore), Verfahren:
   [Evaluation](../reference/evaluation.md#explorative-auswertung), Parameter:
   [Konfiguration](../reference/configuration.md#explorative-auswertung-und-stresstest).
+
+## Nachtrag 29.11.2026: Umsetzung des Stresstests
+
+Beim Bau des Stresstests (PR B) festgelegt; Vorschläge von Claude, die die Entscheidung oben präzisieren, nicht ändern.
+Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest); Formate:
+[Datenformate](../reference/data-formats.md#explorative-auswertung-outputexplore).
+
+- **Vorabprüfung als Datei:** `explore.py --mode preflight` speichert ihr Ergebnis in `data/explore/preflight.json`
+  (`config.STRESS_PREFLIGHT_FILE`): Zeitpunkt, Erstellzeiten je Modell im Hauptlauf und jetzt, `luna_changed`,
+  `judge_changed`, `rerate_main_k5`, das gewählte schwache Modell (auch das Ersatzmodell) und die Bedingungen. Jeder
+  bezahlte Schritt verweigert ohne diese Datei und nimmt das schwache Modell aus ihr; so ist die Wahl des Ersatzmodells
+  festgehalten, nicht bei jedem Schritt neu getroffen. Eine neue Vorabprüfung benennt die alte Datei um, statt sie zu
+  überschreiben.
+- **Budget und Kostenprüfung:** Das Budget ist `config.STRESS_BUDGET_USD` = 30 USD (aufgeladene Credits). Die
+  Vorabprüfung schätzt mit den Antwortlängen des Hauptlaufs; das ist für die Bewertung keine Obergrenze, weil das
+  schwache Modell längere Antworten schreiben kann. Deshalb schätzt jeder Richter-Schritt (`rate`, `ragas`) vor dem
+  ersten bezahlten Aufruf neu, aus den tatsächlichen Antwortlängen des Sets (`completion_tokens` in
+  `generated_answers.csv`), und bricht ab, wenn die Neuschätzung × `config.STRESS_COST_MARGIN` plus das bisher
+  Ausgegebene das Budget übersteigt. Ausgegeben ist die `cost_usd` aller Laufeinträge der Sets und jedes Journal ohne
+  deckenden Eintrag (ein abgebrochener Lauf), nichts doppelt.
+- **Aufschlag `config.STRESS_COST_MARGIN` = 1,25:** Die Schätzungen rechnen mit Mittelwerten je Antwort (Prompt-,
+  Antwort- und Begründungslängen des Hauptlaufs, für RAGAS die Aufrufe je Antwort); die Streuung darum und, vor der
+  Erzeugung, längere Antworten des schwachen Modells erfassen sie nicht. 25 % sind eine Sicherheitsmarge nach Augenmaß,
+  keine gemessene Größe; mit ihr lag die Schätzung am 29.11.2026 bei 27,49 USD (roh 21,99 USD) unter dem Budget.
+- **Modellwechsel, vier Fälle** (Rangfolge in `explore_sets.k5_cell_scores_file`, `k0_cell_scores_file` und
+  `k5_cell_ragas_files`):
+
+  | Vorabprüfung | Zelle `gpt-6-luna`, k = 5 (C1–C3 und K0) | RAGAS dieser Zelle |
+  |---|---|---|
+  | nichts geändert | Hauptlauf: `llm_rater/scores.csv`, `scores_control.csv` | `ragas_scores.csv` des Hauptlaufs |
+  | nur der Richter (`rerate_main_k5`) | Set `main-k5`: bytegleiche Kopien der Antworten C1–C3 und K0 des Hauptlaufs, vom jetzigen Richter neu bewertet | alle vier Metriken in `main-k5` |
+  | nur `gpt-6-luna` | Set `luna-k5`: C1–C3 und K0 neu erzeugt mit dem jetzigen Modell | Faithfulness und Response Relevancy in `luna-k5`, Kontextmetriken aus dem Hauptlauf (gleiche Kontexte, gleicher Richter) |
+  | beide | Set `luna-k5` (ersetzt `main-k5`, das es dann nicht gibt) | alle vier Metriken in `luna-k5` |
+
+  Solange der Richter geändert und `main-k5` nicht angelegt ist, verweigert jeder Richter-Schritt. Jede Bedingung mit
+  demselben Modell muss mit derselben Erstellzeit laufen; sonst verweigern die Schritte, damit kein Vergleich zwei
+  Modellstände mischt. K0 wird immer mit dem Stand bewertet, der auch die RAG-Zellen bewertet.
+- **Fingerabdruck:** Die Ausnahme oben gilt nur für Bedingungen des schwachen Modells (`strict_fingerprint` aus);
+  ihr Laufeintrag zählt die Antworten je gemeldetem `system_fingerprint` (`system_fingerprints`). Für `gpt-6-luna`
+  bricht ein Wechsel weiter ab.
+- **Laufeinträge der Sets** (in `runs.jsonl` jedes Sets, im Format des Hauptlaufs): `explore_copy` (bytegleiche
+  Kopien von Fragen, Ground Truth, Kernpunkten und Einfrieren), `explore_prefix` (die ersten k Treffer der Rangliste
+  des Hauptlaufs, mit dem Hash der Quelle), `explore_main_answers` (nur `main-k5`: kopierte Antworten des Hauptlaufs
+  statt `generate`), `generate`, `llm_rater`, `explore_scores` (die `scores.csv` des Sets: nur Werte des
+  Sprachmodells), K0-Einträge und `ragas`. Nicht gemessene RAGAS-Metriken stehen als leere Zelle mit
+  `config.STRESS_RAGAS_NOT_MEASURED` als Grund.
+- **Auswertung** (`--mode analyse`, ohne API): liest jede Datei nur so, wie ihr Laufeintrag sie gehasht hat, und
+  verweigert ein Set eines anderen Richterstands als der Vorabprüfung. Eine fehlende Bedingung wird in `explore.json`
+  vermerkt, die übrigen werden ausgewertet. Die Heatmap färbt über die Spannweite der Werte, nicht über die Skala 0–2
+  (sonst wären die Unterschiede nahe der Decke unsichtbar); die Farbleiste nennt die Spannweite, und jede Zelle trägt
+  ihren Wert.
 
 ## Literatur
 

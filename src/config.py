@@ -538,6 +538,26 @@ FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last 
 FIGURE_EXPLORE_MIN_LABELLED_COUNT = 2  # narrower segments (fewer questions) get no digit
 FIGURE_EXPLORE_TOP_LEGEND_LOC = "outside upper center"  # win/loss legend above the panels
 FIGURE_EXPLORE_TOP_LEGEND_PAD = 0  # its border and axes padding: flush with the top edge (IU 6 pt)
+# Layout of the stress-test figures (D52, explore_report.write_stress_figures)
+FIGURE_STRESS_HEAT_HEIGHT_CM = 5.0  # heatmap: one panel per generator, rows C1-C3, columns k
+FIGURE_STRESS_HEAT_STEP = 0.1  # its colour range: data range rounded outward to this (points)
+FIGURE_STRESS_HEAT_KNOCKOUT = 0.6  # share of that range above which a cell's digits are white
+FIGURE_STRESS_CELL_GAP = 1.5  # white gap between heatmap cells (points)
+FIGURE_STRESS_CELL_DECIMALS = 2  # decimals of the value in each cell
+FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour bar of the heatmap
+FIGURE_STRESS_W_TICK = 0.05  # y tick step of the effect figure (Kendall's W)
+FIGURE_STRESS_W_DECIMALS = 2  # decimals of its tick labels
+FIGURE_STRESS_W_HEADROOM = 0.5  # at least this share of a tick step stays free above the largest W
+FIGURE_STRESS_K_PAD = (0.4, 1.9)  # effect figure: x room left of the first and right of the last k
+FIGURE_STRESS_END_LABEL_OFFSET = (6, 0)  # generator label right of a line's last point (points)
+FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
+FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
+# one line per generator: the strategy hues stay reserved for C1-C3, so ink and grey with their own
+# dash and marker carry the generator, plus a direct label at the line's end
+FIGURE_STRESS_GENERATOR_STYLE = {
+    "luna": {"color": FIGURE_INK, "linestyle": "-", "marker": "o"},
+    "mini": {"color": FIGURE_MUTED, "linestyle": (0, (6, 2)), "marker": "s"},
+}
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the
