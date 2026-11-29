@@ -33,8 +33,11 @@ from config import (  # noqa: E402
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
     FIGURE_COLORS,
+    FIGURE_CONTROL_DASH,
     FIGURE_GRID,
     FIGURE_INK,
+    FIGURE_LINE_WIDTH,
+    FIGURE_MARKER_SIZE,
     FIGURE_MARKERS,
     FIGURE_MUTED,
     RELEVANCE_MIN_OVERLAP,
@@ -67,9 +70,6 @@ SCORE_SETS = {
 SCORE_SET_SHORT = {"hybrid": "Gemischter Satz", "llm": "Nur Sprachmodell"}
 METRIC_LABELS = {"recall": "Recall@k", "hit": "Hit@k", "reciprocal_rank": "MRR@k", "ndcg": "nDCG@k"}
 EXPLORATIVE = "Explorativ, nicht vorregistriert (ADR 0052)"
-K1_DASH = (0, (4, 2))  # dashed line of the control K1
-LINE_WIDTH = 1.5
-MARKER_SIZE = 5
 
 
 def pair_key(a: str, b: str) -> str:
@@ -391,12 +391,12 @@ def write_tables(block: dict, out_dir: Path) -> list[Path]:
 
 def _line(ax, xs: list, ys: list, key: str) -> None:
     """A strategy's curve: C1-C3 solid with their marker, the control K1 grey and dashed."""
-    style = {"color": FIGURE_COLORS[key], "linewidth": LINE_WIDTH, "label": key, "zorder": 3}
+    style = {"color": FIGURE_COLORS[key], "linewidth": FIGURE_LINE_WIDTH, "label": key, "zorder": 3}
     if key == K1:
-        style |= {"linestyle": K1_DASH, "label": "K1 (Kontrolle)", "zorder": 2}
+        style |= {"linestyle": FIGURE_CONTROL_DASH, "label": "K1 (Kontrolle)", "zorder": 2}
     else:
         style |= {
-            "marker": FIGURE_MARKERS[key], "markersize": MARKER_SIZE,
+            "marker": FIGURE_MARKERS[key], "markersize": FIGURE_MARKER_SIZE,
             "markeredgecolor": "white", "markeredgewidth": 0.6,
         }  # fmt: skip
     ax.plot(xs, ys, **style)
@@ -484,10 +484,11 @@ def _equivalence(block: dict, path: Path) -> Path:
                 color=FIGURE_MUTED)  # fmt: skip
         for y, (a, b) in enumerate(PAIRS):
             t = block["answers"][name]["pairs"][pair_key(a, b)]["tost"]
-            ax.plot([t["low"], t["high"]], [y, y], color=FIGURE_INK, linewidth=LINE_WIDTH,
+            ax.plot([t["low"], t["high"]], [y, y], color=FIGURE_INK, linewidth=FIGURE_LINE_WIDTH,
                     solid_capstyle="butt", zorder=3)  # fmt: skip
-            ax.plot([t["mean_diff"]], [y], marker="o", markersize=MARKER_SIZE, color=FIGURE_INK,
-                    markeredgecolor="white", markeredgewidth=0.6, zorder=4)  # fmt: skip
+            ax.plot([t["mean_diff"]], [y], marker="o", markersize=FIGURE_MARKER_SIZE,
+                    color=FIGURE_INK, markeredgecolor="white", markeredgewidth=0.6,
+                    zorder=4)  # fmt: skip
             # the label box in the band's colour keeps the zero line from crossing the digits
             ax.annotate(
                 f"{_f(t['mean_diff'])} [{_f(t['low'])}; {_f(t['high'])}]",

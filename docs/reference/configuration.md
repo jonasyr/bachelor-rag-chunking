@@ -252,6 +252,9 @@ beschrieben.
 | `FIGURE_INK`, `FIGURE_MUTED`, `FIGURE_GRID` | `#0B0B0B`, `#52514E`, `#E4E3DF` | Text, Achsen, Gitterlinien | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_SEQUENTIAL` | `#F2F7FE` → `#CDE2FB` → `#184F95` | einfarbige Skala der Heatmap und Zähltabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HISTOGRAM_BINS` | `20` | Klassen der Chunk-Längen-Histogramme | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_LINE_WIDTH` | `1.5` | Linienstärke der explorativen Linien- und Intervallabbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_MARKER_SIZE` | `5` | Markergröße derselben Abbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_CONTROL_DASH` | `(0, (4, 2))` | Strichmuster der Kontrolle K1 in explorativen Linienabbildungen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 
 ## Explorative Auswertung und Stresstest
 

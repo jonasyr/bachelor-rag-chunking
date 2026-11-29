@@ -508,6 +508,9 @@ FIGURE_SEQUENTIAL = [
     "#184F95",
 ]  # one hue, light to dark (FigBlue); 0 stays visible
 FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
+FIGURE_LINE_WIDTH = 1.5  # line width of the exploratory line and interval plots (D52)
+FIGURE_MARKER_SIZE = 5  # marker size of the exploratory line and interval plots (D52)
+FIGURE_CONTROL_DASH = (0, (4, 2))  # dash pattern of the control K1 in exploratory line plots (D52)
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the
