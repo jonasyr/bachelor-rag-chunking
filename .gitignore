@@ -37,6 +37,7 @@ chroma_db/
 # Generated / binary docs
 *.pdf
 !output/figures/*.pdf
+!output/explore/figures/*.pdf
 
 
 # OS
