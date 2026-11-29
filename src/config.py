@@ -529,6 +529,9 @@ STRESS_WEAK_PRICE_OUTPUT_PER_MTOK = 0.60  # USD per 1M output tokens, same page 
 STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK = 0.40  # USD per 1M input tokens, same page and date
 STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK = 1.60  # USD per 1M output tokens, same page and date
 STRESS_SEED = 20261129  # sampling seed of the weak model; fixed, never tuned (D52)
+# surcharge on the preflight cost estimate (D52): covers what its upper bounds miss, e.g. longer
+# answers of the weak model that lengthen the rater and RAGAS prompts
+STRESS_COST_MARGIN = 1.25
 # RAGAS scope (D52): answer metrics in every new condition; context metrics depend only on the
 # retrieval, so they run once per new k (with LLM_MODEL), never twice for the same contexts
 STRESS_RAGAS_ANSWER_METRICS = ("faithfulness", "response_relevancy")

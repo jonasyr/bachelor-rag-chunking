@@ -7,9 +7,15 @@ and case questions of the answer scores. It reads the main run's files, checked 
 (`output/explore/`): never into the files of `analyse.py`. `--root DIR` reads the data of
 another checkout (e.g. the one that holds the main run) while the code runs from this one.
 
-The stress-test modes (preflight, prepare, generate, rate, ragas, analyse) follow in PR B.
+Stress test (`explore_sets`): `--mode preflight` makes free lookups only (creation times of
+the answer model, the judge and the weak model against the main run's records) and prints a
+cost estimate; `--mode prepare` creates the set folder of one condition (`--condition NAME`) or
+of every condition below `config.EXPLORE_DIR` (`--sets DIR` elsewhere). The modes generate,
+rate, ragas and analyse follow.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
+       uv run python src/explore.py --mode preflight [--root DIR]
+       uv run python src/explore.py --mode prepare [--condition NAME] [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
@@ -20,11 +26,13 @@ from pathlib import Path
 
 import analysis_data
 import explore_report
+import explore_sets
 from config import (
     CHUNK_FILES,
     CONTROL_CHUNK_FILES,
     CONTROL_EMBEDDING_FILES,
     EMBEDDING_FILES,
+    EXPLORE_DIR,
     EXPLORE_OUTPUT_DIR,
     FIGURES_DIR,
     OUTPUT_DIR,
@@ -120,11 +128,24 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--root", type=Path, default=ROOT, help="checkout whose data/ is read (default: this one)"
     )
+    p.add_argument(
+        "--condition",
+        choices=sorted(explore_sets.conditions(luna_k5=True)),
+        help="prepare: one condition (default: every condition of explore_sets.CONDITIONS)",
+    )
+    p.add_argument("--sets", type=Path, default=EXPLORE_DIR, help="prepare: folder of the sets")
     args = p.parse_args(argv)
+    if args.mode == "preflight":
+        explore_sets.preflight(root=args.root)
+        return 0
+    if args.mode == "prepare":
+        for name in [args.condition] if args.condition else sorted(explore_sets.CONDITIONS):
+            print(f"{name} -> {explore_sets.prepare(name, args.root, args.sets)}")
+        return 0
     if args.mode != "reanalyse":
         raise NotImplementedError(
-            f"--mode {args.mode}: the stress test follows in PR B (ADR 0052); "
-            "only --mode reanalyse exists yet"
+            f"--mode {args.mode}: not built yet (PR B, ADR 0052); "
+            "reanalyse, preflight and prepare exist"
         )
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:

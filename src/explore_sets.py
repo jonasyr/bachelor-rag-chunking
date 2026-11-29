@@ -1,0 +1,451 @@
+"""Conditions, preflight and set folders of the exploratory stress test (ADR 0052).
+
+A condition is a generator and a k (`CONDITIONS`). `prepare` lays out one set folder per
+condition below `config.EXPLORE_DIR` exactly like a pilot set (`generate.pilot_paths`,
+`evaluate_answers.pilot_paths`, `llm_rater.paths`, `control_k0.control_paths`,
+`ragas_eval.set_paths`): byte-identical copies of the frozen main catalogue and key points,
+and as `retrieved_results.csv` the first k rows by rank of the main top-5 list (no new
+retrieval). Its run log carries the main key-point freeze verbatim and logs two local steps of
+its own, `explore_copy` and `explore_prefix`; it never holds a record of a step that did not run.
+
+`preflight` makes free lookups only (`client.models.retrieve`): the creation times of the
+answer model, the judge and the weak model, compared with the main run's records (model-change
+rule of ADR 0052), and a conservative cost estimate. It prints a German summary and spends
+nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import shutil
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+import openai
+
+import llm_client
+import tokens
+from atomic_csv import write_csv
+from config import (
+    CATALOGUE_FREEZE_FILE,
+    CHUNK_FILES,
+    CONTROL_ANSWER_STRATEGIES,
+    EMBEDDING_PRICE_PER_MTOK,
+    EMBEDDING_RUNS_FILE,
+    EXPLORE_DIR,
+    GENERATED_ANSWERS_CONTROL_FILE,
+    GENERATED_ANSWERS_FILE,
+    GENERATION_RUNS_FILE,
+    GROUND_TRUTH_FILE,
+    KEY_POINTS_FILE,
+    LLM_MAX_TOKENS,
+    LLM_MODEL,
+    LLM_PRICE_INPUT_PER_MTOK,
+    LLM_PRICE_OUTPUT_PER_MTOK,
+    LLM_RATER_MODEL,
+    LLM_REASONING_EFFORT,
+    LLM_SEED,
+    PILOT_RUNS_FILE_NAME,
+    QUESTIONS_FILE,
+    RAGAS_JOURNAL_SUFFIX,
+    RAGAS_JUDGE_MODEL,
+    RAGAS_JUDGE_PRICE_INPUT_PER_MTOK,
+    RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK,
+    RAGAS_METRICS,
+    RAGAS_SCORES_FILE,
+    RETRIEVED_RESULTS_FILE,
+    ROOT,
+    STRATEGY_IDS,
+    STRESS_COST_MARGIN,
+    STRESS_RAGAS_ANSWER_METRICS,
+    STRESS_RAGAS_CONTEXT_METRICS,
+    STRESS_SEED,
+    STRESS_TOP_KS,
+    STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK,
+    STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK,
+    STRESS_WEAK_MODEL,
+    STRESS_WEAK_MODEL_FALLBACK,
+    STRESS_WEAK_PRICE_INPUT_PER_MTOK,
+    STRESS_WEAK_PRICE_OUTPUT_PER_MTOK,
+    TOP_K,
+)
+from embed import load_jsonl
+from evaluate_retrieval import ranked_results
+from generate import ANSWERS_HEADER, created_iso
+from prompt import closed_book_messages, messages
+from retrieve import HEADER, QUESTIONS_HEADER, QUESTIONS_REQUIRED, read_rows
+from run_log import append_record, append_step_run, latest_run, require_run, sha256_of
+
+EXPERIMENT = ",".join(STRATEGY_IDS)
+(K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, held by the weak model at TOP_K
+PREFIX_STEP = "explore_prefix"  # the set's retrieved_results.csv: first k of the main ranking
+COPY_STEP = "explore_copy"  # byte-identical copies of the frozen main inputs
+COPIED = (QUESTIONS_FILE, GROUND_TRUTH_FILE, KEY_POINTS_FILE, CATALOGUE_FREEZE_FILE)
+PRICES = {
+    LLM_MODEL: (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK),
+    STRESS_WEAK_MODEL: (STRESS_WEAK_PRICE_INPUT_PER_MTOK, STRESS_WEAK_PRICE_OUTPUT_PER_MTOK),
+    STRESS_WEAK_MODEL_FALLBACK: (
+        STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK,
+        STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK,
+    ),
+}
+
+
+def _condition(model: str, k: int, ragas_metrics: tuple[str, ...], control: bool) -> dict:
+    weak = model != LLM_MODEL
+    return {
+        "model": model,
+        "k": k,
+        # the weak model is no reasoning model: it gets no reasoning_effort (spec)
+        "reasoning_effort": None if weak else LLM_REASONING_EFFORT,
+        "seed": STRESS_SEED if weak else LLM_SEED,
+        "price": PRICES[model],
+        "strict_fingerprint": not weak,  # weak model: fingerprints logged, not fatal (ADR 0052)
+        "with_control": control,
+        "ragas_metrics": ragas_metrics,
+    }
+
+
+def conditions(
+    weak_model: str = STRESS_WEAK_MODEL, luna_k5: bool = False, judge_changed: bool = False
+) -> dict[str, dict]:
+    """The stress-test conditions: `LLM_MODEL` at each k of `STRESS_TOP_KS` (with the context
+    metrics, once per new k), the weak model at those k and at `TOP_K` (that one also holds K0).
+    `luna_k5` adds `LLM_MODEL` at `TOP_K` (the answer model changed since the main run); its
+    context metrics run only if the judge changed too, else the main run's values hold."""
+    answer = STRESS_RAGAS_ANSWER_METRICS
+    both = STRESS_RAGAS_ANSWER_METRICS + STRESS_RAGAS_CONTEXT_METRICS
+    out = {f"luna-k{k}": _condition(LLM_MODEL, k, both, False) for k in STRESS_TOP_KS}
+    if luna_k5:
+        out[f"luna-k{TOP_K}"] = _condition(
+            LLM_MODEL, TOP_K, both if judge_changed else answer, False
+        )
+    for k in (*STRESS_TOP_KS, TOP_K):
+        out[f"mini-k{k}"] = _condition(weak_model, k, answer, k == TOP_K)
+    return out
+
+
+CONDITIONS = conditions()
+
+
+def _at(path: Path, root: Path) -> Path:
+    """`path` (below config.ROOT) below `root` instead."""
+    return root / path.relative_to(ROOT)
+
+
+def prefix_rows(rows: list[dict], k: int) -> list[dict]:
+    """The result rows of rank 1..k, in the order of `rows`."""
+    return [r for r in rows if int(r["rank"]) <= k]
+
+
+def _require_frozen_main(root: Path) -> None:
+    """The main catalogue and key points as frozen (ADR 0030, 0035), checked by hash, so the
+    check holds for another checkout too (`freeze.require_frozen` only knows this one)."""
+    freeze = _at(CATALOGUE_FREEZE_FILE, root)
+    if not freeze.exists():
+        raise RuntimeError(f"{freeze} not found: the main catalogue is not frozen (ADR 0030)")
+    frozen = json.loads(freeze.read_text(encoding="utf-8"))["sha256"]
+    for path in (_at(QUESTIONS_FILE, root), _at(GROUND_TRUTH_FILE, root)):
+        if frozen.get(path.name) != sha256_of(path):
+            raise RuntimeError(f"{path} differs from the catalogue freeze {freeze} (ADR 0030)")
+    runs, kp = _at(GENERATION_RUNS_FILE, root), _at(KEY_POINTS_FILE, root)
+    record = latest_run(runs, "key_points", EXPERIMENT)
+    if record is None or record["outputs_sha256"].get(kp.name) != sha256_of(kp):
+        raise RuntimeError(f"{kp} is not the frozen key points of {runs} (ADR 0035)")
+
+
+def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> Path:
+    """Create the set folder `out_dir/<condition>` from the main run below `root`; return it.
+
+    Refuses an existing folder. Built in a temporary folder next to it and renamed at the end,
+    so a stop leaves no half-built set."""
+    known = conditions(luna_k5=True)
+    if condition not in known:
+        raise ValueError(f"unknown condition {condition!r}; known: {sorted(known)}")
+    k = known[condition]["k"]
+    set_dir = out_dir / condition
+    if set_dir.exists():
+        raise FileExistsError(f"{set_dir} exists; a condition set is prepared once (ADR 0052)")
+    _require_frozen_main(root)
+    main_results = _at(RETRIEVED_RESULTS_FILE, root)
+    chunk_files = [_at(CHUNK_FILES[key], root) for key in STRATEGY_IDS]
+    main_q, main_gt = _at(QUESTIONS_FILE, root), _at(GROUND_TRUTH_FILE, root)
+    # the main ranking is the output of the latest retrieval over exactly these files
+    require_run(
+        _at(EMBEDDING_RUNS_FILE, root),
+        "retrieve",
+        EXPERIMENT,
+        [main_q, main_gt, *chunk_files],
+        [main_results],
+    )
+    qids = [
+        q["question_id"]
+        for q in read_rows(main_q, "question catalogue", QUESTIONS_HEADER, QUESTIONS_REQUIRED)
+    ]
+    chunks = {c["chunk_id"]: c for f in chunk_files for c in load_jsonl(f, "run src/chunking.py")}
+    ranked_results(main_results, qids, list(STRATEGY_IDS), chunks)  # complete, ranks 1..TOP_K
+    rows = read_rows(main_results, "retrieval results", HEADER, HEADER, unique_ids=False)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=out_dir, prefix=f".{condition}."))
+    try:
+        copies = []
+        for path in COPIED:
+            shutil.copyfile(_at(path, root), tmp / path.name)
+            copies.append(tmp / path.name)
+        runs = tmp / PILOT_RUNS_FILE_NAME
+        # carried, not re-made: the freeze of the key points happened once, in the main run
+        append_record(latest_run(_at(GENERATION_RUNS_FILE, root), "key_points", EXPERIMENT), runs)
+        append_step_run(COPY_STEP, EXPERIMENT, [_at(p, root) for p in COPIED], copies, runs)
+        prefix = tmp / RETRIEVED_RESULTS_FILE.name
+        write_csv(prefix, HEADER, prefix_rows(rows, k))
+        append_step_run(
+            PREFIX_STEP,
+            EXPERIMENT,
+            # named like the inputs generate.py checks for a retrieval (questions, ground truth,
+            # chunk files); the main ranking itself under source_sha256 (same file name)
+            [tmp / QUESTIONS_FILE.name, tmp / GROUND_TRUTH_FILE.name, *chunk_files],
+            [prefix],
+            runs,
+            {"condition": condition, "k": k, "source_sha256": sha256_of(main_results)},
+        )
+        os.rename(tmp, set_dir)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return set_dir
+
+
+# ---------------------------------------------------------------------------
+# Preflight
+# ---------------------------------------------------------------------------
+
+
+def _lookup(client, model: str) -> int:
+    return llm_client.model_created(client, model=model)
+
+
+def _weak_model(client) -> tuple[str, int]:
+    """The weak model and its creation time; the fallback only if the API does not list the
+    primary (any other error stops, it says nothing about the model)."""
+    try:
+        return STRESS_WEAK_MODEL, _lookup(client, STRESS_WEAK_MODEL)
+    except openai.NotFoundError:
+        pass
+    try:
+        return STRESS_WEAK_MODEL_FALLBACK, _lookup(client, STRESS_WEAK_MODEL_FALLBACK)
+    except openai.NotFoundError:
+        raise RuntimeError(
+            f"the API lists neither {STRESS_WEAK_MODEL} nor the fallback "
+            f"{STRESS_WEAK_MODEL_FALLBACK}; the stress test cannot run (ADR 0052)"
+        ) from None
+
+
+def _recorded(runs: Path, step: str, strategy: str) -> str:
+    record = latest_run(runs, step, strategy)
+    if record is None or not record.get("model_created"):
+        raise RuntimeError(f"{runs} has no {step} record with model_created")
+    return record["model_created"]
+
+
+def preflight(client=None, root: Path = ROOT, out: Callable[[str], None] = print) -> dict:
+    """Free lookups and the cost estimate of the stress test; prints a German summary."""
+    runs = _at(GENERATION_RUNS_FILE, root)
+    luna_then = _recorded(runs, "generate", EXPERIMENT)
+    judge_then = {_recorded(runs, "llm_rater", EXPERIMENT), _recorded(runs, "ragas", EXPERIMENT)}
+    luna_now = created_iso(_lookup(client, LLM_MODEL))
+    judges = {LLM_RATER_MODEL, RAGAS_JUDGE_MODEL}
+    judge_now = {m: created_iso(_lookup(client, m)) for m in sorted(judges)}
+    weak, weak_created = _weak_model(client)
+    luna_changed = luna_now != luna_then
+    judge_changed = set(judge_now.values()) != judge_then or len(judge_then) != 1
+    conds = conditions(weak, luna_k5=luna_changed, judge_changed=judge_changed)
+    rerate = judge_changed and not luna_changed
+    est = estimate(conds, root, rerate_main_k5=rerate)
+    result = {
+        "luna_changed": luna_changed,
+        "judge_changed": judge_changed,
+        "weak_model": weak,
+        "estimate_usd": est["total_usd"],
+        "conditions": sorted(conds),
+        "rerate_main_k5": rerate,
+        "created": {
+            LLM_MODEL: {"main_run": luna_then, "now": luna_now},
+            **{m: {"main_run": sorted(judge_then), "now": t} for m, t in judge_now.items()},
+            weak: {"main_run": None, "now": created_iso(weak_created)},
+        },
+        "estimate": est,
+    }
+    out(summary(result))
+    return result
+
+
+def summary(result: dict) -> str:
+    """The preflight result as a readable German text."""
+    lines = ["Vorabprüfung des Stresstests (explorativ, ADR 0052): nur kostenlose Abfragen", ""]
+    for model, c in result["created"].items():
+        then = c["main_run"]
+        then = ", ".join(then) if isinstance(then, list) else then
+        lines.append(f"  {model}: erstellt {c['now']} (Hauptlauf: {then or 'nicht verwendet'})")
+    lines.append("")
+    if result["luna_changed"]:
+        lines.append(
+            f"  ACHTUNG: {LLM_MODEL} hat sich seit dem Hauptlauf geändert: die Zelle k = {TOP_K} "
+            "wird neu erzeugt (Bedingung luna-k5)."
+        )
+    if result["judge_changed"]:
+        lines.append(
+            "  ACHTUNG: der Richter hat sich seit dem Hauptlauf geändert: die Zelle "
+            f"k = {TOP_K} wird neu bewertet (LLM-Bewerter und RAGAS)."
+        )
+    if not (result["luna_changed"] or result["judge_changed"]):
+        lines.append("  Antwortmodell und Richter unverändert seit dem Hauptlauf.")
+    if result["weak_model"] != STRESS_WEAK_MODEL:
+        lines.append(
+            f"  {STRESS_WEAK_MODEL} ist nicht gelistet: Ersatzmodell {result['weak_model']}."
+        )
+    lines += ["", "  Bedingung     Generierung  Bewerter    RAGAS      Summe (USD)"]
+    for r in result["estimate"]["rows"]:
+        lines.append(
+            f"  {r['condition']:<12}  {r['generation_usd']:>10.2f}  {r['rater_usd']:>8.2f}  "
+            f"{r['ragas_usd']:>8.2f}  {r['total_usd']:>10.2f}"
+        )
+    est = result["estimate"]
+    lines += [
+        "",
+        f"  Obergrenze ohne Aufschlag: {est['raw_usd']:.2f} USD; mit Aufschlag "
+        f"{STRESS_COST_MARGIN:.2f}: {est['total_usd']:.2f} USD.",
+        "  Annahmen: Prompt = fester Teil + Kontext x k / "
+        f"{TOP_K} (Tokens des Hauptlaufs), jede Antwort mit {LLM_MAX_TOKENS} Ausgabe-Tokens; "
+        f"Bewerter und RAGAS mit den Tokens je Antwort des Hauptlaufs (k = {TOP_K}, also "
+        f"nach oben; Context Precision x k / {TOP_K}, ein Aufruf je Kontext).",
+        "  Es wurde nichts ausgegeben.",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Cost estimate
+# ---------------------------------------------------------------------------
+
+
+def _tokens(msgs: list[dict]) -> int:
+    return sum(tokens.count(m["content"]) for m in msgs)
+
+
+def _cost(prompt: float, completion: float, price: tuple[float, float]) -> float:
+    return (prompt * price[0] + completion * price[1]) / 1_000_000
+
+
+def _judge(prompt: float, completion: float) -> float:
+    return _cost(
+        prompt, completion, (RAGAS_JUDGE_PRICE_INPUT_PER_MTOK, RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK)
+    )
+
+
+# RAGAS asks the judge once per retrieved context for this metric (ContextPrecisionWithReference),
+# so its tokens scale with k; every other metric is charged at the main run's k = TOP_K
+PER_CONTEXT_METRIC = "context_precision"
+EMBEDDING_METRIC = "response_relevancy"  # the only metric that embeds (question variants)
+
+
+def _ragas_per_answer(root: Path) -> dict[str, float]:
+    """USD per answer and metric in the main run: the record's judge tokens split by each
+    metric's share of the journaled chat calls (job `<question>/<strategy>/<metric>`), the
+    embedding cost added to response relevancy. Without a journal every metric is charged the
+    whole cost (an upper bound)."""
+    record = latest_run(_at(GENERATION_RUNS_FILE, root), "ragas", EXPERIMENT)
+    if record is None:
+        raise RuntimeError("the main run has no ragas record")
+    rows = record["rows"]
+    prompt = record["judge_prompt_tokens"] / rows
+    completion = record["judge_completion_tokens"] / rows
+    embedding = record["embedding_tokens"] / rows * EMBEDDING_PRICE_PER_MTOK / 1_000_000
+    scores = _at(RAGAS_SCORES_FILE, root)
+    journal = scores.with_name(scores.stem + RAGAS_JOURNAL_SUFFIX)
+    if not journal.exists():
+        return dict.fromkeys(RAGAS_METRICS, _judge(prompt, completion) + embedding)
+    sums = {m: [0, 0] for m in RAGAS_METRICS}
+    for line in journal.read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        for call in entry.get("calls", []) if entry.get("kind") == "batch" else []:
+            metric = call["job"].rsplit("/", 1)[-1]
+            if metric in sums and call["path"].endswith("/chat/completions"):
+                usage = (call.get("response") or {}).get("usage") or {}
+                sums[metric][0] += usage.get("prompt_tokens") or 0
+                sums[metric][1] += usage.get("completion_tokens") or 0
+    p_all = sum(v[0] for v in sums.values()) or 1
+    c_all = sum(v[1] for v in sums.values()) or 1
+    out = {m: _judge(prompt * v[0] / p_all, completion * v[1] / c_all) for m, v in sums.items()}
+    out[EMBEDDING_METRIC] += embedding
+    return out
+
+
+def _ragas_cost(per_answer: dict[str, float], metrics: tuple[str, ...], k: int) -> float:
+    """USD per answer of `metrics` at k."""
+    return sum(per_answer[m] * (k / TOP_K if m == PER_CONTEXT_METRIC else 1) for m in metrics)
+
+
+def _rater_per_answer(root: Path, step: str, strategy: str) -> float:
+    record = latest_run(_at(GENERATION_RUNS_FILE, root), step, strategy)
+    if record is None:
+        raise RuntimeError(f"the main run has no {step} record")
+    n = record["answers"]
+    return _judge(record["prompt_tokens"] / n, record["completion_tokens"] / n)
+
+
+def estimate(conds: dict[str, dict], root: Path = ROOT, rerate_main_k5: bool = False) -> dict:
+    """Conservative cost of the stress test from the main run's token counts (USD).
+
+    Generation, per answer of the main run (prompt P, question q): fixed part F = K0 prompt
+    tokens of q + the extra tokens of the RAG prompt over the closed-book one (counted with
+    src/tokens.py), context = P - F, estimate F + context x k / TOP_K (rounded up); every
+    completion at LLM_MAX_TOKENS; K0 (closed-book) at its main prompt tokens. LLM rater and
+    RAGAS: the main run's tokens per answer and metric (k = TOP_K, more excerpts than any smaller
+    k), context precision x k / TOP_K (one judge call per context); answer metrics everywhere,
+    context metrics where the condition runs them. `rerate_main_k5`
+    adds re-rating the main k = TOP_K cell (C1-C3 and K0) and its four RAGAS metrics. The sum
+    is multiplied by STRESS_COST_MARGIN."""
+    answers = read_rows(_at(GENERATED_ANSWERS_FILE, root), "answers", ANSWERS_HEADER, [], False)
+    control = read_rows(
+        _at(GENERATED_ANSWERS_CONTROL_FILE, root), "answers", ANSWERS_HEADER, [], False
+    )
+    k0 = {r["question_id"]: int(r["prompt_tokens"]) for r in control}
+    extra = max(0, _tokens(messages("", "")) - _tokens(closed_book_messages("")))
+    rater = _rater_per_answer(root, "llm_rater", EXPERIMENT)
+    rater_k0 = _rater_per_answer(root, "llm_rater_control", K0)
+    ragas = _ragas_per_answer(root)
+
+    def prompt_tokens(k: int) -> int:
+        total = 0
+        for r in answers:
+            p = int(r["prompt_tokens"])
+            fixed = min(p, k0[r["question_id"]] + extra)
+            total += fixed + math.ceil((p - fixed) * k / TOP_K)
+        return total
+
+    rows = []
+    for name, c in conds.items():
+        gen = _cost(prompt_tokens(c["k"]), len(answers) * LLM_MAX_TOKENS, c["price"])
+        rate = rater * len(answers)
+        if c["with_control"]:
+            gen += _cost(sum(k0.values()), len(control) * LLM_MAX_TOKENS, c["price"])
+            rate += rater_k0 * len(control)
+        rag = len(answers) * _ragas_cost(ragas, c["ragas_metrics"], c["k"])
+        rows.append({"condition": name, "generation_usd": gen, "rater_usd": rate, "ragas_usd": rag})
+    if rerate_main_k5:
+        rows.append(
+            {
+                "condition": f"neu k{TOP_K}",
+                "generation_usd": 0.0,
+                "rater_usd": rater * len(answers) + rater_k0 * len(control),
+                "ragas_usd": len(answers) * _ragas_cost(ragas, RAGAS_METRICS, TOP_K),
+            }
+        )
+    for r in rows:
+        r["total_usd"] = r["generation_usd"] + r["rater_usd"] + r["ragas_usd"]
+    raw = sum(r["total_usd"] for r in rows)
+    return {"rows": rows, "raw_usd": raw, "total_usd": raw * STRESS_COST_MARGIN}
