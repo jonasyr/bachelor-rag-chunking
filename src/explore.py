@@ -7,42 +7,99 @@ and case questions of the answer scores. It reads the main run's files, checked 
 (`output/explore/`): never into the files of `analyse.py`. `--root DIR` reads the data of
 another checkout (e.g. the one that holds the main run) while the code runs from this one.
 
-The stress-test modes (preflight, prepare, generate, rate, ragas, analyse) follow in PR B.
+Stress test (`explore_sets`): `--mode preflight` makes free lookups only (creation times of
+the answer model, the judge and the weak model against the main run's records) and prints a
+cost estimate with its verdict against the budget, and stores its result in `preflight.json`
+of the sets folder (`--drop N`: without the first N conditions of
+`config.STRESS_DROP_ORDER`, recorded there); `--mode prepare`
+creates the set folder of one condition (`--condition NAME`) or of every condition below
+`config.EXPLORE_DIR` (`--sets DIR` elsewhere); `--mode generate --condition NAME` writes the
+condition's answers into its set (`generate_condition`); `--mode rate --condition NAME` has
+the LLM judge them and writes the set's LLM-only scores (`rate_condition`, behind a cost gate
+from the set's own answers); `--mode ragas --condition NAME` scores them with RAGAS, only the
+metrics the condition measures (`ragas_condition`, after rate, behind the same gate);
+`--mode analyse` analyses every cell (generator x k) with the LLM's values only, RAGAS and RAG
+against K0 per generator (`analyse_stress`); a missing condition is noted, not fatal.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
+       uv run python src/explore.py --mode preflight [--drop N] [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode prepare [--condition NAME] [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode generate --condition NAME [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode rate --condition NAME [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode ragas --condition NAME [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode analyse [--out DIR] [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
+import json
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
 import analysis_data
+import control_k0
+import evaluate_answers
 import explore_report
+import explore_sets
+import generate
+import hybrid
+import llm_client
+import llm_rater
+import ragas_eval
+from atomic_csv import read_csv, write_csv
 from config import (
     CHUNK_FILES,
+    CONTROL_ANSWER_STRATEGIES,
     CONTROL_CHUNK_FILES,
+    CONTROL_CRITERIA,
     CONTROL_EMBEDDING_FILES,
     CONTROL_RETRIEVED_FILE,
     CONTROL_STRATEGIES,
+    DOCUMENTS_FILE,
     EMBEDDING_FILES,
+    EXPLORE_DIR,
     EXPLORE_FILE,
     EXPLORE_OUTPUT_DIR,
     FIGURES_DIR,
+    GENERATION_RUNS_FILE,
+    LLM_MODEL,
+    LLM_RATER_MODEL,
     OUTPUT_DIR,
+    PILOT_RUNS_FILE_NAME,
     QUERY_EMBEDDINGS_FILE,
+    RAGAS_JOURNAL_SUFFIX,
+    RAGAS_JUDGE_MODEL,
+    RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
     ROOT,
+    RUBRIC_CRITERIA,
+    SCORES_CONTROL_FILE,
+    SCORES_FILE,
+    SCORING_ITEMS_FILE,
+    SECTIONS_FILE,
     STRATEGY_IDS,
+    STRESS_DROP_ORDER,
+    STRESS_DROPPED_NOTE,
+    STRESS_PREFLIGHT_FILE,
+    STRESS_RAGAS_ANSWER_METRICS,
+    STRESS_RAGAS_CONTEXT_METRICS,
+    STRESS_TOP_KS,
     TABLES_DIR,
+    TOP_K,
 )
 from embed import load_jsonl
+from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
-from run_log import require_run
+from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
 
 MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
+EXPERIMENT = ",".join(STRATEGY_IDS)
 (K1,) = CONTROL_STRATEGIES  # "K1"
+(K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
 
 
 def rebase(obj, root: Path):
@@ -158,6 +215,520 @@ def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
     return block
 
 
+def generate_condition(
+    name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> int:
+    """Generate the answers of condition `name` into its set folder (`generate.generate` on
+    `generate.pilot_paths`); return the number of answers. Model, reasoning effort, seed,
+    price, k, K0 and fingerprint policy come from the condition of the stored preflight
+    (`explore_sets.generation_condition`, checked before any paid call); then the cost gate:
+    the condition's generation row of the estimate (`explore_sets.generation_estimate`) for the
+    answers its journal does not hold yet must fit (`require_budget`; the journaled ones are in
+    `spent_usd`). The ranking is
+    the set's prefix of the main top-k (`explore_prefix`), the chunk files those below `root`."""
+    cond = explore_sets.generation_condition(name, sets_dir, root, client)
+    pending = explore_sets.generation_estimate(  # journaled answers are spent, not planned
+        cond, root, done=explore_sets.generation_done(sets_dir / name)
+    )
+    explore_sets.require_budget(pending, sets_dir, f"{name}: Generierung")
+    model = cond["model"]
+    paths: dict[str, Any] = generate.pilot_paths(sets_dir / name) | {"legacy_retrieval": False}
+    return generate.generate(
+        functools.partial(llm_client.complete, client=client),
+        lambda: llm_client.model_created(client, model=model),
+        chunk_files={k: root / p.relative_to(ROOT) for k, p in CHUNK_FILES.items()},
+        **paths,
+        model=model,
+        reasoning_effort=cond["reasoning_effort"],
+        seed=cond["seed"],
+        price=cond["price"],
+        retrieval_step=explore_sets.PREFIX_STEP,
+        with_control=cond["with_control"],
+        strict_fingerprint=cond["strict_fingerprint"],
+        k=cond["k"],
+        extra={"condition": name, "label": "explorativ"},
+    )
+
+
+SCORES_STEP = "explore_scores"  # the set's scores.csv: the LLM's values, unblinded (ADR 0052)
+SCAFFOLD_SKIPS = (
+    "scores_file",
+    "checks_file",
+    "key_points_file",
+)  # pilot_paths keys scaffold lacks
+
+
+def _done(runs: Path, step: str, strategy: str, check: Callable[[], object]) -> bool:
+    """Whether `step` ran for this set: False while `runs` holds no record of it; with a record,
+    `check` (its files as they are now, its settings) must pass, any inconsistency is an error,
+    never a reason to run the step again."""
+    if latest_run(runs, step, strategy) is None:
+        return False
+    check()
+    return True
+
+
+def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
+    """Judge the answers of condition `name` with the LLM rater and write the set's LLM-only
+    scores; return the counts and the budget check.
+
+    Order: the checks of `explore_sets.rating_condition` (preflight, generated answers, one
+    judge snapshot); the cost gate from the set's own answers (`explore_sets.rater_estimate`,
+    `require_budget`) before any paid call; the blind scaffold of the set; `llm_rater.run` with
+    the key-point freeze checked on the main item file below `root` (the set's runs carry that
+    freeze); scores.csv in the format of llm_rater/scores.csv via `hybrid.llm_scores` (record
+    SCORES_STEP); with K0 (mini-k5 only) its scaffold, the judge's control run and
+    scores_control.csv as `hybrid.llm_control_scores`. A step whose record already covers its
+    files is not run again (a restart after a stop pays for nothing twice); a set whose scores
+    are complete is refused."""
+    cond = explore_sets.rating_condition(name, sets_dir, root, client)
+    set_dir = sets_dir / name
+    freeze_items = root / SCORING_ITEMS_FILE.relative_to(ROOT)
+    p = llm_rater.paths(set_dir) | {"freeze_items_file": freeze_items}
+    h = hybrid.paths(set_dir) | {"llm_scores_file": set_dir / SCORES_FILE.name}
+    c = control_k0.control_paths(set_dir)
+    runs = p["runs_file"]
+    final = [h["llm_scores_file"]] + ([c["control_scores_file"]] if cond["with_control"] else [])
+    if all(f.exists() for f in final):
+        raise FileExistsError(
+            f"{set_dir}: {', '.join(f.name for f in final)} exist; a condition is rated once "
+            "(ADR 0046, 0050, 0052)"
+        )
+    rated = _done(runs, llm_rater.STEP, EXPERIMENT, lambda: hybrid.require_llm_run(h))
+    k0_rated = not cond["with_control"] or _done(
+        runs,
+        llm_rater.CONTROL_STEP,
+        control_k0.CODE_SUFFIX,
+        lambda: require_run(
+            runs,
+            llm_rater.CONTROL_STEP,
+            control_k0.CODE_SUFFIX,
+            [p["control_items_file"], p["key_points_file"]],
+            [h["llm_control_checks_file"], h["llm_control_sheet_file"]],
+        ),
+    )
+    estimate = (0.0 if rated else explore_sets.rater_estimate(name, sets_dir, root, False)) + (
+        0.0 if k0_rated else explore_sets.rater_estimate(name, sets_dir, root, True)
+    )
+    budget = explore_sets.require_budget(estimate, sets_dir, f"{name}: LLM-Bewerter")
+    if not rated:
+        scaffold_args: dict[str, Any] = {
+            k: v
+            for k, v in evaluate_answers.pilot_paths(set_dir).items()
+            if k not in SCAFFOLD_SKIPS
+        }
+        scaffold_args["chunk_files"] = {
+            k: root / f.relative_to(ROOT) for k, f in CHUNK_FILES.items()
+        }
+        evaluate_answers.scaffold(**scaffold_args, answers_step=cond["answers_step"])
+        llm_rater.run(p, client)
+    scores_inputs = [h["llm_sheet_file"], h["llm_checks_file"], h["key_file"], h["key_points_file"]]
+    if not _done(
+        runs,
+        SCORES_STEP,
+        EXPERIMENT,
+        lambda: require_run(runs, SCORES_STEP, EXPERIMENT, scores_inputs, [h["llm_scores_file"]]),
+    ):
+        write_csv(h["llm_scores_file"], SCORES_HEADER, hybrid.llm_scores(h, freeze_items))
+        append_step_run(
+            SCORES_STEP,
+            EXPERIMENT,
+            scores_inputs,
+            [h["llm_scores_file"]],
+            runs,
+            extra={"condition": name, "rater": hybrid.RATER_LLM, "label": "explorativ"},
+        )
+    out = {"condition": name, "answers": len(read_csv(h["llm_scores_file"], SCORES_HEADER))}
+    if cond["with_control"]:
+        if not k0_rated:
+            if not _done(
+                runs,
+                "scaffold",
+                control_k0.CODE_SUFFIX,
+                lambda: require_run(
+                    runs, "scaffold", control_k0.CODE_SUFFIX, [], [p["control_items_file"]]
+                ),
+            ):
+                control_k0.scaffold_control(
+                    **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS},
+                    answers_step=cond["answers_step"],  # main-k5: the main K0 answers, copied
+                )
+            llm_rater.run(p, client, control=True)
+        hybrid.llm_control_scores(h)  # no closed-book verdicts: the set is no main catalogue
+        out["control_answers"] = len(
+            read_csv(c["control_scores_file"], control_k0.CONTROL_SCORES_HEADER)
+        )
+    return out | {"budget": budget}
+
+
+def real_scorers() -> tuple[Callable[[tuple[str, ...]], ragas_eval.Scorer], Any]:
+    """The RAGAS scorer factory over the real API (`ragas_client.make_scorer(client, metrics)`)
+    and the recorder all its responses pass through; imported only here (the API key is read
+    when the factory is called)."""
+    from ragas_client import ApiRecorder, async_client, make_scorer
+
+    recorder = ApiRecorder()
+    return (lambda metrics: make_scorer(async_client(recorder), metrics=metrics)), recorder
+
+
+def _journaled(journal: Path) -> int:
+    """The (question, strategy) pairs a RAGAS journal already holds scores of."""
+    if not journal.exists():
+        return 0
+    done = set()
+    for line in journal.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:  # a torn last line: that batch is scored again
+            break
+        if entry.get("kind") == "batch":
+            done |= {(i["question_id"], i["strategy"]) for i in entry["items"]}
+    return len(done)
+
+
+def ragas_condition(
+    name: str,
+    client=None,
+    scorer_factory: Callable[[tuple[str, ...]], ragas_eval.Scorer] | None = None,
+    recorder=None,
+    sets_dir: Path = EXPLORE_DIR,
+    root: Path = ROOT,
+) -> dict:
+    """Score the answers of condition `name` with RAGAS, only the metrics the condition
+    measures (`ragas_metrics`: the answer metrics everywhere, the context metrics in luna-k1,
+    luna-k3 and main-k5); the other columns stay empty with their reason
+    (`ragas_eval.run(metrics=...)`). Return the counts and the budget check.
+
+    Order: the checks of `explore_sets.ragas_condition` (preflight, answers, main-k5 when the
+    judge changed, one RAGAS judge snapshot); the set's LLM scores done (record SCORES_STEP);
+    no ragas_scores.csv yet; the cost gate (`explore_sets.ragas_estimate` for what the journal
+    does not hold yet, `require_budget`); then `ragas_eval.run` on the set with the answer
+    record of the condition, SCORES_STEP as the scored step and the chunk files below `root`.
+    A restart takes every journaled score and pays for none twice. `scorer_factory` (metrics ->
+    scorer) and `recorder` default to the real API (`real_scorers`)."""
+    cond = explore_sets.ragas_condition(name, sets_dir, root, client)
+    set_dir = sets_dir / name
+    paths = ragas_eval.set_paths(set_dir)
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    if paths["runs_file"] != runs:
+        raise RuntimeError(f"{set_dir} resolves to the main catalogue; it is no stress-test set")
+    if latest_run(runs, SCORES_STEP, EXPERIMENT) is None:
+        raise RuntimeError(
+            f"{set_dir} has no {SCORES_STEP} record: run `uv run python src/explore.py --mode "
+            f"rate --condition {name}` first; RAGAS comes after the LLM scoring (ADR 0052)"
+        )
+    out_file = paths["out_file"]
+    if out_file.exists():
+        raise FileExistsError(f"{out_file} exists; a condition is scored by RAGAS once (ADR 0047)")
+    answers = read_csv(paths["answers_file"], generate.ANSWERS_HEADER)
+    total = sum(1 for r in answers if r["strategy"] in STRATEGY_IDS)
+    journal = out_file.with_name(out_file.stem + RAGAS_JOURNAL_SUFFIX)
+    pending = max(total - _journaled(journal), 0)
+    estimate = explore_sets.ragas_estimate(name, sets_dir, root) * pending / max(total, 1)
+    budget = explore_sets.require_budget(estimate, sets_dir, f"{name}: RAGAS")
+    paths |= rebase(
+        {
+            "chunk_files": dict(CHUNK_FILES),
+            "sections_file": SECTIONS_FILE,
+            "documents_file": DOCUMENTS_FILE,
+        },
+        root,
+    )
+    if scorer_factory is None:
+        scorer_factory, recorder = real_scorers()
+    elif recorder is None:
+        raise ValueError("a scorer_factory needs the recorder its client reports to")
+    metrics = tuple(cond["ragas_metrics"])
+    count = ragas_eval.run(
+        scorer_factory(metrics),
+        recorder,
+        lambda: llm_client.model_created(client, model=RAGAS_JUDGE_MODEL),
+        paths,
+        main=False,
+        metrics=metrics,
+        answers_step=cond["answers_step"],
+        scored_step=SCORES_STEP,
+        extra={"condition": name, "label": "explorativ"},
+    )
+    return {"condition": name, "rows": count, "metrics": list(metrics), "budget": budget}
+
+
+# ---------------------------------------------------------------- stress-test analysis
+
+STRESS_GENERATORS = ("luna", "mini")  # name prefixes of the conditions (explore_sets.conditions)
+CONTROL_STEP = "summarise_control"  # the record of a scores_control.csv (control_k0)
+RAGAS_STEP = "ragas"
+
+
+def _shown(path: Path, root: Path, sets_dir: Path) -> str:
+    """A path as explore.json names it: below the sets folder or the checkout, never this
+    machine's absolute path (the repo is public)."""
+    if path.is_relative_to(sets_dir):
+        return (EXPLORE_DIR.relative_to(ROOT) / path.relative_to(sets_dir)).as_posix()
+    if path.is_relative_to(root):
+        return path.relative_to(root).as_posix()
+    return path.name
+
+
+class _StressFiles:
+    """Reads the stress-test inputs, each only as the record that wrote it hashed it: a set's
+    file against the set's runs.jsonl, a main-run file against the main generation runs; a set
+    judged by another snapshot than the preflight saw is refused (one instrument per
+    comparison). A missing file is None (the analysis notes it), a changed one an error."""
+
+    def __init__(self, pre: dict, sets_dir: Path, root: Path):
+        self.sets_dir, self.root = sets_dir, root
+        self.main_runs = root / GENERATION_RUNS_FILE.relative_to(ROOT)
+        self.judge = pre["created"][LLM_RATER_MODEL]["now"]
+        self.ragas_judge = pre["created"][RAGAS_JUDGE_MODEL]["now"]
+
+    def _runs(self, path: Path) -> Path | None:
+        """The set's runs file, or None for a file of the main run."""
+        return path.parent / PILOT_RUNS_FILE_NAME if path.is_relative_to(self.sets_dir) else None
+
+    def _judged(self, runs: Path, step: str, strategy: str, expected: str) -> None:
+        record = latest_run(runs, step, strategy)
+        if record is None or record.get("model_created") != expected:
+            got = None if record is None else record.get("model_created")
+            raise RuntimeError(
+                f"{runs.parent.name}: the {step} judge snapshot {got} is not the one of the "
+                f"preflight ({expected}); a comparison never spans two judges (ADR 0052)"
+            )
+
+    def require_one_snapshot(self, pre: dict, conds: dict[str, dict]) -> None:
+        """Every set of `conds` (the conditions the preflight runs) that was generated used
+        the condition's model and one creation time of it, the one the preflight saw where it
+        names the model (`generation_condition` checked this before each generation; checked
+        again here, as the analysis reads the sets as they are now). Sets of no such condition
+        (left from an earlier preflight, or dropped) are no input and not looked at."""
+        seen: dict[str, dict[str, list[str]]] = {}
+        for model, c in pre.get("created", {}).items():
+            if c.get("now"):
+                seen.setdefault(model, {}).setdefault(c["now"], []).append("preflight")
+        for name, cond in sorted(conds.items()):
+            record = latest_run(self.sets_dir / name / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
+            if record is not None and record.get("model") != cond["model"]:
+                raise RuntimeError(
+                    f"{name} was generated with {record.get('model')}, the preflight names "
+                    f"{cond['model']} for it; regenerate the set (ADR 0052)"
+                )
+            if record is not None:
+                created = str(record.get("model_created"))
+                seen.setdefault(record.get("model"), {}).setdefault(created, []).append(name)
+        for model, times in seen.items():
+            if len(times) > 1:
+                parts = "; ".join(f"{t}: {', '.join(n)}" for t, n in sorted(times.items()))
+                raise RuntimeError(
+                    f"{model} was generated as more than one snapshot ({parts}); a comparison "
+                    "never spans two snapshots of one model (ADR 0052)"
+                )
+
+    def scores(self, path: Path) -> list[dict] | None:
+        """LLM-only C1-C3 scores: a set's scores.csv (record SCORES_STEP) or the main run's
+        llm_rater/scores.csv (the LLM outputs of the latest hybrid_summarise record), never
+        the mixed scores.csv."""
+        if not path.exists():
+            return None
+        runs = self._runs(path)
+        if runs is None:
+            record = latest_run(self.main_runs, hybrid.SUMMARISE_STEP, hybrid.STRATEGY)
+            if (record or {}).get("llm_outputs_sha256", {}).get(path.name) != sha256_of(path):
+                raise RuntimeError(
+                    f"{_shown(path, self.root, self.sets_dir)} differs from the LLM outputs of "
+                    f"the latest {hybrid.SUMMARISE_STEP} run; run src/hybrid.py --mode summarise"
+                )
+        else:
+            require_run(runs, SCORES_STEP, EXPERIMENT, [], [path])
+            self._judged(runs, llm_rater.STEP, EXPERIMENT, self.judge)
+        return read_csv(path, SCORES_HEADER)
+
+    def control(self, path: Path) -> list[dict] | None:
+        """LLM-only K0 scores (record summarise_control of the set or of the main run)."""
+        if not path.exists():
+            return None
+        runs = self._runs(path)
+        require_run(runs or self.main_runs, CONTROL_STEP, K0, [], [path])
+        if runs is not None:
+            self._judged(runs, llm_rater.CONTROL_STEP, K0, self.judge)
+        return read_csv(path, control_k0.CONTROL_SCORES_HEADER)
+
+    def ragas(self, path: Path) -> list[dict] | None:
+        """A ragas_scores.csv (record ragas of the set or of the main run)."""
+        if not path.exists():
+            return None
+        runs = self._runs(path)
+        require_run(runs or self.main_runs, RAGAS_STEP, EXPERIMENT, [], [path])
+        if runs is not None:
+            self._judged(runs, RAGAS_STEP, EXPERIMENT, self.ragas_judge)
+        return read_csv(path, ragas_eval.RAGAS_HEADER)
+
+
+def _per_question(rows: list[dict], strategies: Iterable[str], columns: list[str]) -> dict:
+    """strategy -> question -> column -> value."""
+    out: dict[str, dict[str, dict[str, float]]] = {s: {} for s in strategies}
+    for r in rows:
+        if r["strategy"] in out:
+            out[r["strategy"]][r["question_id"]] = {c: float(r[c]) for c in columns}
+    return out
+
+
+def _ragas_values(rows: list[dict], metric: str) -> dict[str, dict[str, float]]:
+    """strategy -> question -> value of `metric`; empty cells (not measured, NaN with its
+    reason) are left out."""
+    out: dict[str, dict[str, float]] = {s: {} for s in STRATEGY_IDS}
+    for r in rows:
+        if r["strategy"] in out and r[metric] != "":
+            out[r["strategy"]][r["question_id"]] = float(r[metric])
+    return out
+
+
+def load_stress(sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
+    """The stress-test inputs of every cell (generator x k) as the stored preflight fixes them:
+    LLM-only scores, K0 per generator and RAGAS, the answer model's k = TOP_K cell and its K0
+    from the resolvers of `explore_sets` (main run, main-k5 or luna-k5, all four preflight
+    states); a missing file is noted, never guessed."""
+    pre_file = sets_dir / STRESS_PREFLIGHT_FILE.name
+    if not pre_file.exists():
+        raise RuntimeError(
+            f"{_shown(pre_file, root, sets_dir)} not found: no stress test ran (run `uv run "
+            "python src/explore.py --mode preflight` first, ADR 0052)"
+        )
+    pre = json.loads(pre_file.read_text(encoding="utf-8"))
+    if pre.get("over_budget"):
+        raise RuntimeError(
+            f"{_shown(pre_file, root, sets_dir)}: Schätzung über Budget ({pre.get('estimate_usd')} "
+            f"USD > {pre.get('budget_usd')} USD); unter dieser Vorabprüfung lief keine Bedingung, "
+            "es gibt nichts auszuwerten (ADR 0052)"
+        )
+    # the stored preflight is authoritative: its flags pick the conditions and resolvers, its
+    # dropped list is never read (even if files of it lie around), other sets are no input
+    dropped = set(pre.get("dropped", []))
+    planned = {
+        name: cond
+        for name, cond in explore_sets.conditions(
+            pre["weak_model"],
+            pre["luna_changed"],
+            pre["judge_changed"],
+            pre.get("rerate_main_k5", False),
+        ).items()
+        if name not in dropped
+    }
+    files = _StressFiles(pre, sets_dir, root)
+    files.require_one_snapshot(pre, planned)
+    generators = {"luna": LLM_MODEL, "mini": pre["weak_model"]}
+    ks = sorted({*STRESS_TOP_KS, TOP_K})
+    k5_ragas = explore_sets.k5_cell_ragas_files(pre, sets_dir, root)
+    criteria = [*RUBRIC_CRITERIA, "total_score"]
+    notes: list[str] = []
+    shown = functools.partial(_shown, root=root, sets_dir=sets_dir)
+
+    def ragas_block(sources: dict[str, Path], what: str) -> dict:
+        """metric -> strategy -> question -> value; one note per missing file."""
+        out, missing = {}, {}
+        for metric, path in sources.items():
+            rows = files.ragas(path)
+            if rows is None:
+                missing.setdefault(path, []).append(metric)
+                continue
+            out[metric] = _ragas_values(rows, metric)
+        for path, metrics in missing.items():
+            notes.append(f"{what}: RAGAS fehlt ({shown(path)}), {', '.join(metrics)} entfällt")
+        return out
+
+    answers, ragas, sources = {}, {}, {}
+    for g in STRESS_GENERATORS:
+        for k in ks:
+            name = f"{g}-k{k}"
+            set_dir = sets_dir / name
+            if name in dropped:  # never loaded nor validated: the cell stays empty
+                notes.append(f"{name}: {STRESS_DROPPED_NOTE}")
+                answers[name], ragas[name] = None, {}
+                sources[name] = {"dropped": True}
+                continue
+            reused = (g, k) == ("luna", TOP_K)
+            scores_file = (
+                explore_sets.k5_cell_scores_file(pre, sets_dir, root)
+                if reused
+                else set_dir / SCORES_FILE.name
+            )
+            rows = files.scores(scores_file)
+            if rows is None:
+                notes.append(f"{name}: {shown(scores_file)} fehlt, Bedingung nicht ausgewertet")
+            answers[name] = None if rows is None else _per_question(rows, STRATEGY_IDS, criteria)
+            ragas_files = {
+                m: k5_ragas[m] if reused else set_dir / RAGAS_SCORES_FILE.name
+                for m in STRESS_RAGAS_ANSWER_METRICS
+            }
+            ragas[name] = ragas_block(ragas_files, name)
+            sources[name] = {
+                "scores": shown(scores_file),
+                "ragas": {m: shown(p) for m, p in ragas_files.items()},
+            }
+    context, context_sources = {}, {}
+    for k in ks:  # the context metrics depend on the retrieval only: once per k
+        context_files = {
+            m: k5_ragas[m] if k == TOP_K else sets_dir / f"luna-k{k}" / RAGAS_SCORES_FILE.name
+            for m in STRESS_RAGAS_CONTEXT_METRICS
+        }
+        source = f"luna-k{k}"
+        if k != TOP_K and source in dropped:  # never loaded: the context cells stay empty
+            notes.append(f"Kontext k = {k}: {STRESS_DROPPED_NOTE} ({source})")
+            context[k], context_sources[k] = {}, {"dropped": True}
+            continue
+        context[k] = ragas_block(context_files, f"Kontext k = {k}")
+        context_sources[k] = {m: shown(p) for m, p in context_files.items()}
+    k0_files = {
+        "luna": explore_sets.k0_cell_scores_file(pre, sets_dir, root),
+        "mini": sets_dir / f"mini-k{TOP_K}" / SCORES_CONTROL_FILE.name,
+    }
+    k0 = {}
+    for g, path in k0_files.items():
+        rows = files.control(path)
+        if rows is None:
+            notes.append(f"K0 {g}: {shown(path)} fehlt, Vergleich mit K0 entfällt")
+        k0[g] = (
+            None
+            if rows is None
+            else _per_question(rows, (K0,), [*CONTROL_CRITERIA, "total_score"])[K0]
+        )
+    return {
+        "preflight": {
+            key: pre.get(key)
+            for key in ("time", "luna_changed", "judge_changed", "rerate_main_k5", "weak_model")
+        }
+        | {"dropped": list(pre.get("dropped", []))},
+        "generators": generators,
+        "ks": ks,
+        "answers": answers,
+        "ragas": ragas,
+        "context": context,
+        "k0": k0,
+        "sources": {
+            "conditions": sources,
+            "context": context_sources,
+            "k0": {g: shown(p) for g, p in k0_files.items()},
+        },
+        "notes": notes,
+    }
+
+
+def analyse_stress(
+    out_dir: Path = EXPLORE_OUTPUT_DIR, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> dict:
+    """The stress-test analysis (`explore_report.build_stress` on `load_stress`): tables and
+    figures below ``out_dir`` and the ``stress`` key of explore.json (other keys stay); return
+    the block."""
+    block = explore_report.build_stress(load_stress(sets_dir, root))
+    explore_report.write_stress_figures(
+        block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]
+    )
+    explore_report.write_stress_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
+    explore_report.write_json(
+        block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR), key="stress"
+    )
+    return block
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -165,12 +736,73 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--root", type=Path, default=ROOT, help="checkout whose data/ is read (default: this one)"
     )
+    p.add_argument(
+        "--condition",
+        choices=sorted(explore_sets.known_conditions()),
+        help="prepare: one condition (default: every condition of explore_sets.CONDITIONS); "
+        "generate, rate, ragas: the condition (required)",
+    )
+    p.add_argument("--sets", type=Path, default=EXPLORE_DIR, help="folder of the sets")
+    p.add_argument(
+        "--drop",
+        type=int,
+        default=0,
+        help="preflight: leave out the first N conditions of config.STRESS_DROP_ORDER "
+        f"({', '.join(STRESS_DROP_ORDER)}) when the budget is short; recorded in preflight.json",
+    )
     args = p.parse_args(argv)
-    if args.mode != "reanalyse":
-        raise NotImplementedError(
-            f"--mode {args.mode}: the stress test follows in PR B (ADR 0052); "
-            "only --mode reanalyse exists yet"
+    if args.drop and args.mode != "preflight":
+        p.error("--drop belongs to --mode preflight")
+    if args.mode == "preflight":
+        explore_sets.preflight(
+            root=args.root, out_file=args.sets / STRESS_PREFLIGHT_FILE.name, drop=args.drop
         )
+        return 0
+    if args.mode == "generate":
+        if not args.condition:
+            p.error("--mode generate needs --condition NAME")
+        require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
+        count = generate_condition(args.condition, sets_dir=args.sets, root=args.root)
+        print(f"{args.condition}: {count} answers -> {args.sets / args.condition}")
+        return 0
+    if args.mode == "rate":
+        if not args.condition:
+            p.error("--mode rate needs --condition NAME")
+        require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
+        done = rate_condition(args.condition, sets_dir=args.sets, root=args.root)
+        print(
+            f"{args.condition}: {done['answers']} LLM-only scores -> "
+            f"{args.sets / args.condition / SCORES_FILE.name}"
+            + (f", K0 {done['control_answers']}" if "control_answers" in done else "")
+            + f" (bisher {done['budget']['spent_usd']:.2f} USD, Budget "
+            f"{done['budget']['budget_usd']:.2f} USD)"
+        )
+        return 0
+    if args.mode == "ragas":
+        if not args.condition:
+            p.error("--mode ragas needs --condition NAME")
+        require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
+        import logging
+
+        logging.basicConfig(format="%(levelname)s %(name)s: %(message)s")
+        logging.getLogger("openai").setLevel(logging.INFO)  # shows each SDK retry (ADR 0050)
+        done = ragas_condition(args.condition, sets_dir=args.sets, root=args.root)
+        print(
+            f"{args.condition}: {done['rows']} RAGAS rows ({', '.join(done['metrics'])}) -> "
+            f"{args.sets / args.condition / RAGAS_SCORES_FILE.name} (bisher "
+            f"{done['budget']['spent_usd']:.2f} USD, Budget {done['budget']['budget_usd']:.2f} USD)"
+        )
+        return 0
+    if args.mode == "prepare":
+        for name in [args.condition] if args.condition else explore_sets.planned(args.sets):
+            print(f"{name} -> {explore_sets.prepare(name, args.root, args.sets)}")
+        return 0
+    if args.mode == "analyse":
+        block = analyse_stress(args.out, args.sets, args.root)
+        for note in block["notes"]:
+            print(f"note: {note}")
+        print(f"exploratory stress-test tables, figures and {EXPLORE_FILE.name} -> {args.out}")
+        return 0
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:
         print(f"note: {note}")

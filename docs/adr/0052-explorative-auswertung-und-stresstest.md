@@ -10,7 +10,8 @@ von Claude); ergänzt [ADR 0033](0033-antwortmodell.md) (Ausnahme beim Fingerabd
 [ADR 0044](0044-statistische-auswertung.md) (explorative Analysen neben den konfirmatorischen),
 [ADR 0047](0047-ragas-als-triangulation.md) (RAGAS-Umfang im Stresstest), [ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md)
 und [ADR 0051](0051-hybride-bewertung.md) (Instrument der explorativen Vergleiche). Entwurf:
-[Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md).
+[Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md). Umsetzung des Stresstests:
+[Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests).
 
 ## Kontext
 
@@ -133,6 +134,97 @@ unkorrigiert und als solche benannt.
   [Datenformate](../reference/data-formats.md#explorative-auswertung-outputexplore), Verfahren:
   [Evaluation](../reference/evaluation.md#explorative-auswertung), Parameter:
   [Konfiguration](../reference/configuration.md#explorative-auswertung-und-stresstest).
+
+## Nachtrag 29.11.2026: Umsetzung des Stresstests
+
+Beim Bau des Stresstests (PR B) festgelegt; Vorschläge von Claude, die die Entscheidung oben präzisieren, nicht ändern.
+Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest); Formate:
+[Datenformate](../reference/data-formats.md#explorative-auswertung-outputexplore).
+
+- **Vorabprüfung als Datei:** `explore.py --mode preflight` speichert ihr Ergebnis in `data/explore/preflight.json`
+  (`config.STRESS_PREFLIGHT_FILE`): Zeitpunkt, Erstellzeiten je Modell im Hauptlauf und jetzt, `luna_changed`,
+  `judge_changed`, `rerate_main_k5`, das gewählte schwache Modell (auch das Ersatzmodell) und die Bedingungen. Jeder
+  bezahlte Schritt verweigert ohne diese Datei und nimmt das schwache Modell aus ihr; so ist die Wahl des Ersatzmodells
+  festgehalten, nicht bei jedem Schritt neu getroffen. Eine neue Vorabprüfung benennt die alte Datei um, statt sie zu
+  überschreiben.
+- **Budget und Kostenprüfung:** Das Budget ist `config.STRESS_BUDGET_USD` = 30 USD (aufgeladene Credits). Die
+  Vorabprüfung schätzt mit den Antwortlängen des Hauptlaufs; das ist für die Bewertung keine Obergrenze, weil das
+  schwache Modell längere Antworten schreiben kann. Deshalb schätzt jeder Richter-Schritt (`rate`, `ragas`) vor dem
+  ersten bezahlten Aufruf neu, aus den tatsächlichen Antwortlängen des Sets (`completion_tokens` in
+  `generated_answers.csv`), und bricht ab, wenn die Neuschätzung × `config.STRESS_COST_MARGIN` plus das bisher
+  Ausgegebene das Budget übersteigt. Vor jeder Generierung gilt dieselbe Prüfung mit der Generierungszeile der
+  Schätzung für diese Bedingung (`explore_sets.generation_estimate`). Nach einem Abbruch planen Generierung und
+  Bewerter nur die Antworten, die ihr Journal noch nicht hält (`generation_done`, `rater_done`; RAGAS anteilig nach den
+  offenen Zeilen): die journalisierten sind schon im Ausgegebenen, nichts zählt doppelt. Ausgegeben ist die `cost_usd` aller Laufeinträge der Sets und jedes Journal ohne deckenden Eintrag
+  (ein abgebrochener Lauf), nichts doppelt.
+- **Grenzen der Kostenprüfung:** Die Prüfung steht vor einem Schritt, nicht in ihm. Ein einzelner Schritt kann seine
+  Schätzung deshalb um bis zur Marge überschreiten, bevor die nächste Prüfung das sieht; das Budget ist eine Grenze für
+  den Beginn eines Schritts, keine harte Obergrenze der Rechnung. Ausgaben zählen nur, solange ihr Set unter
+  `data/explore/` liegt: direkt als Bedingungsordner oder, beiseitegelegt (z. B. ein Set mit einem älteren
+  Modellstand), unter `data/explore/superseded/<name>/` (`config.STRESS_SUPERSEDED_DIR_NAME`). Ein Set, das woandershin
+  verschoben wird, zählt nicht mehr zum Ausgegebenen.
+- **Über dem Budget und Verzichtsreihenfolge:** Die Vorabprüfung vergleicht ihre Schätzung (mit Aufschlag) mit
+  `STRESS_BUDGET_USD`, gibt eine Urteilszeile aus („Schätzung über Budget: X USD > Y USD …“ oder „Schätzung im Budget“)
+  und speichert `over_budget`, `estimate_usd`, `budget_usd` und `dropped` in `preflight.json`. Solange `over_budget`
+  wahr ist, verweigern `prepare` und alle bezahlten Schritte. Jonas entscheidet dann: entweder Guthaben aufladen,
+  `STRESS_BUDGET_USD` erhöhen und die Vorabprüfung wiederholen, oder die Vorabprüfung mit `--drop N` wiederholen. Das
+  verwirft die ersten N Bedingungen von `config.STRESS_DROP_ORDER` = (`mini-k3`, `luna-k3`, `mini-k1`), schätzt den
+  Rest neu und hält die verworfenen in `preflight.json` fest; `prepare`, `generate`, `rate` und `ragas` verweigern sie,
+  die Auswertung meldet sie als „nicht durchgeführt (Budget)“ (bei `luna-k3` auch die Kontextmetriken für k = 3),
+  liest und prüft ihre Dateien nie (auch wenn sie aus einem früheren Lauf vorliegen) und lässt ihre Zellen leer. Die
+  gespeicherte Vorabprüfung ist für die Auswertung maßgeblich: ihre Schalter wählen Bedingungen und Quellen der
+  Zelle k = 5, nur ihre nicht verworfenen Bedingungen werden gelesen (übrige Sets sind keine Eingabe), jedes Set muss
+  mit dem Modell erzeugt sein, das sie für die Bedingung nennt, und eine Vorabprüfung über dem Budget wird nicht
+  ausgewertet.
+  Begründung der Reihenfolge: Die Kernvergleiche sind der Effekt von k beim Antwortmodell (`luna-k1` gegen die Zelle
+  k = 5) und der Effekt des Generators bei k = 5 (`mini-k5` mit eigenem K0 gegen die Zelle k = 5); dazu kommt jede
+  wegen eines Modellwechsels neu bewertete Zelle k = 5 (`luna-k5`, `main-k5`), ohne die kein Vergleich gültig ist.
+  Diese werden nie verworfen. Die Zwischenstufe k = 3 sagt am wenigsten Neues (zwischen k = 1 und k = 5), zuerst beim
+  schwachen Modell (`mini-k3`), dann beim Antwortmodell (`luna-k3`, die teuerste Bedingung, mit Kontextmetriken);
+  zuletzt `mini-k1`, die Kombination aus schwachem Generator und knappstem Kontext. Schätzungen am 29.11.2026 (mit
+  Aufschlag) für `--drop` 0/1/2/3: nichts geändert 27,49/23,29/15,25/11,07 USD; nur `gpt-6-luna` 31,85/27,65/19,60/
+  15,43; nur der Richter 36,92/32,71/24,67/20,49; beide 37,08/32,88/24,84/20,66. Bei 30 USD reicht also ohne Wechsel
+  `--drop 0`, bei geändertem `gpt-6-luna` `--drop 1`, bei geändertem Richter `--drop 2`.
+- **Aufschlag `config.STRESS_COST_MARGIN` = 1,25:** Die Schätzungen rechnen mit Mittelwerten je Antwort (Prompt-,
+  Antwort- und Begründungslängen des Hauptlaufs, für RAGAS die Aufrufe je Antwort); die Streuung darum und, vor der
+  Erzeugung, längere Antworten des schwachen Modells erfassen sie nicht. 25 % sind eine Sicherheitsmarge nach Augenmaß,
+  keine gemessene Größe; mit ihr lag die Schätzung am 29.11.2026 bei 27,49 USD (roh 21,99 USD) unter dem Budget.
+- **Modellwechsel, vier Fälle** (Rangfolge in `explore_sets.k5_cell_scores_file`, `k0_cell_scores_file` und
+  `k5_cell_ragas_files`):
+
+  | Vorabprüfung | Zelle `gpt-6-luna`, k = 5 (C1–C3 und K0) | RAGAS dieser Zelle |
+  |---|---|---|
+  | nichts geändert | Hauptlauf: `llm_rater/scores.csv`, `scores_control.csv` | `ragas_scores.csv` des Hauptlaufs |
+  | nur der Richter (`rerate_main_k5`) | Set `main-k5`: bytegleiche Kopien der Antworten C1–C3 und K0 des Hauptlaufs, vom jetzigen Richter neu bewertet | alle vier Metriken in `main-k5` |
+  | nur `gpt-6-luna` | Set `luna-k5`: C1–C3 und K0 neu erzeugt mit dem jetzigen Modell | Faithfulness und Response Relevancy in `luna-k5`, Kontextmetriken aus dem Hauptlauf (gleiche Kontexte, gleicher Richter) |
+  | beide | Set `luna-k5` (ersetzt `main-k5`, das es dann nicht gibt) | alle vier Metriken in `luna-k5` |
+
+  Solange der Richter geändert und `main-k5` nicht angelegt ist, verweigert jeder Richter-Schritt. Jede Bedingung mit
+  demselben Modell muss mit derselben Erstellzeit laufen; sonst verweigern die Schritte, damit kein Vergleich zwei
+  Modellstände mischt. Die Auswertung prüft das bei der Generierung erneut über alle Sets (und gegen die Erstellzeit
+  der Vorabprüfung), weil sie die Sets so liest, wie sie jetzt liegen. Vor `rate` und `ragas` muss zudem der Eintrag,
+  der die Antworten des Sets erzeugt hat (`generate`; bei `main-k5` `source_model_created` von
+  `explore_main_answers`), Modell und Erstellzeit der aktuellen Vorabprüfung tragen; sonst verweigern beide und nennen
+  das neu zu erzeugende Set, nichts wird bewertet. K0 wird immer mit dem Stand bewertet, der auch die RAG-Zellen bewertet.
+- **Fingerabdruck:** Die Ausnahme oben gilt nur für Bedingungen des schwachen Modells (`strict_fingerprint` aus);
+  ihr Laufeintrag zählt die Antworten je gemeldetem `system_fingerprint` (`system_fingerprints`). Für `gpt-6-luna`
+  bricht ein Wechsel weiter ab.
+- **Laufeinträge der Sets** (in `runs.jsonl` jedes Sets, im Format des Hauptlaufs): der `key_points`-Eintrag des
+  Hauptlaufs, übernommen mit dem Zusatzfeld `"copied_from": "main"` (das Einfrieren geschah einmal, im Hauptlauf),
+  `explore_copy` (bytegleiche
+  Kopien von Fragen, Ground Truth, Kernpunkten und Einfrieren), `explore_prefix` (die ersten k Treffer der Rangliste
+  des Hauptlaufs, mit dem Hash der Quelle), `explore_main_answers` (nur `main-k5`: kopierte Antworten des Hauptlaufs
+  statt `generate`), `generate`, `llm_rater`, `explore_scores` (die `scores.csv` des Sets: nur Werte des
+  Sprachmodells), K0-Einträge und `ragas`. Nicht gemessene RAGAS-Metriken stehen als leere Zelle mit
+  `config.STRESS_RAGAS_NOT_MEASURED` als Grund.
+- **Auswertung** (`--mode analyse`, ohne API): liest jede Datei nur so, wie ihr Laufeintrag sie gehasht hat, und
+  verweigert ein Set eines anderen Richterstands als der Vorabprüfung. Eine fehlende Bedingung wird in `explore.json`
+  vermerkt, die übrigen werden ausgewertet. Der Vergleich mit K0 ist je k über die Fragen mit Werten aller drei
+  Strategien und K0 gepaart, damit ein n für C1 bis C3 gilt. In der Abbildung zu Kendalls W sind die Punkte der
+  beiden Generatoren waagerecht leicht versetzt (`FIGURE_STRESS_DODGE`), damit sie sich bei gleichem k nicht
+  verdecken. Die Heatmap färbt über die Spannweite der Werte, nicht über die Skala 0–2
+  (sonst wären die Unterschiede nahe der Decke unsichtbar); die Farbleiste nennt die Spannweite, und jede Zelle trägt
+  ihren Wert.
 
 ## Literatur
 

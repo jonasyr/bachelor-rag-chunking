@@ -538,6 +538,30 @@ FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last 
 FIGURE_EXPLORE_MIN_LABELLED_COUNT = 2  # narrower segments (fewer questions) get no digit
 FIGURE_EXPLORE_TOP_LEGEND_LOC = "outside upper center"  # win/loss legend above the panels
 FIGURE_EXPLORE_TOP_LEGEND_PAD = 0  # its border and axes padding: flush with the top edge (IU 6 pt)
+# Layout of the stress-test figures (D52, explore_report.write_stress_figures)
+FIGURE_STRESS_HEAT_HEIGHT_CM = 5.0  # heatmap: one panel per generator, rows C1-C3, columns k
+FIGURE_STRESS_HEAT_STEP = 0.1  # its colour range: data range rounded outward to this (points)
+FIGURE_STRESS_HEAT_KNOCKOUT = 0.6  # share of that range above which a cell's digits are white
+FIGURE_STRESS_CELL_GAP = 1.5  # white gap between heatmap cells (points)
+FIGURE_STRESS_CELL_DECIMALS = 2  # decimals of the value in each cell
+FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour bar of the heatmap
+FIGURE_STRESS_W_TICK = 0.05  # y tick step of the effect figure (Kendall's W)
+FIGURE_STRESS_W_DECIMALS = 2  # decimals of its tick labels
+FIGURE_STRESS_W_HEADROOM = 0.5  # at least this share of a tick step stays free above the largest W
+FIGURE_STRESS_K_PAD = (0.4, 1.9)  # effect figure: x room left of the first and right of the last k
+FIGURE_STRESS_END_LABEL_OFFSET = (6, 0)  # generator label right of a line's last point (points)
+FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
+FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
+# effect figure: horizontal offset of each generator's line and points (in k), so the two
+# generators' markers at one k never cover each other
+FIGURE_STRESS_DODGE = {"luna": -0.1, "mini": 0.1}
+FIGURE_STRESS_LEGEND_COLUMNS = 2  # its legend above the panel: generators | filled/hollow marker
+# one line per generator: the strategy hues stay reserved for C1-C3, so ink and grey with their own
+# dash and marker carry the generator, plus a direct label at the line's end
+FIGURE_STRESS_GENERATOR_STYLE = {
+    "luna": {"color": FIGURE_INK, "linestyle": "-", "marker": "o"},
+    "mini": {"color": FIGURE_MUTED, "linestyle": (0, (6, 2)), "marker": "s"},
+}
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the
@@ -562,10 +586,33 @@ STRESS_WEAK_PRICE_OUTPUT_PER_MTOK = 0.60  # USD per 1M output tokens, same page 
 STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK = 0.40  # USD per 1M input tokens, same page and date
 STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK = 1.60  # USD per 1M output tokens, same page and date
 STRESS_SEED = 20261129  # sampling seed of the weak model; fixed, never tuned (D52)
+# surcharge on the preflight cost estimate (D52): covers what its upper bounds miss, e.g. longer
+# answers of the weak model that lengthen the rater and RAGAS prompts
+STRESS_COST_MARGIN = 1.25
+# spending limit of the stress test (D52, ~30 USD credits): before any judge spend (LLM rater,
+# RAGAS) the set's re-estimate (x STRESS_COST_MARGIN) plus what the sets' records spent must fit
+STRESS_BUDGET_USD = 30.0
+# planned order in which conditions are dropped when the preflight estimate exceeds the budget
+# (D52, `--mode preflight --drop N` drops the first N, recorded in preflight.json): never luna-k1,
+# mini-k5 or a re-rated k = TOP_K cell (luna-k5, main-k5), which carry the core comparisons
+STRESS_DROP_ORDER = ("mini-k3", "luna-k3", "mini-k1")
+# how the analysis notes a condition dropped for the budget (D52)
+STRESS_DROPPED_NOTE = "nicht durchgeführt (Budget)"
+# folder below EXPLORE_DIR for stale sets moved aside (e.g. generated with an earlier model
+# snapshot): never read by the analysis, but their records still count toward the spent budget
+STRESS_SUPERSEDED_DIR_NAME = "superseded"
+# set of the re-rated main k = TOP_K cell (D52): only when the preflight finds the judge changed
+# since the main run; byte copies of the main answers (C1-C3 and K0), rated by the current judge
+STRESS_MAIN_K5_CONDITION = "main-k5"
+# result of the preflight (weak model incl. fallback, flags, estimate); generate refuses without it
+STRESS_PREFLIGHT_FILE = EXPLORE_DIR / "preflight.json"
 # RAGAS scope (D52): answer metrics in every new condition; context metrics depend only on the
 # retrieval, so they run once per new k (with LLM_MODEL), never twice for the same contexts
 STRESS_RAGAS_ANSWER_METRICS = ("faithfulness", "response_relevancy")
 STRESS_RAGAS_CONTEXT_METRICS = ("context_precision", "context_recall")
+# reason of an empty cell in a set's ragas_scores.csv for a metric the condition does not measure
+# (stored as "<metric>: <reason>" in nan_reasons, like a NaN the metric gives with its reason)
+STRESS_RAGAS_NOT_MEASURED = "nicht gemessen (ADR 0052)"
 
 # ---------------------------------------------------------------------------
 # Corpus selection probe (D38): a diagnostic run once to choose the corpus, not part of the

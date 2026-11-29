@@ -560,3 +560,175 @@ def test_a_journal_of_another_judge_is_never_continued(files):
         go(files, FailOnCall(1))
     with pytest.raises(RuntimeError, match="move it aside deliberately"):
         go(files, created=FakeCreated(99), record=False)
+
+
+# --- metric subset, other answer and score records (exploratory sets, ADR 0052) -------------
+
+ANSWER_ONLY = ("faithfulness", "response_relevancy")
+NOT_MEASURED = "nicht gemessen (ADR 0052)"
+
+
+class SubsetScorer(FakeScorer):
+    """Answers exactly the metrics it is given, as make_scorer(client, metrics=...) does."""
+
+    def __init__(self, metrics, **kwargs):
+        super().__init__(**kwargs)
+        self.metrics = metrics
+
+    def __call__(self, samples):
+        return [{m: v[m] for m in self.metrics} for v in super().__call__(samples)]
+
+
+def test_default_metrics_unchanged(files):
+    """Without `metrics` every metric is asked and the record and journal look as before."""
+    go(files)
+    (record,) = (r for r in records(files) if r["step"] == "ragas")
+    assert "metrics" not in record and "not_measured" not in record
+    start = json.loads(journal(files).read_text().splitlines()[0])
+    assert "metrics" not in start
+    assert all(r[m] == "0.500000" for r in read(files["out_file"]) for m in RAGAS_METRICS)
+    assert {r["nan_reasons"] for r in read(files["out_file"])} == {""}
+
+
+def test_validated_by_default_refuses_a_subset():
+    s = Sample("Q1", "C1", "q", "a", ("c",), "r")
+    with pytest.raises(RuntimeError, match="returned the metrics"):
+        validated(s, {m: (0.5, "") for m in ANSWER_ONLY})
+    assert validated(s, {m: (0.5, "") for m in ANSWER_ONLY}, ANSWER_ONLY)
+
+
+def test_subset_leaves_unmeasured_columns_empty_with_reason(files):
+    scorer = SubsetScorer(
+        ANSWER_ONLY, override={("Q001", "C2"): {"faithfulness": (None, "no statements")}}
+    )
+    go(files, scorer, main=False, metrics=ANSWER_ONLY)
+    rows = read(files["out_file"])
+    assert list(rows[0]) == RAGAS_HEADER  # the format holds: all four columns
+    for row in rows:
+        assert row["context_precision"] == row["context_recall"] == ""
+        assert row["response_relevancy"] == "0.500000"
+    q1c2 = next(r for r in rows if (r["question_id"], r["strategy"]) == ("Q001", "C2"))
+    assert q1c2["nan_reasons"] == (
+        f"faithfulness: no statements; context_precision: {NOT_MEASURED}; "
+        f"context_recall: {NOT_MEASURED}"
+    )
+    other = next(r for r in rows if (r["question_id"], r["strategy"]) == ("Q002", "C1"))
+    assert other["nan_reasons"] == (
+        f"context_precision: {NOT_MEASURED}; context_recall: {NOT_MEASURED}"
+    )
+    (record,) = (r for r in records(files) if r["step"] == "ragas")
+    assert record["metrics"] == list(ANSWER_ONLY)
+    assert record["not_measured"] == ["context_precision", "context_recall"]
+    assert record["nan_counts"] == {m: int(m == "faithfulness") for m in RAGAS_METRICS}
+    start = json.loads(journal(files).read_text().splitlines()[0])
+    assert start["metrics"] == list(ANSWER_ONLY)
+
+
+def test_subset_refuses_a_scorer_that_measures_more(files):
+    with pytest.raises(RuntimeError, match="returned the metrics"):
+        go(files, FakeScorer(), main=False, metrics=ANSWER_ONLY)
+    assert not files["out_file"].exists()
+
+
+@pytest.mark.parametrize(
+    "metrics", [(), ("faithfulness", "bleu"), ("context_recall", "faithfulness")]
+)
+def test_unknown_empty_or_reordered_subset_is_refused(files, metrics):
+    scorer = FakeScorer()
+    with pytest.raises(ValueError, match="metrics"):
+        go(files, scorer, main=False, metrics=metrics)
+    assert scorer.calls == []
+
+
+def test_a_journal_of_another_metric_set_is_never_continued(files):
+    with pytest.raises(ConnectionError):
+        go(files, FailOnCall(1), main=False, metrics=ANSWER_ONLY)
+    with pytest.raises(RuntimeError, match="move it aside deliberately"):
+        go(files, main=False, record=False)
+
+
+def main_answers_record(files, outputs=None):
+    """The record of a set holding copied answers (explore_main_answers): questions, ground
+    truth and chunks in, answers and ranking out."""
+    log(
+        files,
+        "explore_main_answers",
+        inputs=[
+            files["questions_file"],
+            files["ground_truth_file"],
+            *files["chunk_files"].values(),
+        ],
+        outputs=outputs or [files["answers_file"], files["results_file"]],
+    )
+
+
+def test_answers_step_accepts_the_copied_answers_record(files):
+    main_answers_record(files)
+    log(files, "explore_scores", outputs=[files["scores_file"]])
+    count = run(
+        SubsetScorer(RAGAS_METRICS),
+        reporting_recorder(),
+        FakeCreated(),
+        files,
+        False,
+        answers_step="explore_main_answers",
+        scored_step="explore_scores",
+    )
+    assert count == len(QUESTIONS) * 3
+
+
+@pytest.mark.parametrize("stale", ["answers_file", "results_file"])
+def test_answers_step_refuses_files_changed_since_its_record(files, stale):
+    main_answers_record(files)
+    log(files, "explore_scores", outputs=[files["scores_file"]])
+    with files[stale].open("a", encoding="utf-8") as f:
+        f.write("Q002,C1,late,C1_D001_0001,1,1\n")
+    scorer = FakeScorer()
+    with pytest.raises(RuntimeError, match="explore_main_answers"):
+        run(scorer, reporting_recorder(), FakeCreated(), files, False,
+            answers_step="explore_main_answers", scored_step="explore_scores")  # fmt: skip
+    assert scorer.calls == []
+
+
+def test_answers_step_still_needs_a_generate_record_by_default(files):
+    main_answers_record(files)
+    scorer = FakeScorer()
+    with pytest.raises(RuntimeError, match="no generate run"):
+        run(scorer, reporting_recorder(), FakeCreated(), files, False)
+    assert scorer.calls == []
+
+
+def test_scored_step_is_required_instead_of_the_pilot_note(files, capsys):
+    record_upstream(files, summarise=False)
+    scorer = FakeScorer()
+    with pytest.raises(RuntimeError, match="no explore_scores run"):
+        run(scorer, reporting_recorder(), FakeCreated(), files, False, scored_step="explore_scores")
+    log(files, "explore_scores", outputs=[files["scores_file"]])
+    files["scores_file"].write_text("a\n2\n", encoding="utf-8")  # changed after the record
+    with pytest.raises(RuntimeError, match="explore_scores"):
+        run(scorer, reporting_recorder(), FakeCreated(), files, False, scored_step="explore_scores")
+    assert scorer.calls == []
+    log(files, "explore_scores", outputs=[files["scores_file"]])
+    extra = {"condition": "luna-k1", "label": "explorativ"}
+    run(FakeScorer(), reporting_recorder(), FakeCreated(), files, False,
+        scored_step="explore_scores", extra=extra)  # fmt: skip
+    assert "note" not in capsys.readouterr().out
+    (record,) = (r for r in records(files) if r["step"] == "ragas")
+    assert files["scores_file"].name in record["inputs_sha256"]  # checked, so hashed
+    assert record["condition"] == "luna-k1" and record["label"] == "explorativ"
+
+
+def test_extra_is_refused_on_the_main_run(files, monkeypatch):
+    freeze_catalogue(files, monkeypatch)
+    scorer = FakeScorer()
+    with pytest.raises(RuntimeError, match="exploratory sets only"):
+        go(files, scorer, extra={"condition": "x"})
+    assert scorer.calls == []
+
+
+@pytest.mark.parametrize("key", ["judge_model", "seed", "ragas_version", "git_commit", "date"])
+def test_extra_may_not_shadow_settings_or_environment(files, key):
+    scorer = FakeScorer()
+    with pytest.raises(ValueError, match=key):
+        go(files, scorer, main=False, extra={key: "other"})
+    assert scorer.calls == []

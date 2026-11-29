@@ -169,11 +169,13 @@ def scaffold(
     seed: int = SCORING_SEED,
     generation_runs_file: Path = GENERATION_RUNS_FILE,
     limit: int | None = None,
+    answers_step: str = "generate",
 ) -> int:
     """Write packet, sheet and key for blind scoring; return the number of answers.
 
     `limit` (pilot sets only) scores the first questions in ID order; all answers are still
-    checked."""
+    checked. `answers_step` names the record that made the answers (exploratory main-k5 set,
+    ADR 0052: `explore_main_answers`, byte copies of the main run's)."""
     questions, truth = catalogue(
         questions_file, ground_truth_file, sections_file, documents_file, freeze_file
     )
@@ -196,7 +198,7 @@ def scaffold(
         raise ValueError(f"chunk_files must cover exactly the strategies {sorted(STRATEGY_IDS)}")
     # the packet must show the excerpts the model saw: the chunk files and answers of the run
     inputs = [questions_file, ground_truth_file, *(chunk_files[k] for k in STRATEGY_IDS)]
-    require_run(generation_runs_file, "generate", ",".join(STRATEGY_IDS), inputs, [answers_file])
+    require_run(generation_runs_file, answers_step, ",".join(STRATEGY_IDS), inputs, [answers_file])
     chunks = {
         key: {c["chunk_id"]: c for c in load_jsonl(path, "run src/chunking.py first")}
         for key, path in chunk_files.items()
@@ -368,6 +370,7 @@ def check_derived(
     key_points_file: Path,
     runs_file: Path,
     codes: set[str] | None = None,
+    freeze_items_file: Path | None = None,
 ) -> None:
     """For a rule-based scaffold (ADR 0036), and wherever key points are frozen or a checks file
     exists (ADR 0035): the checks file exists, the key points are the frozen ones, every checks
@@ -376,7 +379,9 @@ def check_derived(
     changed key points nor an older rule version can be unblinded. Only a scaffold from before
     ADR 0036 without key points or checks keeps its hand-entered scores. With `codes` (hybrid
     scoring, ADR 0051: the codes the rater scored) only those sheet rows are checked, and checks
-    for other codes are an error."""
+    for other codes are an error. With `freeze_items_file` (exploratory sets, ADR 0052) the key
+    points must have been frozen on that item file (the main catalogue's) as it is now, instead
+    of on the item file of the latest scaffold."""
     record = latest_run(runs_file, "key_points", ",".join(STRATEGY_IDS))
     scaffold = latest_run(runs_file, "scaffold", ",".join(STRATEGY_IDS))
     rule_based = scaffold is not None and scaffold.get("scoring") == SCORING_METHOD
@@ -395,9 +400,17 @@ def check_derived(
     if record is None:
         raise ValueError(f"{checks_file} exists but the key points are not frozen ({runs_file})")
     items = SCORING_ITEMS_FILE.name
-    if scaffold is None or record["outputs_sha256"].get(items) != scaffold["outputs_sha256"].get(
-        items
-    ):
+    if freeze_items_file is None:
+        stale = scaffold is None or record["outputs_sha256"].get(items) != scaffold[
+            "outputs_sha256"
+        ].get(items)
+    else:
+        stale = (
+            scaffold is None
+            or not freeze_items_file.exists()
+            or record["outputs_sha256"].get(freeze_items_file.name) != sha256_of(freeze_items_file)
+        )
+    if stale:
         raise ValueError(
             f"the key points were frozen for an earlier scaffold ({runs_file}); freeze them again "
             "and score the new answers"

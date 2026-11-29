@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Korpus](corpus.md), [Datenformate](data-formats.md), [Vue-Historie](experiment-record-vue.md)*
 
-Stand: 27.11.2026. Gemessene Werte aller Läufe auf dem e2e-Korpus mit Datum; wird mit jedem Lauf fortgeschrieben und
+Stand: 29.11.2026. Gemessene Werte aller Läufe auf dem e2e-Korpus mit Datum; wird mit jedem Lauf fortgeschrieben und
 ist die Quelle für das Methodik- und Implementierungskapitel. Ausschnitt und Umfang des Korpus: [Korpus](corpus.md)
 ([ADR 0038](../adr/0038-korpus-e2e.md)); Parameter: [Konfiguration](configuration.md). Die abgeschlossenen Werte des
 Vue.js-Korpus (bis 18.10.2026) stehen in [Experiment-Protokoll: Vue.js](experiment-record-vue.md). Dateigrößen in
@@ -172,6 +172,38 @@ Abweichungen vom Ablauf:
   Response Relevancy für Q034/C1 `1.0000000000000002` lieferte (Rundung der Gleitkommarechnung). Korrigiert mit
   PR #74 ([ADR 0047, Nachtrag 29.11.2026](../adr/0047-ragas-als-triangulation.md#nachtrag-29112026-rundung-an-den-grenzen));
   der Neustart nahm alle Bewertungen aus dem Journal, ohne den Richter erneut zu rufen.
+
+## Explorativer Stresstest
+
+Explorativ, nicht vorregistriert ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Ablauf:
+[Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest). Noch nicht gelaufen (Stand
+29.11.2026); die Zeilen werden je Schritt aus `data/explore/preflight.json` und den `runs.jsonl` der Sets gefüllt.
+
+| Feld | Wert |
+|---|---|
+| Freigabe durch Jonas | |
+| Vorabprüfung | Datum, Commit; `luna_changed`, `judge_changed`, `rerate_main_k5`; schwaches Modell (Erstellzeit); Schätzung roh und mit Aufschlag (USD) |
+| Bedingungen | Liste aus `preflight.json` (`conditions`) |
+| Sets angelegt | Datum, Commit |
+| Budget | `config.STRESS_BUDGET_USD` = 30 USD, Aufschlag `config.STRESS_COST_MARGIN` = 1,25 |
+
+Je Bedingung (Generierung entfällt bei `main-k5`):
+
+| Bedingung | Generierung (Datum, Modell, Erstellzeit, Tokens, USD, Fingerprints, Commit) | Bewertung C1–C3 und K0 (Datum, Tokens, USD, Commit) | RAGAS (Datum, Metriken, NaN, USD, Commit) |
+|---|---|---|---|
+| `luna-k1` | | | |
+| `luna-k3` | | | |
+| `mini-k1` | | | |
+| `mini-k3` | | | |
+| `mini-k5` (mit K0) | | | |
+| `luna-k5` / `main-k5` (nur bei Modellwechsel) | | | |
+
+| Feld | Wert |
+|---|---|
+| Ausgaben gesamt | Summe der `cost_usd` aller Einträge (USD), gegen das Budget |
+| Auswertung | Datum, Commit (`explore.py --mode analyse`); Hinweise aus `explore.json` (`stress.notes`) |
+
+Abweichungen vom Ablauf: keine bisher.
 
 ## Pilot e2e (19./20.10.2026)
 

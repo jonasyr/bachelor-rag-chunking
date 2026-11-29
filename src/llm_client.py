@@ -34,7 +34,7 @@ def complete(
     client: Any = None,
     *,
     model: str = LLM_MODEL,
-    reasoning_effort: str = LLM_REASONING_EFFORT,
+    reasoning_effort: str | None = LLM_REASONING_EFFORT,
     temperature: float = LLM_TEMPERATURE,
     max_tokens: int = LLM_MAX_TOKENS,
     seed: int = LLM_SEED,
@@ -42,7 +42,8 @@ def complete(
 ) -> Completion:
     """One answer to `messages` with the pinned settings (default: the answer model of ADR 0033;
     another step passes its own config values). `response_format` (structured output) is sent
-    only when given, so the default request stays exactly the one the generation ran with."""
+    only when given, so the default request stays exactly the one the generation ran with;
+    `reasoning_effort=None` (a model that is no reasoning model, ADR 0052) omits that field."""
     client = client or _openai_client()
     request = {
         "model": model,
@@ -52,6 +53,8 @@ def complete(
         "max_completion_tokens": max_tokens,
         "seed": seed,
     }
+    if reasoning_effort is None:
+        del request["reasoning_effort"]
     if response_format is not None:
         request["response_format"] = response_format
     response = client.chat.completions.create(**request)

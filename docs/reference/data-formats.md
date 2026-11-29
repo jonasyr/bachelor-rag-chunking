@@ -687,7 +687,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 29.11.2026: `reanalyse` umgesetzt, Stresstest geplant ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 29.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -702,9 +702,9 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, Urteil je Grenze; Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
 | `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
-| `explore_stress_answers` | Gesamtwert und Kriterien je Bedingung und Strategie, W, p (unkorrigiert), n | `analyse` |
-| `explore_stress_ragas` | RAGAS-Mittel und W je Bedingung | `analyse` |
-| `explore_stress_k0` | RAG gegen K0 je Generator | `analyse` |
+| `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W und p (unkorrigiert), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
+| `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
+| `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
 
 **Abbildungen** (`output/explore/figures/<Name>.pdf`):
 
@@ -714,8 +714,8 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_budget` | Recall bei Kontextbudget je Strategie | `reanalyse` |
 | `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25; gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
-| `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und Bedingung Generator × k (Spalten), Werte beschriftet | `analyse` |
-| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator | `analyse` |
+| `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator, Werte beschriftet, eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
+| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator (Schwarz und Grau, eigene Marker, Name am Linienende); voller Marker: p < 0,05 unkorrigiert | `analyse` |
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
@@ -734,11 +734,139 @@ Chunks in der vollständigen Rangliste, `null` ohne relevanten Chunk); `answers`
 Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je Strategie) mit `cases_source`;
 `notes`.
 
+`stress` im Einzelnen (`--mode analyse`): `label` (`"explorativ"`), `p_values` (`"unkorrigiert"`), `ci_level`
+(`config.ANALYSIS_CI_LEVEL`), `rater` (`config.LLM_RATER_MODEL`), `preflight` (`time`, `luna_changed`,
+`judge_changed`, `rerate_main_k5`, `weak_model` der gespeicherten Vorabprüfung), `generators` (`luna` →
+`config.LLM_MODEL`, `mini` → das schwache Modell), `ks`; `conditions` je Zelle `luna-k1` … `mini-k5` (die Zelle
+`luna-k5` immer, aus der Quelle, die die Vorabprüfung festlegt): `generator`, `model`, `k`, `source` (`scores` und
+`ragas` je Metrik: Pfad relativ zum Checkout, z. B. `data/evaluation/llm_rater/scores.csv` oder
+`data/explore/main-k5/scores.csv`), `missing` (`true`, wenn die Bewertung fehlt; dann ohne Kennzahlen), `n`
+(gepaarte Fragen), `means` (Strategie → Kriterien, `total_score`, `total_four`), `friedman` (`statistic`,
+`kendalls_w`, `p`, `n`, `testable`), `pairs` (`C1-C2`, `C1-C3`, `C2-C3`: `mean_diff`, `low`, `high`, `n`), `ragas`
+(Faithfulness und Response Relevancy: `n`, `means` je Strategie, `friedman`); `context` (k → Context Precision und
+Context Recall wie `ragas`) mit `context_sources`; `k0` je Generator: `missing`, `source`, `n`, `means` (Kriterien,
+`total_score`, `total_four`), `rag_minus_k0` (k → Strategie → `mean_diff`, `low`, `high`, `n` über `total_four`)
+und `criteria_diff` (k → Strategie → Kriterium → mittlere Differenz); `effect` (Generator → k → Kendalls W, `null`
+bei fehlender Bedingung); `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
+
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
-`mini-k1`, `mini-k3`, `mini-k5`): je Bedingung ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets) mit denselben
-Dateinamen und Formaten (Kopien von Fragen, Ground Truth und eingefrorenen Kernpunkten, `retrieved_results.csv` mit
-den ersten k Treffern je Frage und Strategie, Antworten, Bewertung des Sprachmodells, `ragas_scores.csv`,
-`runs.jsonl`); die genauen Dateien legt die Umsetzung des Stresstests fest.
+`mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`
+nur, wenn sie allein einen geänderten Richter meldet): je
+Bedingung ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets) mit denselben Dateinamen und Formaten.
+`explore.py --mode prepare` legt ihn einmal an (ein vorhandener Ordner wird verweigert; gebaut in einem temporären
+Ordner und erst am Ende umbenannt) und prüft vorher, dass Fragen und Ground Truth des Hauptlaufs dem Einfrieren
+(`catalogue_freeze.json`), `key_points.csv` dem `key_points`-Eintrag und `retrieved_results.csv` dem letzten
+`retrieve`-Eintrag entsprechen. Inhalt nach `prepare`:
+
+- `questions.csv`, `ground_truth.csv`, `key_points.csv`, `catalogue_freeze.json`: bytegleiche Kopien aus dem
+  Hauptlauf;
+- `retrieved_results.csv`: je Frage und Strategie die Zeilen mit Rang 1 bis k der Top-5-Liste des Hauptlaufs, in
+  dessen Reihenfolge und Format (kein neues Retrieval; bei k = 5 bytegleich);
+- `runs.jsonl`: (1) der `key_points`-Eintrag des Hauptlaufs unverändert übernommen (das Einfrieren geschah einmal,
+  dort; er hasht `key_points.csv` und die `scoring_items.jsonl` des Hauptlaufs); (2) `explore_copy` mit den Hashes
+  der Quellen (`inputs_sha256`) und der Kopien (`outputs_sha256`), die gleich sind; (3) `explore_prefix` mit
+  `inputs_sha256` (Fragen und Ground Truth des Sets, Chunk-Dateien C1–C3), `outputs_sha256`
+  (`retrieved_results.csv` des Sets), `condition`, `k` und `source_sha256` (die `retrieved_results.csv` des
+  Hauptlaufs). Einen `retrieve`- oder `generate`-Eintrag gibt es nicht: diese Schritte liefen für das Set nicht.
+
+`explore.py --mode generate --condition NAME` schreibt `generated_answers.csv` (nur `mini-k5` auch
+`generated_answers_control.csv` mit K0, Closed-Book-Prompt), `generation_journal.jsonl` und einen `generate`-Eintrag
+in `runs.jsonl`, im Format des Hauptlaufs ([Laufprotokoll](#laufprotokoll)); `sources` nennt die k Chunks des Präfixes.
+Kopf des Journals und Eintrag tragen das tatsächlich verwendete `model`, `reasoning_effort` (`null` beim schwachen
+Modell: das Feld wird nicht gesendet) und `seed`, `cost_usd` zum Preis des Modells der Bedingung, und zusätzlich
+`top_k`, `retrieval_step` (`explore_prefix`), `with_control`, `strict_fingerprint`, `price_per_mtok` (Eingabe, Ausgabe
+in USD je 1 Mio. Tokens), `condition` und `label` (`explorativ`); beim schwachen Modell (`strict_fingerprint`
+`false`) zählt `system_fingerprints` die Antworten je gemeldetem Fingerprint (`system_fingerprint` ist dann `null`,
+sobald es mehrere gab). Diese Felder fehlen im Eintrag des Hauptlaufs; mit den Standardwerten schreibt `generate.py`
+Journal und Eintrag unverändert (der Hauptlauf verweigert andere Werte, ebenso Laufprotokolle des Hauptlaufs als
+Ziel; `strict_fingerprint` `false` nur für das schwache Modell). Vor dem ersten bezahlten Aufruf prüft `generate`:
+sauberer Arbeitsbaum (der Eintrag nennt genau den gelaufenen Code, ADR 0050); `preflight.json` liegt vor, nennt
+die Bedingung, ist nicht über dem Budget und hat sie nicht verworfen; die Generierungszeile der Schätzung für die
+Bedingung × `STRESS_COST_MARGIN` plus das bisher Ausgegebene bleibt unter `STRESS_BUDGET_USD`; das Modell hat dieselbe Erstellzeit wie dort; jede schon erzeugte Bedingung mit demselben Modell lief
+mit derselben Erstellzeit (`model_created`; sonst sind diese Sets neu zu erzeugen); das `source_sha256` des
+`explore_prefix`-Eintrags gleicht der Ausgabe des letzten `retrieve`-Eintrags des Hauptlaufs (fehlt sie, bricht
+`generate` ab); alle Bedingungen des schwachen Modells laufen mit demselben Modell.
+
+`preflight.json` (`config.STRESS_PREFLIGHT_FILE`, im Ordner der Sets; `explore.py --mode preflight` ersetzt es und
+benennt das vorige in `preflight.<Zeitpunkt>.json` um):
+`label` (`explorativ`), `time` (UTC, ISO 8601), `luna_changed`, `judge_changed`, `weak_model` (das schwache Modell
+oder das Ersatzmodell, das alle `mini-*`-Bedingungen verwenden), `estimate_usd` (mit Aufschlag), `budget_usd`
+(`STRESS_BUDGET_USD` zur Zeit der Prüfung), `over_budget` (`estimate_usd` > `budget_usd`: `prepare` und alle
+bezahlten Schritte verweigern), `dropped` (mit `--drop N` verworfene Bedingungen, die ersten N von
+`STRESS_DROP_ORDER`; sonst leer), `conditions` (ohne die verworfenen), `rerate_main_k5`, `created` (je Modell
+Erstellzeit im Hauptlauf und jetzt) und `estimate` (Zeilen je Bedingung, `raw_usd`, `total_usd`). Der übernommene
+`key_points`-Eintrag in `runs.jsonl` jedes Sets trägt zusätzlich `"copied_from": "main"`.
+
+`explore.py --mode rate --condition NAME` bewertet die Antworten des Sets allein mit dem Sprachmodell (dieselben
+Einstellungen, Prompts und Regeln wie `llm_rater.py`, Umfang `all`) und schreibt, in den Formaten des Hauptlaufs:
+`scoring_sheet.csv`, `scoring_key.csv`, `scoring_packet.md`, `scoring_items.jsonl` und einen `scaffold`-Eintrag
+(Blindgerüst, `evaluate_answers.scaffold`; Paket und Item-Datei wie im Hauptlauf nicht versioniert);
+`llm_rater/scoring_checks.csv`, `llm_rater/scoring_sheet.csv`, `llm_rater/llm_rater_journal.jsonl` und einen
+`llm_rater`-Eintrag; `scores.csv` im Format von `data/evaluation/llm_rater/scores.csv` (`SCORES_HEADER`, abgeleitet
+wie dort mit `hybrid.llm_scores`: jede Zeile des Bogens gleich dem, was ihre Prüfungen ergeben) und einen
+`explore_scores`-Eintrag (`inputs_sha256`: Bogen und Prüfungen des Sprachmodells, Schlüssel, Kernpunkte;
+`outputs_sha256`: `scores.csv`; `condition`, `rater` `llm`, `label` `explorativ`). Nur `mini-k5`, `luna-k5` und `main-k5` zusätzlich K0:
+`scoring_items_control.jsonl`, `scoring_sheet_control.csv` und `scaffold`-Eintrag über K0
+(`control_k0.scaffold_control`), `llm_rater/scoring_checks_control.csv`, `llm_rater/scoring_sheet_control.csv`,
+`llm_rater/llm_rater_control_journal.jsonl` und `llm_rater_control`-Eintrag, `scores_control.csv` und
+`summarise_control`-Eintrag (`hybrid.llm_control_scores`, wie `hybrid.py --mode summarise-control`).
+Die Kernpunkte gelten als eingefroren, wenn der übernommene `key_points`-Eintrag die `scoring_items.jsonl` des
+Hauptlaufs (unter `--root`, per Pfad, keine Kopie) und die `key_points.csv` des Sets so hasht, wie sie jetzt sind
+(`freeze_items_file`; Hauptlauf und Pilot-Sets prüfen weiter ihre eigene Item-Datei). Vor dem ersten bezahlten
+Aufruf prüft `rate`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; ein `generate`-Eintrag liegt vor
+und trägt Modell und Erstellzeit der Vorabprüfung (bei `main-k5` das `source_model_created` von
+`explore_main_answers`);
+der Richter hat die Erstellzeit der Vorabprüfung und jedes schon bewertete Set lief mit ihr; die Neuschätzung aus den
+Antwortlängen des Sets (`completion_tokens` in `generated_answers.csv` gegen den Mittelwert des Hauptlaufs) ×
+`config.STRESS_COST_MARGIN` plus das bisher Ausgegebene bleibt unter `config.STRESS_BUDGET_USD`. Ausgegeben ist
+die `cost_usd` aller Einträge der Sets und dazu jedes Journal, das kein Eintrag deckt (ein abgebrochener, nicht
+wiederholter Lauf; gedeckt heißt: ein Eintrag hasht das Journal in `outputs_sha256`, seine `cost_usd` zählt dann
+jede journalisierte Antwort, also nichts doppelt). Ein Schritt mit Eintrag läuft nach einem Abbruch nicht noch
+einmal; deckt der Eintrag seine Dateien nicht oder passt er nicht (etwa ein `llm_rater`-Eintrag mit anderem
+`scope`), bricht `rate` ab; ein fertig bewertetes Set wird verweigert.
+
+**Neubewertung der Zelle k = 5** (`config.STRESS_MAIN_K5_CONDITION` = `main-k5`): findet die Vorabprüfung den
+Richter seit dem Hauptlauf geändert, das Antwortmodell aber nicht (`rerate_main_k5`), gehört `main-k5` zu ihren
+Bedingungen. `prepare` legt das Set nur dann an (sonst Abbruch) und kopiert zusätzlich bytegleich
+`generated_answers.csv` (C1–C3), `generated_answers_control.csv` (K0 von `gpt-6-luna`) und `retrieved_results.csv`
+des Hauptlaufs, nachdem es geprüft hat, dass beide Antwortdateien die Ausgabe des letzten `generate`-Eintrags des
+Hauptlaufs sind. Statt `explore_prefix` steht in
+`runs.jsonl` ein Eintrag `explore_main_answers`: `inputs_sha256` wie bei `generate` (Fragen und Ground Truth des
+Sets, Chunk-Dateien), `outputs_sha256` (die drei Kopien), `condition`, `k`, `source_sha256` (die Dateien des
+Hauptlaufs nach Name) und `source_model_created` (Erstellzeit des Antwortmodells im Hauptlauf). Einen
+`generate`-Eintrag gibt es nicht; `generate` verweigert `main-k5`, das Blindgerüst prüft diesen Eintrag
+(`evaluate_answers.scaffold(answers_step=…)`, für K0 `control_k0.scaffold_control(answers_step=…)`). `rate`
+bewertet es wie jede Bedingung und dazu K0 wie in `mini-k5` (`scores_control.csv`), damit RAG gegen K0 für
+`gpt-6-luna` nie zwei Richter mischt. Solange `main-k5` fehlt,
+verweigert jeder Richter-Schritt jeder Bedingung (`explore_sets.require_main_k5`). Welche Datei die Zelle k = 5
+der Auswertung liefert, sagt `explore_sets.k5_cell_scores_file(preflight)`, für K0
+`explore_sets.k0_cell_scores_file(preflight)`, in dieser Rangfolge: bei geändertem Antwortmodell `luna-k5/scores.csv`
+und `luna-k5/scores_control.csv` (`luna-k5` erzeugt C1–C3 und K0 mit dem jetzigen `gpt-6-luna`, bewertet vom
+jetzigen Richter, auch wenn sich der Richter mitgeändert hat; dann gibt es kein `main-k5`); bei nur geändertem
+Richter `main-k5/scores.csv` und `main-k5/scores_control.csv`; sonst `data/evaluation/llm_rater/scores.csv` und
+`data/evaluation/scores_control.csv`. Letztere ist allein vom Sprachmodell bewertet (ADR 0051): `hybrid.py --mode
+summarise-control` leitet sie aus `llm_rater/scoring_sheet_control.csv` und `llm_rater/scoring_checks_control.csv`
+gegen `llm_rater/scores.csv` ab, und ihr `summarise_control`-Eintrag hasht genau diese Dateien.
+`prepare` ohne `--condition` legt die Bedingungen der gespeicherten Vorabprüfung an.
+
+`explore.py --mode ragas --condition NAME` bewertet die Antworten C1–C3 des Sets mit RAGAS (dieselben Einstellungen
+wie `ragas_eval.py`, Kontexte aus `sources`) und schreibt `ragas_scores.csv` im Format des Hauptlaufs (alle vier
+Spalten), `ragas_scores_journal.jsonl` und einen `ragas`-Eintrag. Gemessen werden nur die Metriken der Bedingung
+(`ragas_metrics`): `config.STRESS_RAGAS_ANSWER_METRICS` überall, `config.STRESS_RAGAS_CONTEXT_METRICS` nur in
+`luna-k1`, `luna-k3` und `main-k5` (dort alle vier, es ersetzt die RAGAS-Zelle k = 5) sowie in `luna-k5`, wenn auch
+der Richter sich geändert hat. Eine nicht gemessene Metrik ist eine leere Zelle mit `<Metrik>: nicht gemessen (ADR
+0052)` (`config.STRESS_RAGAS_NOT_MEASURED`) in `nan_reasons`; `nan_counts` zählt sie nicht. Bei einer Teilmenge hat
+der Eintrag zusätzlich `metrics` (die gemessenen) und `not_measured`, der Start des Journals `metrics`; dazu immer
+`condition` und `label` (`explorativ`), und `scores.csv` steht in `inputs_sha256`. Mit den Standardwerten schreibt
+`ragas_eval.py` Datei, Journal und Eintrag unverändert; der Hauptlauf verweigert die Parameter der Sets. Vor dem
+ersten bezahlten Aufruf prüft `ragas`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; der Eintrag der
+Antworten (`generate`, bei `main-k5` `explore_main_answers`: er muss Antworten und Rangliste als Ausgaben so hashen,
+wie sie jetzt sind, und Modell und Erstellzeit der Vorabprüfung tragen) und der `explore_scores`-Eintrag über die jetzige `scores.csv` liegen vor (RAGAS nach der
+Bewertung, statt des Hinweises der Pilot-Sets); `main-k5` ist angelegt, wenn der Richter sich geändert hat; der
+RAGAS-Richter hat die Erstellzeit der Vorabprüfung und jedes schon mit RAGAS bewertete Set lief mit ihr; die
+Neuschätzung (`explore_sets.ragas_estimate`, nur für die noch nicht journalisierten Antworten) × Aufschlag plus das
+bisher Ausgegebene bleibt unter `config.STRESS_BUDGET_USD`. Ein Neustart nimmt jede journalisierte Bewertung und ruft
+die API für keine davon; eine vorhandene `ragas_scores.csv` wird verweigert.
 
 ## Pilot-Sets
 
@@ -796,7 +924,7 @@ und alles, was Jonas schreibt oder entscheidet.
 | `output/tables/*.tex`, `output/analysis.json`, `output/second_rater_disagreements.csv`, `output/intra_rater_disagreements.csv`, `output/llm_rater_disagreements.csv` | Tabellen, Kennzahlen und Abweichungslisten der Auswertung | [Auswertung](#auswertung-output), [Zweitbewertung](#zweitbewertung) | versioniert (nicht in `.gitignore`) |
 | `output/figures/*.pdf` | Abbildungen der Auswertung | [Auswertung](#auswertung-output) | versioniert (Ausnahme von `*.pdf`) |
 | `output/explore/` | explorative Tabellen, Abbildungen und `explore.json` ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert wie `output/`; `.gitignore` nimmt `output/explore/figures/*.pdf` von `*.pdf` aus |
-| `data/explore/<Bedingung>/` | Set-Ordner des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | geplant: wie `data/pilot/**/` |
+| `data/explore/<Bedingung>/` | Set-Ordner des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie in `data/evaluation/`: das Blindgerüst baut sie neu, sein Eintrag hasht sie) |
 | `data/corpus_probe/docs/`, `probes/`, `sources/`, `questions/*-sections.json` | nachgebaute Seiten, Proben mit Abschnittstext, Klone der Kandidaten | [Korpusauswahl](corpus-selection.md#dateien-und-befehle) | ignoriert; übrige Dateien in `data/corpus_probe/` versioniert |
 | `*.pdf` | erzeugte Dokumente | – | ignoriert, außer `output/figures/*.pdf` (siehe oben) |
 | `.env`, `.venv/`, `venv/`, `env/`, `__pycache__/`, `*.py[cod]`, `*.pyo`, `.vscode/`, `.DS_Store` | Geheimnisse, Umgebung, Editor | – | ignoriert |
