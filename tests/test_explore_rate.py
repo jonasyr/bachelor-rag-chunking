@@ -22,6 +22,7 @@ from config import (
     GENERATED_ANSWERS_FILE,
     GENERATION_RUNS_FILE,
     KEY_POINTS_FILE,
+    LLM_MODEL,
     LLM_RATER_DIR_NAME,
     LLM_RATER_MODEL,
     PILOT_RUNS_FILE_NAME,
@@ -514,3 +515,51 @@ def test_spent_counts_superseded_sets_kept_below_the_sets_folder(sets, main_root
     aside.parent.mkdir()
     (sets / "mini-k1").rename(aside)
     assert explore_sets.spent_usd(sets) == pytest.approx(spent)
+
+
+def test_rate_restart_budgets_only_the_unjournaled_answers(sets, main_root, monkeypatch):  # noqa: F811
+    generated("luna-k1", sets, main_root)
+    full = explore_sets.rater_estimate("luna-k1", sets, main_root)
+
+    class StopsAfterTwo(FakeJudge):
+        def create(self, **request):
+            if "response_format" in request and len(self.judged) == 2:
+                raise ConnectionError("network down")
+            return super().create(**request)
+
+    with pytest.raises(ConnectionError):
+        rate("luna-k1", sets, main_root, StopsAfterTwo())
+    rest = explore_sets.rater_estimate("luna-k1", sets, main_root)
+    assert 0 < rest < full
+    spent = explore_sets.spent_usd(sets)
+    budget = spent + rest * STRESS_COST_MARGIN * 1.01
+    assert budget < spent + full * STRESS_COST_MARGIN
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", budget)
+    _, client = rate("luna-k1", sets, main_root)
+    assert len(client.judged) == QUESTIONS * len(STRATEGY_IDS) - 2
+
+
+def _refresh_luna(sets_dir):
+    """A preflight rerun after the Luna alias moved: the stored snapshot of LLM_MODEL changes."""
+    pre = preflight_of(sets_dir)
+    pre["created"][LLM_MODEL]["now"] = "2030-01-01T00:00:00+00:00"
+    (sets_dir / STRESS_PREFLIGHT_FILE.name).write_text(json.dumps(pre), encoding="utf-8")
+
+
+def test_rate_refuses_answers_of_another_snapshot_than_the_preflight(sets, main_root):  # noqa: F811
+    generated("luna-k1", sets, main_root)
+    _refresh_luna(sets)
+    client = FakeJudge()
+    with pytest.raises(RuntimeError, match="luna-k1") as error:
+        rate("luna-k1", sets, main_root, client)
+    assert "regenerate" in str(error.value)
+    assert client.judged == [] and client.log == []
+
+
+def test_main_k5_refuses_copied_answers_of_another_snapshot(judge_sets, main_root):  # noqa: F811
+    explore_sets.prepare(MAIN_K5, main_root, judge_sets)
+    _refresh_luna(judge_sets)
+    client = changed_client()
+    with pytest.raises(RuntimeError, match=MAIN_K5):
+        explore.rate_condition(MAIN_K5, client=client, sets_dir=judge_sets, root=main_root)
+    assert client.judged == []

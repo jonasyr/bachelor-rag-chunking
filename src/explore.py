@@ -222,13 +222,15 @@ def generate_condition(
     `generate.pilot_paths`); return the number of answers. Model, reasoning effort, seed,
     price, k, K0 and fingerprint policy come from the condition of the stored preflight
     (`explore_sets.generation_condition`, checked before any paid call); then the cost gate:
-    the condition's generation row of the estimate (`explore_sets.generation_estimate`, the
-    whole set even on a restart: an upper bound) must fit (`require_budget`). The ranking is
+    the condition's generation row of the estimate (`explore_sets.generation_estimate`) for the
+    answers its journal does not hold yet must fit (`require_budget`; the journaled ones are in
+    `spent_usd`). The ranking is
     the set's prefix of the main top-k (`explore_prefix`), the chunk files those below `root`."""
     cond = explore_sets.generation_condition(name, sets_dir, root, client)
-    explore_sets.require_budget(
-        explore_sets.generation_estimate(cond, root), sets_dir, f"{name}: Generierung"
+    pending = explore_sets.generation_estimate(  # journaled answers are spent, not planned
+        cond, root, done=explore_sets.generation_done(sets_dir / name)
     )
+    explore_sets.require_budget(pending, sets_dir, f"{name}: Generierung")
     model = cond["model"]
     paths: dict[str, Any] = generate.pilot_paths(sets_dir / name) | {"legacy_retrieval": False}
     return generate.generate(

@@ -409,3 +409,25 @@ def test_generate_checks_the_budget_before_the_paid_call(sets, main_root, monkey
     assert not (sets / "mini-k5" / GENERATED_ANSWERS_FILE.name).exists()
     monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", spent + needed * 1.01)
     gen("mini-k5", sets, main_root)  # just within the budget: runs
+
+
+def test_restart_budgets_only_the_unjournaled_answers(sets, main_root, monkeypatch):  # noqa: F811
+    """After a stop, spent_usd charges the journaled answers; the gate of the restart plans
+    only the rest, so a budget that covers just the remainder lets it finish."""
+    cond = explore_sets.CONDITIONS["mini-k5"]
+    full = explore_sets.generation_estimate(cond, main_root)
+    with pytest.raises(ConnectionError):
+        gen("mini-k5", sets, main_root, FakeOpenAI(fail_at=4))  # three answers journaled
+    done = explore_sets.generation_done(sets / "mini-k5")
+    assert len(done) == 3
+    rest = explore_sets.generation_estimate(cond, main_root, done=done)
+    assert 0 < rest < full
+    assert explore_sets.generation_estimate(cond, main_root, done=set()) == pytest.approx(full)
+    spent = explore_sets.spent_usd(sets)
+    assert spent > 0  # the journaled answers are charged as spent
+    margin = explore_sets.STRESS_COST_MARGIN
+    budget = spent + rest * margin * 1.01
+    assert budget < spent + full * margin  # the whole condition again would not fit
+    monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", budget)
+    _, client = gen("mini-k5", sets, main_root)
+    assert len(client.requests) == QUESTIONS * (len(KEYS) + 1) - 3  # C1-C3 and K0, minus paid

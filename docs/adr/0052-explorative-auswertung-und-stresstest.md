@@ -153,8 +153,9 @@ Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-s
   ersten bezahlten Aufruf neu, aus den tatsächlichen Antwortlängen des Sets (`completion_tokens` in
   `generated_answers.csv`), und bricht ab, wenn die Neuschätzung × `config.STRESS_COST_MARGIN` plus das bisher
   Ausgegebene das Budget übersteigt. Vor jeder Generierung gilt dieselbe Prüfung mit der Generierungszeile der
-  Schätzung für diese Bedingung (`explore_sets.generation_estimate`; nach einem Abbruch wieder für das ganze Set, also
-  eine Obergrenze). Ausgegeben ist die `cost_usd` aller Laufeinträge der Sets und jedes Journal ohne deckenden Eintrag
+  Schätzung für diese Bedingung (`explore_sets.generation_estimate`). Nach einem Abbruch planen Generierung und
+  Bewerter nur die Antworten, die ihr Journal noch nicht hält (`generation_done`, `rater_done`; RAGAS anteilig nach den
+  offenen Zeilen): die journalisierten sind schon im Ausgegebenen, nichts zählt doppelt. Ausgegeben ist die `cost_usd` aller Laufeinträge der Sets und jedes Journal ohne deckenden Eintrag
   (ein abgebrochener Lauf), nichts doppelt.
 - **Grenzen der Kostenprüfung:** Die Prüfung steht vor einem Schritt, nicht in ihm. Ein einzelner Schritt kann seine
   Schätzung deshalb um bis zur Marge überschreiten, bevor die nächste Prüfung das sieht; das Budget ist eine Grenze für
@@ -196,7 +197,10 @@ Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-s
   Solange der Richter geändert und `main-k5` nicht angelegt ist, verweigert jeder Richter-Schritt. Jede Bedingung mit
   demselben Modell muss mit derselben Erstellzeit laufen; sonst verweigern die Schritte, damit kein Vergleich zwei
   Modellstände mischt. Die Auswertung prüft das bei der Generierung erneut über alle Sets (und gegen die Erstellzeit
-  der Vorabprüfung), weil sie die Sets so liest, wie sie jetzt liegen. K0 wird immer mit dem Stand bewertet, der auch die RAG-Zellen bewertet.
+  der Vorabprüfung), weil sie die Sets so liest, wie sie jetzt liegen. Vor `rate` und `ragas` muss zudem der Eintrag,
+  der die Antworten des Sets erzeugt hat (`generate`; bei `main-k5` `source_model_created` von
+  `explore_main_answers`), Modell und Erstellzeit der aktuellen Vorabprüfung tragen; sonst verweigern beide und nennen
+  das neu zu erzeugende Set, nichts wird bewertet. K0 wird immer mit dem Stand bewertet, der auch die RAG-Zellen bewertet.
 - **Fingerabdruck:** Die Ausnahme oben gilt nur für Bedingungen des schwachen Modells (`strict_fingerprint` aus);
   ihr Laufeintrag zählt die Antworten je gemeldetem `system_fingerprint` (`system_fingerprints`). Für `gpt-6-luna`
   bricht ein Wechsel weiter ab.

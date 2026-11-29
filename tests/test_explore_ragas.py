@@ -405,3 +405,16 @@ def test_luna_k5_generates_and_rates_its_own_k0(main_root, tmp_path):  # noqa: F
     done = explore.rate_condition(LUNA, client=client, sets_dir=out, root=main_root)
     assert done["control_answers"] == QUESTIONS and len(client.judged) == ROWS + QUESTIONS
     assert (out / LUNA / SCORES_CONTROL_FILE.name).exists()
+
+
+def test_ragas_refuses_answers_of_another_snapshot_than_the_preflight(sets, main_root):  # noqa: F811
+    generated("luna-k1", sets, main_root)
+    rate("luna-k1", sets, main_root)
+    pre = preflight_of(sets)
+    pre["created"][LLM_MODEL]["now"] = "2030-01-01T00:00:00+00:00"
+    (sets / "preflight.json").write_text(json.dumps(pre), encoding="utf-8")
+    scorers = Scorers()
+    with pytest.raises(RuntimeError, match="luna-k1") as error:
+        ragas("luna-k1", sets, main_root, scorers)
+    assert "regenerate" in str(error.value)
+    assert scorers.samples == []

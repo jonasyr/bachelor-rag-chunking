@@ -813,7 +813,9 @@ wie dort mit `hybrid.llm_scores`: jede Zeile des Bogens gleich dem, was ihre Pr�
 Die Kernpunkte gelten als eingefroren, wenn der übernommene `key_points`-Eintrag die `scoring_items.jsonl` des
 Hauptlaufs (unter `--root`, per Pfad, keine Kopie) und die `key_points.csv` des Sets so hasht, wie sie jetzt sind
 (`freeze_items_file`; Hauptlauf und Pilot-Sets prüfen weiter ihre eigene Item-Datei). Vor dem ersten bezahlten
-Aufruf prüft `rate`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; ein `generate`-Eintrag liegt vor;
+Aufruf prüft `rate`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; ein `generate`-Eintrag liegt vor
+und trägt Modell und Erstellzeit der Vorabprüfung (bei `main-k5` das `source_model_created` von
+`explore_main_answers`);
 der Richter hat die Erstellzeit der Vorabprüfung und jedes schon bewertete Set lief mit ihr; die Neuschätzung aus den
 Antwortlängen des Sets (`completion_tokens` in `generated_answers.csv` gegen den Mittelwert des Hauptlaufs) ×
 `config.STRESS_COST_MARGIN` plus das bisher Ausgegebene bleibt unter `config.STRESS_BUDGET_USD`. Ausgegeben ist
@@ -859,7 +861,7 @@ der Eintrag zusätzlich `metrics` (die gemessenen) und `not_measured`, der Start
 `ragas_eval.py` Datei, Journal und Eintrag unverändert; der Hauptlauf verweigert die Parameter der Sets. Vor dem
 ersten bezahlten Aufruf prüft `ragas`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; der Eintrag der
 Antworten (`generate`, bei `main-k5` `explore_main_answers`: er muss Antworten und Rangliste als Ausgaben so hashen,
-wie sie jetzt sind) und der `explore_scores`-Eintrag über die jetzige `scores.csv` liegen vor (RAGAS nach der
+wie sie jetzt sind, und Modell und Erstellzeit der Vorabprüfung tragen) und der `explore_scores`-Eintrag über die jetzige `scores.csv` liegen vor (RAGAS nach der
 Bewertung, statt des Hinweises der Pilot-Sets); `main-k5` ist angelegt, wenn der Richter sich geändert hat; der
 RAGAS-Richter hat die Erstellzeit der Vorabprüfung und jedes schon mit RAGAS bewertete Set lief mit ihr; die
 Neuschätzung (`explore_sets.ragas_estimate`, nur für die noch nicht journalisierten Antworten) × Aufschlag plus das

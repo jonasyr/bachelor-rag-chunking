@@ -56,6 +56,7 @@ from config import (
     EXPLORE_DIR,
     GENERATED_ANSWERS_CONTROL_FILE,
     GENERATED_ANSWERS_FILE,
+    GENERATION_JOURNAL_FILE,
     GENERATION_RUNS_FILE,
     GROUND_TRUTH_FILE,
     KEY_POINTS_FILE,
@@ -63,6 +64,9 @@ from config import (
     LLM_MODEL,
     LLM_PRICE_INPUT_PER_MTOK,
     LLM_PRICE_OUTPUT_PER_MTOK,
+    LLM_RATER_CONTROL_JOURNAL_FILE_NAME,
+    LLM_RATER_DIR_NAME,
+    LLM_RATER_JOURNAL_FILE_NAME,
     LLM_RATER_MODEL,
     LLM_RATER_SCORES_FILE,
     LLM_REASONING_EFFORT,
@@ -79,6 +83,7 @@ from config import (
     ROOT,
     SCORES_CONTROL_FILE,
     SCORES_FILE,
+    SCORING_KEY_FILE,
     STRATEGY_IDS,
     STRESS_BUDGET_USD,
     STRESS_COST_MARGIN,
@@ -100,6 +105,7 @@ from config import (
     TOP_K,
 )
 from embed import load_jsonl
+from evaluate_answers import KEY_HEADER
 from evaluate_retrieval import ranked_results
 from generate import ANSWERS_HEADER, created_iso
 from prompt import closed_book_messages, messages
@@ -558,6 +564,7 @@ def rating_condition(
             f"{sets_dir / name} has no {cond['answers_step']} record: run `uv run python "
             f"src/explore.py --mode generate --condition {name}` first"
         )
+    require_current_answers(pre, name, cond, sets_dir)
     require_main_k5(pre, sets_dir)
     now = created_iso(_lookup(client, LLM_RATER_MODEL))
     then = pre["created"].get(LLM_RATER_MODEL, {}).get("now")
@@ -580,6 +587,28 @@ def rating_condition(
             "was judged by another one; restart the stress test (ADR 0052)"
         )
     return cond
+
+
+def require_current_answers(pre: dict, name: str, cond: dict, sets_dir: Path) -> None:
+    """Refuse a judge step on answers the stored preflight no longer covers: the record that
+    made the set's answers (`generate`, or `explore_main_answers` for main-k5 with the main
+    generation's `source_model_created`) must name the condition's model and the creation
+    time the preflight saw for it. A preflight rerun after the model moved thus stops `rate`
+    and `ragas` on sets generated before, instead of judging a stale snapshot."""
+    record = latest_run(sets_dir / name / PILOT_RUNS_FILE_NAME, cond["answers_step"], EXPERIMENT)
+    model = cond["model"]
+    if cond["answers_step"] == MAIN_ANSWERS_STEP:
+        got_model, got = model, (record or {}).get("source_model_created")
+    else:
+        got_model, got = (record or {}).get("model"), (record or {}).get("model_created")
+    want = pre["created"].get(model, {}).get("now")
+    if got_model != model or got is None or got != want:
+        raise RuntimeError(
+            f"{sets_dir / name}: its answers come from {got_model} created {got}, the "
+            f"preflight of {pre.get('time')} saw {model} created {want}: regenerate {name} "
+            f"(move the set into {STRESS_SUPERSEDED_DIR_NAME}/ of the sets folder and prepare "
+            "it again); nothing was judged (model-change rule, ADR 0052)"
+        )
 
 
 def require_main_k5(pre: dict, sets_dir: Path = EXPLORE_DIR) -> None:
@@ -661,6 +690,7 @@ def ragas_condition(
             f"{sets_dir / name} has no {cond['answers_step']} record: run `uv run python "
             f"src/explore.py --mode generate --condition {name}` first"
         )
+    require_current_answers(pre, name, cond, sets_dir)
     require_main_k5(pre, sets_dir)
     now = created_iso(_lookup(client, RAGAS_JUDGE_MODEL))
     then = pre["created"].get(RAGAS_JUDGE_MODEL, {}).get("now")
@@ -831,26 +861,58 @@ def _generation_inputs(root: Path) -> tuple[list[dict], dict[str, int], int]:
     return answers, k0, extra
 
 
+def _journal_items(journal: Path) -> list[dict]:
+    """The `item` entries of an API journal (ADR 0050); a torn last line is no item (that
+    answer is asked again, as `journal.Journal` and `_journal_usd` treat it)."""
+    if not journal.exists():
+        return []
+    items = []
+    for line in journal.read_text(encoding="utf-8").splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            break
+        if entry.get("kind") == "item":
+            items.append(entry)
+    return items
+
+
+def generation_done(set_dir: Path) -> set[tuple[str, str]]:
+    """(question, strategy) of every answer the set's generation journal holds: paid, and
+    charged by `spent_usd` until the run record covers the journal."""
+    journal = set_dir / GENERATION_JOURNAL_FILE.name
+    return {(e["question_id"], e["strategy"]) for e in _journal_items(journal)}
+
+
 def generation_estimate(
-    cond: dict, root: Path = ROOT, inputs: tuple[list[dict], dict[str, int], int] | None = None
+    cond: dict,
+    root: Path = ROOT,
+    inputs: tuple[list[dict], dict[str, int], int] | None = None,
+    done: set[tuple[str, str]] = frozenset(),
 ) -> float:
     """USD (no margin) of generating condition `cond`, the generation row of `estimate`: per
     answer of the main run (prompt P, question q) the fixed part F = K0 prompt tokens of q + the
     extra tokens of the RAG prompt, context = P - F, prompt F + context x k / TOP_K (rounded
     up); every completion at LLM_MAX_TOKENS; K0 (closed-book) at its main prompt tokens; a
-    condition of copied answers (main-k5) generates nothing."""
+    condition of copied answers (main-k5) generates nothing. Answers in `done` (question,
+    strategy; `generation_done` of a stopped run) are left out: they are paid and counted as
+    spent already."""
     if cond["answers_step"] != "generate":
         return 0.0
     answers, k0, extra = inputs or _generation_inputs(root)
-    total = 0
+    prompt = completion = 0
     for r in answers:
+        if (r["question_id"], r["strategy"]) in done:
+            continue
         p = int(r["prompt_tokens"])
         fixed = min(p, k0[r["question_id"]] + extra)
-        total += fixed + math.ceil((p - fixed) * cond["k"] / TOP_K)
-    usd = _cost(total, len(answers) * LLM_MAX_TOKENS, cond["price"])
+        prompt += fixed + math.ceil((p - fixed) * cond["k"] / TOP_K)
+        completion += LLM_MAX_TOKENS
     if cond["with_control"]:
-        usd += _cost(sum(k0.values()), len(k0) * LLM_MAX_TOKENS, cond["price"])
-    return usd
+        pending = [t for q, t in k0.items() if (q, K0) not in done]
+        prompt += sum(pending)
+        completion += len(pending) * LLM_MAX_TOKENS
+    return _cost(prompt, completion, cond["price"])
 
 
 def estimate(conds: dict[str, dict], root: Path = ROOT) -> dict:
@@ -902,17 +964,33 @@ def _length_factors(set_file: Path, main_file: Path) -> tuple[list[int], float]:
     return _completion_tokens(set_file), sum(main) / len(main)
 
 
-def _rater_part_usd(set_file: Path, main_file: Path, root: Path, step: str, strategy: str) -> float:
+def _rater_part_usd(
+    set_file: Path,
+    main_file: Path,
+    root: Path,
+    step: str,
+    strategy: str,
+    done: set[tuple[str, str]] = frozenset(),
+) -> float:
     """Judge cost of rating the answers of `set_file`: per answer the main run's judge tokens
     (record `step`), the prompt longer or shorter by the answer's length over the main mean,
     the completion (reasoning grows with what it checks) scaled up, never down, by that ratio.
-    The excerpts stay those of the main run (a prefix of its top-k: never more)."""
+    The excerpts stay those of the main run (a prefix of its top-k: never more). Answers in
+    `done` (question, strategy: judged in the journal of a stopped run, paid and counted as
+    spent) are left out."""
     record = latest_run(_at(GENERATION_RUNS_FILE, root), step, strategy)
     if record is None:
         raise RuntimeError(f"the main run has no {step} record")
     n = record["answers"]
     prompt, completion = record["prompt_tokens"] / n, record["completion_tokens"] / n
-    lengths, main_mean = _length_factors(set_file, _at(main_file, root))
+    if not set_file.exists():
+        raise RuntimeError(f"{set_file} not found: generate the condition first")
+    main = _completion_tokens(_at(main_file, root))
+    main_mean = sum(main) / len(main)
+    rows = read_rows(set_file, "answers", ANSWERS_HEADER, [], False)
+    lengths = [
+        int(r["completion_tokens"]) for r in rows if (r["question_id"], r["strategy"]) not in done
+    ]
     p = sum(prompt + a - main_mean for a in lengths)
     c = sum(completion * max(1.0, a / main_mean) for a in lengths)
     return _judge(max(p, 0.0), c)
@@ -928,15 +1006,39 @@ def rater_estimate(
     cond = known_conditions()[name]
     set_dir = sets_dir / name
     total = 0.0
+    done = rater_done(set_dir)
     if control is not True:
         set_file = set_dir / GENERATED_ANSWERS_FILE.name
-        total += _rater_part_usd(set_file, GENERATED_ANSWERS_FILE, root, "llm_rater", EXPERIMENT)
+        total += _rater_part_usd(
+            set_file, GENERATED_ANSWERS_FILE, root, "llm_rater", EXPERIMENT, done
+        )
     if control is True or (control is None and cond["with_control"]):
         set_file = set_dir / GENERATED_ANSWERS_CONTROL_FILE.name
         total += _rater_part_usd(
-            set_file, GENERATED_ANSWERS_CONTROL_FILE, root, "llm_rater_control", K0
+            set_file, GENERATED_ANSWERS_CONTROL_FILE, root, "llm_rater_control", K0, done
         )
     return total
+
+
+def rater_done(set_dir: Path) -> set[tuple[str, str]]:
+    """(question, strategy) of every answer the set's LLM-rater journals hold (paid, charged by
+    `spent_usd` until a record covers them): C1-C3 by the blind code through the set's
+    scoring_key.csv, K0 by the question of each item."""
+    out = set_dir / LLM_RATER_DIR_NAME
+    codes = {e["code"] for e in _journal_items(out / LLM_RATER_JOURNAL_FILE_NAME)}
+    done = set()
+    if codes:
+        key = read_rows(
+            set_dir / SCORING_KEY_FILE.name, "scoring key", KEY_HEADER, KEY_HEADER, False
+        )
+        done = {(r["question_id"], r["strategy"]) for r in key if r["code"] in codes}
+        if len(done) != len(codes):
+            raise RuntimeError(
+                f"{out / LLM_RATER_JOURNAL_FILE_NAME} holds codes that "
+                f"{set_dir / SCORING_KEY_FILE.name} does not know"
+            )
+    control = _journal_items(out / LLM_RATER_CONTROL_JOURNAL_FILE_NAME)
+    return done | {(e["question_id"], K0) for e in control}
 
 
 def ragas_estimate(
