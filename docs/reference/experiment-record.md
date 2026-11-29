@@ -155,9 +155,23 @@ Verfahren: [ADR 0051](../adr/0051-hybride-bewertung.md), Ablauf:
 | Jonas | 24 Fragen × C1–C3 = 72 Antworten |
 | Sprachmodell | alle 144 Antworten C1–C3 (`llm_rater.py`) und 48 Antworten K0 (`llm_rater.py --control`) |
 | Wiederholung | entfällt (ADR 0051) |
+| Eigene Bewertung | 72 von 72 Antworten, keine Werte außerhalb der 24 Fragen; committet 29.11.2026 (Commit `62b0bf2`) |
+| Sprachmodell C1–C3 | 27.11.2026, `gpt-6-sol`, Effort `none`, Temperatur 0, Seed 20261117, Regelversion `2026-10-20`; 144 Antworten; Code-Commit `97a62cd`, sauber; 1 Sitzung, 0 Abbrüche, 0 HTTP-Fehler; Modellobjekt erstellt 14.09.2026, 17:12:17 UTC; 441.454 Prompt-, 13.270 Antwort-Tokens, 1,016 USD (Commit `96ebf3f`) |
+| Sprachmodell K0 | 29.11.2026, gleiche Einstellungen; 48 Antworten; Code-Commit `6d61be0`, sauber; 1 Sitzung, 0 Abbrüche, 0 HTTP-Fehler; 32.724 Prompt-, 4.518 Antwort-Tokens, 0,111 USD (Commit `2a349ba`) |
+| Zusammenführen | 29.11.2026, `hybrid.py --mode summarise`: 72 Antworten `human`, 72 `llm` (Commit `6d61be0`); K0 mit `--mode summarise-control` (Commit `2a349ba`) |
+| RAGAS | 29.11.2026, Richter `gpt-6-sol`, Embeddings `text-embedding-3-large`, RAGAS 0.4.3; 144 Zeilen, keine NaN; 2 Sitzungen, 1 Abbruch (unten), 0 HTTP-Fehler, 1.584 API-Aufrufe; 2.459.055 Prompt-, 149.335 Antwort-Tokens, 6,412 USD; Code-Commit des Abschlusses `5ea5d6f` (Commit `b4d6851`) |
+| Auswertung | 29.11.2026, `analyse.py` (Commit `d11965f`); Tabellen `agreement` und `agreement_intra` entfallen (ADR 0051) |
 
-Bewertung, Läufe des Sprachmodells mit Kosten, Zusammenführen und Übereinstimmung werden hier eingetragen, sobald sie
-gelaufen sind.
+Abweichungen vom Ablauf:
+
+- **Reihenfolge Sprachmodell:** `llm_rater.py` lief am 27.11.2026 nach 36 der 72 eigenen Antworten (den 12
+  Stichprobenfragen), nicht erst nach allen 72, wie es [Experiment durchführen](../how-to/run-the-experiment.md#hybride-bewertung-ohne-zweite-person)
+  vorsieht. Die Blindheit bleibt gewahrt: Jonas sah bis zum Abschluss seiner 72 Antworten keine Werte des Sprachmodells
+  (Fortschritt nur als Anzahl), und das Sprachmodell sieht keine Werte von Jonas.
+- **RAGAS-Abbruch:** Der erste Lauf bewertete alle 144 Antworten und brach danach an der Bereichsprüfung ab, weil
+  Response Relevancy für Q034/C1 `1.0000000000000002` lieferte (Rundung der Gleitkommarechnung). Korrigiert mit
+  PR #74 ([ADR 0047, Nachtrag 29.11.2026](../adr/0047-ragas-als-triangulation.md#nachtrag-29112026-rundung-an-den-grenzen));
+  der Neustart nahm alle Bewertungen aus dem Journal, ohne den Richter erneut zu rufen.
 
 ## Pilot e2e (19./20.10.2026)
 

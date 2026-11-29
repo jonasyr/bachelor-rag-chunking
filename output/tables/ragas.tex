@@ -1,0 +1,15 @@
+\begin{table}[htbp]
+\caption{RAGAS-Bewertung je Strategie}
+\label{tab:ragas}
+\begin{tabular}{lrrrr}
+\toprule
+Metrik & C1 & C2 & C3 & Kendalls W \\
+\midrule
+Faithfulness & 0,82 & 0,91 & 0,92 & 0,08 \\
+Response Relevancy & 0,71 & 0,70 & 0,70 & 0,01 \\
+Context Precision & 0,62 & 0,61 & 0,61 & 0,01 \\
+Context Recall & 0,72 & 0,74 & 0,72 & 0,01 \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Mittelwerte der RAGAS-Metriken von 0 bis 1 über die Fragen mit Wert. Kein NaN der Metrik. Kendalls W über die Fragen mit Wert in allen Strategien (mindestens 48), deskriptiv, ohne p-Werte. RAGAS ist eine zweite Sicht neben der regelbasierten Bewertung.}
+\end{table}

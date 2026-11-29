@@ -1,0 +1,23 @@
+\begin{table}[htbp]
+\caption{Aufwand und Kosten je Strategie}
+\label{tab:efficiency}
+\begin{tabular}{lrrrrr}
+\toprule
+Kennzahl & C1 & C2 & C3 & K1 & K0 \\
+\midrule
+Chunks & 529 & 642 & 667 & 697 & -- \\
+Chunklänge (Median, Tokens) & 500 & 500 & 283 & 375 & -- \\
+Chunklänge (Mittel, Tokens) & 473,3 & 480,7 & 375,4 & 359,2 & -- \\
+Kontext@5 (Tokens) & 2361,8 & 2406,3 & 1986,7 & 1822,6 & -- \\
+Indexgröße (MB) & 6,50 & 7,89 & 8,20 & 8,56 & -- \\
+Embedding-Tokens & 250380 & 308580 & 250380 & 250379 & -- \\
+Embedding-Kosten (USD) & 0,03255 & 0,04011 & 0,03255 & 0,03255 & -- \\
+Prompt-Tokens je Antwort & 2509 & 2552 & 2129 & -- & 71 \\
+Antwort-Tokens je Antwort & 87 & 87 & 85 & -- & 52 \\
+Kosten je Antwort (USD) & 0,00029 & 0,00030 & 0,00026 & -- & 0,00003 \\
+Gesamtwert der Antwort & 1,73 & 1,76 & 1,77 & -- & 1,04 \\
+R@5 & 0,71 & 0,69 & 0,69 & 0,65 & -- \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Ohne zusammengefasste Kennzahl. Indexgröße und Embedding einmalig, Generierung je Antwort; K1 nur Retrieval, K0 nur Generierung.}
+\end{table}

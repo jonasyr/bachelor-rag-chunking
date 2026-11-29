@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\caption{Tests und Effektstärken der Strategien C1 bis C3}
+\label{tab:tests}
+\begin{tabular}{lrrrrr}
+\toprule
+Vergleich & Statistik & p & p (Holm) & Effekt & Median-Differenz \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{R@5}} \\
+Friedman & 0,41 & 0,814 & 1,000 & W = 0,00 & -- \\
+\addlinespace
+\multicolumn{6}{@{}l}{\textit{MRR}} \\
+Friedman & 1,46 & 0,482 & 1,000 & W = 0,02 & -- \\
+\addlinespace
+\multicolumn{6}{@{}l}{\textit{Gesamtwert}} \\
+Friedman & 0,83 & 0,661 & 1,000 & W = 0,01 & -- \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Konfirmatorisch (Testplan vor dem Hauptlauf), Signifikanzniveau 0,05. Friedman-Test je Hauptmetrik mit Holm-Korrektur über die Hauptmetriken; paarweise Wilcoxon-Tests nur bei signifikantem Gesamttest, Holm-korrigiert über alle Paare. Effekt: Kendalls W bzw. r; Median-Differenz jeweils erste minus zweite Strategie. Übrige Maße deskriptiv in einer eigenen Tabelle.}
+\end{table}
