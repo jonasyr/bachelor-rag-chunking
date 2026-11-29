@@ -167,3 +167,18 @@ def test_load_inputs_checks_vectors_before_ranking(monkeypatch, tmp_path):
         tmp_path / f.relative_to(ROOT)
         for f in (config.QUESTIONS_FILE, config.GROUND_TRUTH_FILE, config.SECTIONS_FILE)
     ]
+
+
+def test_llm_scores_come_only_from_the_checked_frame(tmp_path):
+    """A stale llm_rater/scores.csv without a valid hybrid_summarise record is never read: the
+    LLM-only scores come from AnalysisData.scores_llm, which load() fills only after
+    hybrid.require_summarise checked them."""
+    import types
+
+    import pandas as pd
+
+    stale = types.SimpleNamespace(scores_llm=None)
+    assert explore.llm_score_map(stale) is None
+    frame = pd.DataFrame([{"question_id": "Q001", "strategy": "C1", "total_score": "2"}])
+    checked = types.SimpleNamespace(scores_llm=frame)
+    assert explore.llm_score_map(checked) == explore._score_map(frame.to_dict("records"))

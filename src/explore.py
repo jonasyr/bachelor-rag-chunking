@@ -38,7 +38,6 @@ from config import (
     TABLES_DIR,
 )
 from embed import load_jsonl
-from evaluate_answers import read_scores
 from explore_retrieval import Rankings, load_wanted, rankings
 from run_log import require_run
 
@@ -93,6 +92,13 @@ def rank_all(
     return rankings(chunk_files, vector_files, query_file, qids, max(total.values())), total
 
 
+def llm_score_map(data: analysis_data.AnalysisData) -> dict[str, dict[str, float]] | None:
+    """The LLM-only scores, only as AnalysisData exposes them after hybrid.require_summarise
+    checked their hashes and completeness; a stale llm_rater/scores.csv is never read."""
+    frame = data.scores_llm
+    return None if frame is None else _score_map(frame.to_dict("records"))
+
+
 def _score_map(rows: list[dict]) -> dict[str, dict[str, float]]:
     """strategy -> question -> total_score of the experiment strategies."""
     out: dict[str, dict[str, float]] = {s: {} for s in STRATEGY_IDS}
@@ -124,14 +130,13 @@ def load_inputs(root: Path) -> dict:
         catalogue,
     )
     ranked, total = rank_all(chunk_files, vector_files, query_file, qids)
-    llm_file = paths["llm_scores_file"]
     return {
         "ranked": ranked,
         "wanted": wanted,
         "total": total,
         "scores": {
             "hybrid": _score_map(data.scores.to_dict("records")),
-            "llm": _score_map(read_scores(llm_file)) if llm_file.exists() else None,
+            "llm": llm_score_map(data),
         },
         # data.notes name the skipped parts of analyse.py (agreement tables, ...), not ours
         "notes": [],
