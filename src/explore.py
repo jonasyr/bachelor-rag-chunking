@@ -66,7 +66,7 @@ from config import (
 from embed import load_jsonl
 from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
-from run_log import append_step_run, require_clean_tree, require_run
+from run_log import append_step_run, latest_run, require_clean_tree, require_run
 
 MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
 EXPERIMENT = ",".join(STRATEGY_IDS)
@@ -222,12 +222,13 @@ SCAFFOLD_SKIPS = (
 )  # pilot_paths keys scaffold lacks
 
 
-def _done(check: Callable[[], object]) -> bool:
-    """Whether a step's record covers its files as they are now (`require_run` passes)."""
-    try:
-        check()
-    except (RuntimeError, FileNotFoundError):
+def _done(runs: Path, step: str, strategy: str, check: Callable[[], object]) -> bool:
+    """Whether `step` ran for this set: False while `runs` holds no record of it; with a record,
+    `check` (its files as they are now, its settings) must pass, any inconsistency is an error,
+    never a reason to run the step again."""
+    if latest_run(runs, step, strategy) is None:
         return False
+    check()
     return True
 
 
@@ -257,15 +258,18 @@ def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: P
             f"{set_dir}: {', '.join(f.name for f in final)} exist; a condition is rated once "
             "(ADR 0046, 0050, 0052)"
         )
-    rated = _done(lambda: hybrid.require_llm_run(h))
+    rated = _done(runs, llm_rater.STEP, EXPERIMENT, lambda: hybrid.require_llm_run(h))
     k0_rated = not cond["with_control"] or _done(
+        runs,
+        llm_rater.CONTROL_STEP,
+        control_k0.CODE_SUFFIX,
         lambda: require_run(
             runs,
             llm_rater.CONTROL_STEP,
             control_k0.CODE_SUFFIX,
             [p["control_items_file"], p["key_points_file"]],
             [h["llm_control_checks_file"], h["llm_control_sheet_file"]],
-        )
+        ),
     )
     estimate = (0.0 if rated else explore_sets.rater_estimate(name, sets_dir, root, False)) + (
         0.0 if k0_rated else explore_sets.rater_estimate(name, sets_dir, root, True)
@@ -280,11 +284,14 @@ def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: P
         scaffold_args["chunk_files"] = {
             k: root / f.relative_to(ROOT) for k, f in CHUNK_FILES.items()
         }
-        evaluate_answers.scaffold(**scaffold_args)
+        evaluate_answers.scaffold(**scaffold_args, answers_step=cond["answers_step"])
         llm_rater.run(p, client)
     scores_inputs = [h["llm_sheet_file"], h["llm_checks_file"], h["key_file"], h["key_points_file"]]
     if not _done(
-        lambda: require_run(runs, SCORES_STEP, EXPERIMENT, scores_inputs, [h["llm_scores_file"]])
+        runs,
+        SCORES_STEP,
+        EXPERIMENT,
+        lambda: require_run(runs, SCORES_STEP, EXPERIMENT, scores_inputs, [h["llm_scores_file"]]),
     ):
         write_csv(h["llm_scores_file"], SCORES_HEADER, hybrid.llm_scores(h, freeze_items))
         append_step_run(
@@ -299,9 +306,12 @@ def rate_condition(name: str, client=None, sets_dir: Path = EXPLORE_DIR, root: P
     if cond["with_control"]:
         if not k0_rated:
             if not _done(
+                runs,
+                "scaffold",
+                control_k0.CODE_SUFFIX,
                 lambda: require_run(
                     runs, "scaffold", control_k0.CODE_SUFFIX, [], [p["control_items_file"]]
-                )
+                ),
             ):
                 control_k0.scaffold_control(
                     **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS}
@@ -323,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument(
         "--condition",
-        choices=sorted(explore_sets.conditions(luna_k5=True)),
+        choices=sorted(explore_sets.known_conditions()),
         help="prepare: one condition (default: every condition of explore_sets.CONDITIONS); "
         "generate, rate: the condition (required)",
     )
@@ -353,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     if args.mode == "prepare":
-        for name in [args.condition] if args.condition else sorted(explore_sets.CONDITIONS):
+        for name in [args.condition] if args.condition else explore_sets.planned(args.sets):
             print(f"{name} -> {explore_sets.prepare(name, args.root, args.sets)}")
         return 0
     if args.mode != "reanalyse":

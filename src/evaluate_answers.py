@@ -169,11 +169,13 @@ def scaffold(
     seed: int = SCORING_SEED,
     generation_runs_file: Path = GENERATION_RUNS_FILE,
     limit: int | None = None,
+    answers_step: str = "generate",
 ) -> int:
     """Write packet, sheet and key for blind scoring; return the number of answers.
 
     `limit` (pilot sets only) scores the first questions in ID order; all answers are still
-    checked."""
+    checked. `answers_step` names the record that made the answers (exploratory main-k5 set,
+    ADR 0052: `explore_main_answers`, byte copies of the main run's)."""
     questions, truth = catalogue(
         questions_file, ground_truth_file, sections_file, documents_file, freeze_file
     )
@@ -196,7 +198,7 @@ def scaffold(
         raise ValueError(f"chunk_files must cover exactly the strategies {sorted(STRATEGY_IDS)}")
     # the packet must show the excerpts the model saw: the chunk files and answers of the run
     inputs = [questions_file, ground_truth_file, *(chunk_files[k] for k in STRATEGY_IDS)]
-    require_run(generation_runs_file, "generate", ",".join(STRATEGY_IDS), inputs, [answers_file])
+    require_run(generation_runs_file, answers_step, ",".join(STRATEGY_IDS), inputs, [answers_file])
     chunks = {
         key: {c["chunk_id"]: c for c in load_jsonl(path, "run src/chunking.py first")}
         for key, path in chunk_files.items()

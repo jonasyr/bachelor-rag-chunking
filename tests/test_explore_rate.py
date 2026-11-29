@@ -8,7 +8,7 @@ import math
 from types import SimpleNamespace
 
 import pytest
-from test_explore_generate import FakeOpenAI, gen, rows, sets  # noqa: F401 (fixture)
+from test_explore_generate import CREATED, FakeOpenAI, gen, rows, sets  # noqa: F401 (fixture)
 from test_explore_sets import at, main_root  # noqa: F401 (fixture)
 
 import config
@@ -18,6 +18,8 @@ import llm_rater
 import scoring_rules as rules
 from atomic_csv import read_csv
 from config import (
+    GENERATED_ANSWERS_CONTROL_FILE,
+    GENERATED_ANSWERS_FILE,
     GENERATION_RUNS_FILE,
     KEY_POINTS_FILE,
     LLM_RATER_DIR_NAME,
@@ -32,10 +34,12 @@ from config import (
     SCORING_KEY_FILE,
     STRATEGY_IDS,
     STRESS_COST_MARGIN,
+    STRESS_MAIN_K5_CONDITION,
+    STRESS_PREFLIGHT_FILE,
 )
 from control_k0 import CODE_SUFFIX, CONTROL_SCORES_HEADER
 from evaluate_answers import KEY_HEADER, SCORES_HEADER
-from run_log import append_record, latest_run
+from run_log import append_record, latest_run, sha256_of
 
 EXPERIMENT = ",".join(STRATEGY_IDS)
 QUESTIONS = 2  # main_root has Q001, Q002
@@ -359,3 +363,139 @@ def test_cli_rate_needs_a_clean_tree(sets, main_root, monkeypatch):  # noqa: F81
 def test_cli_rate_needs_a_condition(sets, main_root):  # noqa: F811 (fixture)
     with pytest.raises(SystemExit):
         explore.main(["--mode", "rate", "--sets", str(sets), "--root", str(main_root)])
+
+
+# --- judge changed since the main run: the k = 5 cell is re-rated (main-k5) ------------------
+
+MAIN_K5 = STRESS_MAIN_K5_CONDITION
+JUDGE_CHANGED = {LLM_RATER_MODEL: CREATED[LLM_RATER_MODEL] + 1}
+
+
+def changed_client(**kwargs):
+    client = FakeJudge(**kwargs)
+    client.created.update(JUDGE_CHANGED)
+    return client
+
+
+@pytest.fixture
+def judge_sets(main_root, tmp_path):  # noqa: F811 (fixture)
+    """The conditions prepared and a preflight that saw a judge changed since the main run."""
+    out = tmp_path / "judge-sets"
+    for name in explore_sets.CONDITIONS:
+        explore_sets.prepare(name, main_root, out)
+    explore_sets.preflight(
+        changed_client(),
+        root=main_root,
+        out=lambda _: None,
+        out_file=out / STRESS_PREFLIGHT_FILE.name,
+    )
+    return out
+
+
+def preflight_of(sets_dir):
+    return json.loads((sets_dir / STRESS_PREFLIGHT_FILE.name).read_text(encoding="utf-8"))
+
+
+def test_changed_judge_adds_the_main_k5_condition(judge_sets):
+    pre = preflight_of(judge_sets)
+    assert pre["rerate_main_k5"] is True and MAIN_K5 in pre["conditions"]
+    assert MAIN_K5 not in explore_sets.CONDITIONS
+    by = {r["condition"]: r for r in pre["estimate"]["rows"]}
+    assert by[MAIN_K5]["generation_usd"] == 0 and by[MAIN_K5]["rater_usd"] > 0
+    assert len(pre["estimate"]["rows"]) == len(pre["conditions"])  # no second re-rate row
+
+
+def test_main_k5_holds_the_main_answers(judge_sets, main_root):  # noqa: F811 (fixture)
+    set_dir = explore_sets.prepare(MAIN_K5, main_root, judge_sets)
+    main_answers = at(main_root, GENERATED_ANSWERS_FILE)
+    copy = set_dir / GENERATED_ANSWERS_FILE.name
+    assert copy.read_bytes() == main_answers.read_bytes()
+    assert not (set_dir / GENERATED_ANSWERS_CONTROL_FILE.name).exists()  # C1-C3 only
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    assert latest_run(runs, "generate", EXPERIMENT) is None  # the answers were not generated
+    record = latest_run(runs, explore_sets.MAIN_ANSWERS_STEP, EXPERIMENT)
+    assert record["outputs_sha256"][copy.name] == sha256_of(copy)
+    assert record["source_sha256"][copy.name] == sha256_of(main_answers)
+    assert record["condition"] == MAIN_K5
+    with pytest.raises(ValueError, match="copied"):
+        explore.generate_condition(
+            MAIN_K5, client=changed_client(), sets_dir=judge_sets, root=main_root
+        )
+
+
+def test_main_k5_only_when_the_preflight_flags_it(sets, main_root):  # noqa: F811 (fixture)
+    with pytest.raises(RuntimeError, match="judge"):
+        explore_sets.prepare(MAIN_K5, main_root, sets)
+    assert not (sets / MAIN_K5).exists()
+
+
+def test_rate_refuses_until_main_k5_is_prepared(judge_sets, main_root):  # noqa: F811 (fixture)
+    explore.generate_condition(
+        "luna-k1", client=changed_client(), sets_dir=judge_sets, root=main_root
+    )
+    client = changed_client()
+    with pytest.raises(RuntimeError, match=MAIN_K5):
+        explore.rate_condition("luna-k1", client=client, sets_dir=judge_sets, root=main_root)
+    assert client.judged == []
+    explore_sets.prepare(MAIN_K5, main_root, judge_sets)
+    explore.rate_condition("luna-k1", client=changed_client(), sets_dir=judge_sets, root=main_root)
+    client = changed_client()
+    out = explore.rate_condition(MAIN_K5, client=client, sets_dir=judge_sets, root=main_root)
+    assert out["answers"] == QUESTIONS * len(STRATEGY_IDS) == len(client.judged)
+    assert "control_answers" not in out
+
+
+def test_k5_cell_scores_file(sets, judge_sets, main_root):  # noqa: F811 (fixture)
+    same = explore_sets.k5_cell_scores_file(preflight_of(sets), sets, main_root)
+    assert same == at(main_root, config.LLM_RATER_SCORES_FILE)
+    changed = explore_sets.k5_cell_scores_file(preflight_of(judge_sets), judge_sets, main_root)
+    assert changed == judge_sets / MAIN_K5 / SCORES_FILE.name
+
+
+# --- spend of aborted runs, inconsistent records ---------------------------------------------
+
+
+def test_spent_counts_an_aborted_run_once(sets, main_root):  # noqa: F811 (fixture)
+    generated("luna-k1", sets, main_root)
+    gen_cost = explore_sets.spent_usd(sets)
+
+    class Stops(FakeJudge):
+        def create(self, **request):
+            if "response_format" in request and len(self.judged) == 2:
+                raise ConnectionError("network down")
+            return super().create(**request)
+
+    with pytest.raises(ConnectionError):
+        rate("luna-k1", sets, main_root, Stops())
+    assert explore_sets.spent_usd(sets) == pytest.approx(gen_cost + _judge_usd(2 * 700, 2 * 80))
+    rate("luna-k1", sets, main_root)  # the rerun's record covers the two journaled answers
+    record = latest_run(sets / "luna-k1" / PILOT_RUNS_FILE_NAME, llm_rater.STEP, EXPERIMENT)
+    assert record["cost_usd"] == pytest.approx(_judge_usd(6 * 700, 6 * 80))
+    assert explore_sets.spent_usd(sets) == pytest.approx(gen_cost + record["cost_usd"])
+
+
+def test_a_rater_record_of_another_scope_is_an_error(sets, main_root, monkeypatch):  # noqa: F811
+    generated("luna-k1", sets, main_root)
+
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(explore.hybrid, "llm_scores", stop)
+        with pytest.raises(KeyboardInterrupt):
+            rate("luna-k1", sets, main_root)
+    runs = sets / "luna-k1" / PILOT_RUNS_FILE_NAME
+    lines = runs.read_text(encoding="utf-8").splitlines()
+    last = json.loads(lines[-1])
+    assert last["step"] == llm_rater.STEP
+    lines[-1] = json.dumps(last | {"scope": "sample"})
+    runs.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    client = FakeJudge()
+    with pytest.raises(RuntimeError, match="scope"):
+        rate("luna-k1", sets, main_root, client)
+    assert client.judged == []
+
+
+def test_prepare_all_follows_the_stored_preflight(judge_sets, sets):  # noqa: F811 (fixture)
+    assert MAIN_K5 in explore_sets.planned(judge_sets)
+    assert explore_sets.planned(sets) == sorted(explore_sets.CONDITIONS)

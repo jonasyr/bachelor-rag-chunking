@@ -144,6 +144,14 @@ def main_root(tmp_path):
                 "strategy": EXPERIMENT,
                 "model": LLM_MODEL,
                 "model_created": iso(LUNA_CREATED),
+                "inputs_sha256": {p.name: sha256_of(p) for p in [results, q, gt, *chunk_paths]},
+                "outputs_sha256": {
+                    p.name: sha256_of(p)
+                    for p in [
+                        at(root, GENERATED_ANSWERS_FILE),
+                        at(root, GENERATED_ANSWERS_CONTROL_FILE),
+                    ]
+                },
             },
             {
                 "step": "key_points",

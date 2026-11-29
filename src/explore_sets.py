@@ -59,6 +59,7 @@ from config import (
     LLM_PRICE_INPUT_PER_MTOK,
     LLM_PRICE_OUTPUT_PER_MTOK,
     LLM_RATER_MODEL,
+    LLM_RATER_SCORES_FILE,
     LLM_REASONING_EFFORT,
     LLM_SEED,
     PILOT_RUNS_FILE_NAME,
@@ -71,9 +72,11 @@ from config import (
     RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
     ROOT,
+    SCORES_FILE,
     STRATEGY_IDS,
     STRESS_BUDGET_USD,
     STRESS_COST_MARGIN,
+    STRESS_MAIN_K5_CONDITION,
     STRESS_PREFLIGHT_FILE,
     STRESS_RAGAS_ANSWER_METRICS,
     STRESS_RAGAS_CONTEXT_METRICS,
@@ -99,6 +102,10 @@ EXPERIMENT = ",".join(STRATEGY_IDS)
 PREFIX_STEP = "explore_prefix"  # the set's retrieved_results.csv: first k of the main ranking
 COPY_STEP = "explore_copy"  # byte-identical copies of the frozen main inputs
 COPIED = (QUESTIONS_FILE, GROUND_TRUTH_FILE, KEY_POINTS_FILE, CATALOGUE_FREEZE_FILE)
+# main-k5: byte copies of the main run's C1-C3 answers and ranking; this record says so (no
+# generate record: those answers were generated once, in the main run)
+MAIN_ANSWERS_STEP = "explore_main_answers"
+MAIN_K5 = STRESS_MAIN_K5_CONDITION
 PRICES = {
     LLM_MODEL: (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK),
     STRESS_WEAK_MODEL: (STRESS_WEAK_PRICE_INPUT_PER_MTOK, STRESS_WEAK_PRICE_OUTPUT_PER_MTOK),
@@ -109,9 +116,16 @@ PRICES = {
 }
 
 
-def _condition(model: str, k: int, ragas_metrics: tuple[str, ...], control: bool) -> dict:
+def _condition(
+    model: str,
+    k: int,
+    ragas_metrics: tuple[str, ...],
+    control: bool,
+    answers_step: str = "generate",
+) -> dict:
     weak = model != LLM_MODEL
     return {
+        "answers_step": answers_step,  # the record that made the set's answers
         "model": model,
         "k": k,
         # the weak model is no reasoning model: it gets no reasoning_effort (spec)
@@ -125,12 +139,18 @@ def _condition(model: str, k: int, ragas_metrics: tuple[str, ...], control: bool
 
 
 def conditions(
-    weak_model: str = STRESS_WEAK_MODEL, luna_k5: bool = False, judge_changed: bool = False
+    weak_model: str = STRESS_WEAK_MODEL,
+    luna_k5: bool = False,
+    judge_changed: bool = False,
+    rerate_main_k5: bool = False,
 ) -> dict[str, dict]:
     """The stress-test conditions: `LLM_MODEL` at each k of `STRESS_TOP_KS` (with the context
     metrics, once per new k), the weak model at those k and at `TOP_K` (that one also holds K0).
     `luna_k5` adds `LLM_MODEL` at `TOP_K` (the answer model changed since the main run); its
-    context metrics run only if the judge changed too, else the main run's values hold."""
+    context metrics run only if the judge changed too, else the main run's values hold.
+    `rerate_main_k5` (judge changed, answer model not) adds STRESS_MAIN_K5_CONDITION: the main
+    run's answers at `TOP_K`, copied, rated again by the current judge (all RAGAS metrics), so
+    no comparison mixes two judges."""
     answer = STRESS_RAGAS_ANSWER_METRICS
     both = STRESS_RAGAS_ANSWER_METRICS + STRESS_RAGAS_CONTEXT_METRICS
     out = {f"luna-k{k}": _condition(LLM_MODEL, k, both, False) for k in STRESS_TOP_KS}
@@ -140,7 +160,23 @@ def conditions(
         )
     for k in (*STRESS_TOP_KS, TOP_K):
         out[f"mini-k{k}"] = _condition(weak_model, k, answer, k == TOP_K)
+    if rerate_main_k5:
+        out[MAIN_K5] = _condition(LLM_MODEL, TOP_K, RAGAS_METRICS, False, MAIN_ANSWERS_STEP)
     return out
+
+
+def planned(sets_dir: Path = EXPLORE_DIR) -> list[str]:
+    """The conditions to prepare: those of the stored preflight (with luna-k5 or main-k5 when it
+    flags a change), else `CONDITIONS`."""
+    pre_file = sets_dir / STRESS_PREFLIGHT_FILE.name
+    if not pre_file.exists():
+        return sorted(CONDITIONS)
+    return sorted(json.loads(pre_file.read_text(encoding="utf-8"))["conditions"])
+
+
+def known_conditions() -> dict[str, dict]:
+    """Every condition a preflight can name (for name checks and the CLI)."""
+    return conditions(luna_k5=True, rerate_main_k5=True)
 
 
 CONDITIONS = conditions()
@@ -177,13 +213,22 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
 
     Refuses an existing folder. Built in a temporary folder next to it and renamed at the end,
     so a stop leaves no half-built set."""
-    known = conditions(luna_k5=True)
+    known = known_conditions()
     if condition not in known:
         raise ValueError(f"unknown condition {condition!r}; known: {sorted(known)}")
     k = known[condition]["k"]
     set_dir = out_dir / condition
     if set_dir.exists():
         raise FileExistsError(f"{set_dir} exists; a condition set is prepared once (ADR 0052)")
+    copied = known[condition]["answers_step"] == MAIN_ANSWERS_STEP
+    if copied:
+        pre_file = out_dir / STRESS_PREFLIGHT_FILE.name
+        pre = json.loads(pre_file.read_text(encoding="utf-8")) if pre_file.exists() else {}
+        if not pre.get("rerate_main_k5"):
+            raise RuntimeError(
+                f"{condition} exists only when the stored preflight ({pre_file}) finds the judge "
+                "changed since the main run (rerate_main_k5, ADR 0052)"
+            )
     _require_frozen_main(root)
     main_results = _at(RETRIEVED_RESULTS_FILE, root)
     chunk_files = [_at(CHUNK_FILES[key], root) for key in STRATEGY_IDS]
@@ -203,6 +248,16 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
     chunks = {c["chunk_id"]: c for f in chunk_files for c in load_jsonl(f, "run src/chunking.py")}
     ranked_results(main_results, qids, list(STRATEGY_IDS), chunks)  # complete, ranks 1..TOP_K
     rows = read_rows(main_results, "retrieval results", HEADER, HEADER, unique_ids=False)
+    main_answers = _at(GENERATED_ANSWERS_FILE, root)
+    main_generate: dict = {}
+    if copied:  # the main answers are the output of the latest main generation over these files
+        main_generate = require_run(
+            _at(GENERATION_RUNS_FILE, root),
+            "generate",
+            EXPERIMENT,
+            [main_results, main_q, main_gt, *chunk_files],
+            [main_answers],
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(dir=out_dir, prefix=f".{condition}."))
@@ -216,6 +271,29 @@ def prepare(condition: str, root: Path = ROOT, out_dir: Path = EXPLORE_DIR) -> P
         append_record(latest_run(_at(GENERATION_RUNS_FILE, root), "key_points", EXPERIMENT), runs)
         append_step_run(COPY_STEP, EXPERIMENT, [_at(p, root) for p in COPIED], copies, runs)
         prefix = tmp / RETRIEVED_RESULTS_FILE.name
+        if copied:
+            answers = tmp / GENERATED_ANSWERS_FILE.name
+            shutil.copyfile(main_results, prefix)
+            shutil.copyfile(main_answers, answers)
+            append_step_run(
+                MAIN_ANSWERS_STEP,
+                EXPERIMENT,
+                # named like the inputs evaluate_answers.scaffold checks of a generation
+                [tmp / QUESTIONS_FILE.name, tmp / GROUND_TRUTH_FILE.name, *chunk_files],
+                [answers, prefix],
+                runs,
+                {
+                    "condition": condition,
+                    "k": k,
+                    "source_sha256": {
+                        answers.name: sha256_of(main_answers),
+                        prefix.name: sha256_of(main_results),
+                    },
+                    "source_model_created": main_generate.get("model_created"),
+                },
+            )
+            os.rename(tmp, set_dir)
+            return set_dir
         write_csv(prefix, HEADER, prefix_rows(rows, k))
         append_step_run(
             PREFIX_STEP,
@@ -283,9 +361,9 @@ def preflight(
     weak, weak_created = _weak_model(client)
     luna_changed = luna_now != luna_then
     judge_changed = set(judge_now.values()) != judge_then or len(judge_then) != 1
-    conds = conditions(weak, luna_k5=luna_changed, judge_changed=judge_changed)
     rerate = judge_changed and not luna_changed
-    est = estimate(conds, root, rerate_main_k5=rerate)
+    conds = conditions(weak, luna_changed, judge_changed, rerate)
+    est = estimate(conds, root)  # the re-rate is the row of its condition
     result = {
         "luna_changed": luna_changed,
         "judge_changed": judge_changed,
@@ -315,8 +393,8 @@ def preflight(
 def _preflight_condition(name: str, sets_dir: Path) -> tuple[dict, dict]:
     """The stored preflight and the condition `name` as it fixes it; raise unless the name is
     known, the preflight stored, the condition part of it and its set prepared."""
-    if name not in conditions(luna_k5=True):
-        raise ValueError(f"unknown condition {name!r}; known: {sorted(conditions(luna_k5=True))}")
+    if name not in known_conditions():
+        raise ValueError(f"unknown condition {name!r}; known: {sorted(known_conditions())}")
     pre_file = sets_dir / STRESS_PREFLIGHT_FILE.name
     if not pre_file.exists():
         raise RuntimeError(
@@ -324,7 +402,12 @@ def _preflight_condition(name: str, sets_dir: Path) -> tuple[dict, dict]:
             "it fixes the weak model (ADR 0052)"
         )
     pre = json.loads(pre_file.read_text(encoding="utf-8"))
-    conds = conditions(pre["weak_model"], pre["luna_changed"], pre["judge_changed"])
+    conds = conditions(
+        pre["weak_model"],
+        pre["luna_changed"],
+        pre["judge_changed"],
+        pre.get("rerate_main_k5", False),
+    )
     if name not in conds:
         raise RuntimeError(f"{name} is not a condition of the preflight of {pre['time']}")
     set_dir = sets_dir / name
@@ -344,6 +427,11 @@ def generation_condition(
     the weak model the one of the sets generated before, the model unchanged since the
     preflight (one free lookup, after every local check)."""
     pre, cond = _preflight_condition(name, sets_dir)
+    if cond["answers_step"] != "generate":
+        raise ValueError(
+            f"{name} holds the main run's answers, copied ({cond['answers_step']}); it is rated, "
+            "never generated (ADR 0052)"
+        )
     set_dir = sets_dir / name
     prefix = latest_run(set_dir / PILOT_RUNS_FILE_NAME, PREFIX_STEP, EXPERIMENT)
     if prefix is None or (prefix.get("condition"), prefix.get("k")) != (name, cond["k"]):
@@ -400,11 +488,12 @@ def rating_condition(
     snapshot the preflight saw and every set judged before used (one free lookup, after every
     local check), so no comparison spans two judge snapshots."""
     pre, cond = _preflight_condition(name, sets_dir)
-    if latest_run(sets_dir / name / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT) is None:
+    if latest_run(sets_dir / name / PILOT_RUNS_FILE_NAME, cond["answers_step"], EXPERIMENT) is None:
         raise RuntimeError(
-            f"{sets_dir / name} has no generate record: run `uv run python src/explore.py "
-            f"--mode generate --condition {name}` first"
+            f"{sets_dir / name} has no {cond['answers_step']} record: run `uv run python "
+            f"src/explore.py --mode generate --condition {name}` first"
         )
+    require_main_k5(pre, sets_dir)
     now = created_iso(_lookup(client, LLM_RATER_MODEL))
     then = pre["created"].get(LLM_RATER_MODEL, {}).get("now")
     if now != then:
@@ -426,6 +515,32 @@ def rating_condition(
             "was judged by another one; restart the stress test (ADR 0052)"
         )
     return cond
+
+
+def require_main_k5(pre: dict, sets_dir: Path = EXPLORE_DIR) -> None:
+    """Refuse any judge step while the preflight flags a changed judge (`rerate_main_k5`) and the
+    main-k5 set is not prepared: else the new conditions would be judged by another judge than
+    the k = TOP_K cell they are compared with."""
+    if not pre.get("rerate_main_k5"):
+        return
+    runs = sets_dir / MAIN_K5 / PILOT_RUNS_FILE_NAME
+    if latest_run(runs, MAIN_ANSWERS_STEP, EXPERIMENT) is None:
+        raise RuntimeError(
+            f"the judge changed since the main run: prepare {MAIN_K5} first (`uv run python "
+            f"src/explore.py --mode prepare --condition {MAIN_K5}`), so the k = {TOP_K} cell is "
+            "judged by the same judge (ADR 0052)"
+        )
+
+
+def k5_cell_scores_file(pre: dict, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> Path:
+    """The LLM-only scores of the answer model at k = TOP_K that the stress test compares with:
+    the main-k5 set's when the preflight re-rates the cell (judge changed), luna-k5's when the
+    answer model changed, else the main run's llm_rater/scores.csv."""
+    if pre.get("rerate_main_k5"):
+        return sets_dir / MAIN_K5 / SCORES_FILE.name
+    if pre.get("luna_changed"):
+        return sets_dir / f"luna-k{TOP_K}" / SCORES_FILE.name
+    return _at(LLM_RATER_SCORES_FILE, root)
 
 
 def summary(result: dict) -> str:
@@ -579,7 +694,12 @@ def estimate(conds: dict[str, dict], root: Path = ROOT, rerate_main_k5: bool = F
 
     rows = []
     for name, c in conds.items():
-        gen = _cost(prompt_tokens(c["k"]), len(answers) * LLM_MAX_TOKENS, c["price"])
+        copied = c["answers_step"] != "generate"  # main-k5: the main answers, nothing generated
+        gen = (
+            0.0
+            if copied
+            else _cost(prompt_tokens(c["k"]), len(answers) * LLM_MAX_TOKENS, c["price"])
+        )
         rate = rater * len(answers)
         if c["with_control"]:
             gen += _cost(sum(k0.values()), len(control) * LLM_MAX_TOKENS, c["price"])
@@ -642,7 +762,7 @@ def rater_estimate(
     (generated_answers.csv; K0: generated_answers_control.csv) instead of the main-run
     lengths. `control` None: C1-C3 and, where the condition holds it, K0; False: C1-C3 only;
     True: K0 only."""
-    cond = conditions(luna_k5=True)[name]
+    cond = known_conditions()[name]
     set_dir = sets_dir / name
     total = 0.0
     if control is not True:
@@ -667,7 +787,7 @@ def ragas_estimate(
     TOP_K, and the answer metrics (STRESS_RAGAS_ANSWER_METRICS: their statements and question
     variants come from the answer) scaled up, never down, by each answer's length over the main
     mean (the set's generated_answers.csv)."""
-    cond = conditions(luna_k5=True)[name]
+    cond = known_conditions()[name]
     per = _ragas_per_answer(root)
     lengths, main_mean = _length_factors(
         sets_dir / name / GENERATED_ANSWERS_FILE.name, _at(GENERATED_ANSWERS_FILE, root)
@@ -680,16 +800,57 @@ def ragas_estimate(
     return total
 
 
+def _journal_usd(journal: Path) -> float:
+    """USD of the answers journaled in `journal` (each paid the moment it arrived): generation
+    at the price of its header (`price_per_mtok`, else the answer model's), LLM rater at the
+    judge prices, RAGAS from the usage of each journaled call (chat at the judge prices,
+    embeddings at the embedding price)."""
+    entries = []
+    for line in journal.read_text(encoding="utf-8").splitlines():
+        try:
+            entries.append(json.loads(line))
+        except json.JSONDecodeError:  # a torn last line: that answer is asked again
+            break
+    if not entries or entries[0].get("kind") != "start":
+        return 0.0
+    start = entries[0]
+    items = [e for e in entries if e.get("kind") == "item"]
+    prompt = sum(e.get("prompt_tokens") or 0 for e in items)
+    completion = sum(e.get("completion_tokens") or 0 for e in items)
+    if start.get("step") == "generate":
+        price = start.get("price_per_mtok") or (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK)
+        return _cost(prompt, completion, (float(price[0]), float(price[1])))
+    if start.get("step") in ("llm_rater", "llm_rater_control"):
+        return _judge(prompt, completion)
+    total = 0.0  # RAGAS: batches and aborts carry the raw calls
+    for call in (c for e in entries for c in e.get("calls", [])):
+        usage = (call.get("response") or {}).get("usage") or {}
+        if str(call.get("path", "")).endswith("/embeddings"):
+            tokens = usage.get("prompt_tokens") or usage.get("total_tokens") or 0
+            total += tokens * EMBEDDING_PRICE_PER_MTOK / 1_000_000
+        else:
+            total += _judge(usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0)
+    return total
+
+
 def spent_usd(sets_dir: Path = EXPLORE_DIR) -> float:
     """USD the stress test spent so far: the `cost_usd` of every record in the sets' run logs
-    (generate, llm_rater, ragas, ...). An aborted run has no record: its spend is not counted,
-    the re-estimate of its rerun covers it."""
+    (generate, llm_rater, ragas, ...), plus every journal no record covers yet (a run that
+    stopped and was not rerun: its answers are paid). A record covers a journal when its
+    `outputs_sha256` holds the journal as it is now; its `cost_usd` counts every journaled
+    answer, also those of earlier sessions, so nothing is counted twice."""
     total = 0.0
     for runs in sorted(sets_dir.glob(f"*/{PILOT_RUNS_FILE_NAME}")):
+        covered: set[tuple[str, str]] = set()
         for line in runs.read_text(encoding="utf-8").splitlines():
-            cost = json.loads(line).get("cost_usd") if line.strip() else None
+            record = json.loads(line) if line.strip() else {}
+            cost = record.get("cost_usd")
             if isinstance(cost, int | float):
                 total += cost
+            covered |= set((record.get("outputs_sha256") or {}).items())
+        for journal in sorted(runs.parent.rglob("*journal*.jsonl")):
+            if (journal.name, sha256_of(journal)) not in covered:
+                total += _journal_usd(journal)
     return total
 
 

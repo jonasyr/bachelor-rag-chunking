@@ -568,6 +568,9 @@ STRESS_COST_MARGIN = 1.25
 # spending limit of the stress test (D52, ~30 USD credits): before any judge spend (LLM rater,
 # RAGAS) the set's re-estimate (x STRESS_COST_MARGIN) plus what the sets' records spent must fit
 STRESS_BUDGET_USD = 30.0
+# set of the re-rated main k = TOP_K cell (D52): only when the preflight finds the judge changed
+# since the main run; byte copies of the main answers (C1-C3), rated by the current judge
+STRESS_MAIN_K5_CONDITION = "main-k5"
 # result of the preflight (weak model incl. fallback, flags, estimate); generate refuses without it
 STRESS_PREFLIGHT_FILE = EXPLORE_DIR / "preflight.json"
 # RAGAS scope (D52): answer metrics in every new condition; context metrics depend only on the

@@ -796,9 +796,27 @@ Hauptlaufs (unter `--root`, per Pfad, keine Kopie) und die `key_points.csv` des 
 Aufruf prüft `rate`: sauberer Arbeitsbaum; `preflight.json` nennt die Bedingung; ein `generate`-Eintrag liegt vor;
 der Richter hat die Erstellzeit der Vorabprüfung und jedes schon bewertete Set lief mit ihr; die Neuschätzung aus den
 Antwortlängen des Sets (`completion_tokens` in `generated_answers.csv` gegen den Mittelwert des Hauptlaufs) ×
-`config.STRESS_COST_MARGIN` plus die `cost_usd` aller Einträge der Sets bleibt unter `config.STRESS_BUDGET_USD`.
-Ein Schritt, dessen Eintrag seine Dateien schon deckt, läuft nach einem Abbruch nicht noch einmal; ein fertig
-bewertetes Set wird verweigert.
+`config.STRESS_COST_MARGIN` plus das bisher Ausgegebene bleibt unter `config.STRESS_BUDGET_USD`. Ausgegeben ist
+die `cost_usd` aller Einträge der Sets und dazu jedes Journal, das kein Eintrag deckt (ein abgebrochener, nicht
+wiederholter Lauf; gedeckt heißt: ein Eintrag hasht das Journal in `outputs_sha256`, seine `cost_usd` zählt dann
+jede journalisierte Antwort, also nichts doppelt). Ein Schritt mit Eintrag läuft nach einem Abbruch nicht noch
+einmal; deckt der Eintrag seine Dateien nicht oder passt er nicht (etwa ein `llm_rater`-Eintrag mit anderem
+`scope`), bricht `rate` ab; ein fertig bewertetes Set wird verweigert.
+
+**Neubewertung der Zelle k = 5** (`config.STRESS_MAIN_K5_CONDITION` = `main-k5`): findet die Vorabprüfung den
+Richter seit dem Hauptlauf geändert, das Antwortmodell aber nicht (`rerate_main_k5`), gehört `main-k5` zu ihren
+Bedingungen. `prepare` legt das Set nur dann an (sonst Abbruch) und kopiert zusätzlich bytegleich
+`generated_answers.csv` (nur C1–C3) und `retrieved_results.csv` des Hauptlaufs, nachdem es geprüft hat, dass die
+Antworten die Ausgabe des letzten `generate`-Eintrags des Hauptlaufs sind. Statt `explore_prefix` steht in
+`runs.jsonl` ein Eintrag `explore_main_answers`: `inputs_sha256` wie bei `generate` (Fragen und Ground Truth des
+Sets, Chunk-Dateien), `outputs_sha256` (die beiden Kopien), `condition`, `k`, `source_sha256` (die Dateien des
+Hauptlaufs nach Name) und `source_model_created` (Erstellzeit des Antwortmodells im Hauptlauf). Einen
+`generate`-Eintrag gibt es nicht; `generate` verweigert `main-k5`, das Blindgerüst prüft diesen Eintrag
+(`evaluate_answers.scaffold(answers_step=…)`). `rate` bewertet es wie jede Bedingung. Solange `main-k5` fehlt,
+verweigert jeder Richter-Schritt jeder Bedingung (`explore_sets.require_main_k5`). Welche Datei die Zelle k = 5
+der Auswertung liefert, sagt `explore_sets.k5_cell_scores_file(preflight)`: `main-k5/scores.csv` bei
+`rerate_main_k5`, `luna-k5/scores.csv` bei geändertem Antwortmodell, sonst `data/evaluation/llm_rater/scores.csv`.
+`prepare` ohne `--condition` legt die Bedingungen der gespeicherten Vorabprüfung an.
 
 Danach kommt `ragas_scores.csv` mit seinem Eintrag hinzu (Modus `ragas`).
 
