@@ -563,3 +563,52 @@ def test_main_k5_refuses_copied_answers_of_another_snapshot(judge_sets, main_roo
     with pytest.raises(RuntimeError, match=MAIN_K5):
         explore.rate_condition(MAIN_K5, client=client, sets_dir=judge_sets, root=main_root)
     assert client.judged == []
+
+
+def _refresh_judge(sets_dir, client):
+    """A preflight rerun after the judge alias moved: new snapshot stored and served."""
+    pre = preflight_of(sets_dir)
+    client.created[LLM_RATER_MODEL] = CREATED[LLM_RATER_MODEL] + 7
+    now = explore_sets.created_iso(client.created[LLM_RATER_MODEL])
+    pre["created"][LLM_RATER_MODEL]["now"] = now
+    (sets_dir / STRESS_PREFLIGHT_FILE.name).write_text(json.dumps(pre), encoding="utf-8")
+
+
+def test_rate_refuses_its_own_llm_rater_record_of_an_old_judge(sets, main_root, monkeypatch):  # noqa: F811
+    """Stopped after llm_rater.run, before explore_scores; then the judge moved and the
+    preflight was rerun: the set's own old record is not reused."""
+    generated("luna-k1", sets, main_root)
+
+    def stop(*args, **kwargs):
+        raise ConnectionError("stopped before explore_scores")
+
+    with monkeypatch.context() as m:
+        m.setattr(explore.hybrid, "llm_scores", stop)
+        with pytest.raises(ConnectionError):
+            rate("luna-k1", sets, main_root)
+    assert latest_run(sets / "luna-k1" / PILOT_RUNS_FILE_NAME, "llm_rater", EXPERIMENT)
+    client = FakeJudge()
+    _refresh_judge(sets, client)
+    with pytest.raises(RuntimeError, match="luna-k1"):
+        rate("luna-k1", sets, main_root, client)
+    assert client.judged == []
+    assert not (sets / "luna-k1" / SCORES_FILE.name).exists()
+
+
+def test_rate_refuses_to_add_k0_to_its_own_old_judge_record(sets, main_root):  # noqa: F811
+    generated("mini-k5", sets, main_root)
+    judged = QUESTIONS * len(STRATEGY_IDS)
+
+    class StopsAtK0(FakeJudge):
+        def create(self, **request):
+            if "response_format" in request and len(self.judged) == judged:
+                raise ConnectionError("network down")
+            return super().create(**request)
+
+    with pytest.raises(ConnectionError):
+        rate("mini-k5", sets, main_root, StopsAtK0())
+    client = FakeJudge()
+    _refresh_judge(sets, client)
+    with pytest.raises(RuntimeError, match="mini-k5"):
+        rate("mini-k5", sets, main_root, client)
+    assert client.judged == []  # K0 is not rated by a second judge

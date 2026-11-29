@@ -516,7 +516,7 @@ def generation_condition(
     model = cond["model"]
     if model != LLM_MODEL:  # every weak-model condition with one and the same model
         for other, c in conditions(luna_k5=True).items():
-            if other == name or c["model"] == LLM_MODEL:
+            if c["model"] == LLM_MODEL:  # this set included
                 continue
             done = latest_run(sets_dir / other / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
             if done is not None and done["model"] != model:
@@ -531,11 +531,11 @@ def generation_condition(
             f"{model} was created {now}, the preflight of {pre['time']} saw {then}: run "
             "`uv run python src/explore.py --mode preflight` again (model-change rule, ADR 0052)"
         )
-    # one snapshot per model across conditions: a set generated against another creation time
-    # would compare two models under one name
+    # one snapshot per model across conditions, this one included: a set generated against
+    # another creation time would compare two models under one name
     stale = []
     for other, c in conditions(pre["weak_model"], luna_k5=True).items():
-        if other == name or c["model"] != model:
+        if c["model"] != model:
             continue
         done = latest_run(sets_dir / other / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
         if done is not None and done.get("model_created") != now:
@@ -579,12 +579,15 @@ def rating_condition(
         runs = sets_dir / other / PILOT_RUNS_FILE_NAME
         for step, strategy in (("llm_rater", EXPERIMENT), ("llm_rater_control", K0)):
             done = latest_run(runs, step, strategy)
-            if other != name and done is not None and done.get("model_created") != now:
+            # this set too: a record of an old judge must never be reused (rate_condition's
+            # _done) nor completed by the new one (K0)
+            if done is not None and done.get("model_created") != now:
                 stale.append(f"{other} ({done.get('model_created')})")
     if stale:
         raise RuntimeError(
             f"the judge is now the snapshot created {now}, but {', '.join(sorted(set(stale)))} "
-            "was judged by another one; restart the stress test (ADR 0052)"
+            f"was judged by another one: move those sets into {STRESS_SUPERSEDED_DIR_NAME}/ and "
+            "prepare, generate and rate them again, or restart the stress test (ADR 0052)"
         )
     return cond
 
@@ -703,12 +706,13 @@ def ragas_condition(
     stale = []
     for other in conditions(pre["weak_model"], luna_k5=True, rerate_main_k5=True):
         done = latest_run(sets_dir / other / PILOT_RUNS_FILE_NAME, "ragas", EXPERIMENT)
-        if other != name and done is not None and done.get("model_created") != now:
+        if done is not None and done.get("model_created") != now:  # this set included
             stale.append(f"{other} ({done.get('model_created')})")
     if stale:
         raise RuntimeError(
             f"the RAGAS judge is now the snapshot created {now}, but {', '.join(stale)} was "
-            "scored by another one; restart the stress test (ADR 0052)"
+            f"scored by another one: move those sets into {STRESS_SUPERSEDED_DIR_NAME}/ and run "
+            "them again, or restart the stress test (ADR 0052)"
         )
     return cond
 

@@ -431,3 +431,15 @@ def test_restart_budgets_only_the_unjournaled_answers(sets, main_root, monkeypat
     monkeypatch.setattr(explore_sets, "STRESS_BUDGET_USD", budget)
     _, client = gen("mini-k5", sets, main_root)
     assert len(client.requests) == QUESTIONS * (len(KEYS) + 1) - 3  # C1-C3 and K0, minus paid
+
+
+def test_generate_refuses_its_own_record_of_another_snapshot(sets, main_root):  # noqa: F811
+    gen("mini-k1", sets, main_root)
+    pre = sets / STRESS_PREFLIGHT_FILE.name
+    stored = json.loads(pre.read_text(encoding="utf-8"))
+    stored["created"][STRESS_WEAK_MODEL]["now"] = explore_sets.created_iso(WEAK_CREATED + 9)
+    pre.write_text(json.dumps(stored), encoding="utf-8")
+    client = FakeOpenAI({**CREATED, STRESS_WEAK_MODEL: WEAK_CREATED + 9})
+    with pytest.raises(RuntimeError, match="mini-k1 \\("):
+        gen("mini-k1", sets, main_root, client)
+    assert client.requests == []

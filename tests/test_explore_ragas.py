@@ -418,3 +418,18 @@ def test_ragas_refuses_answers_of_another_snapshot_than_the_preflight(sets, main
         ragas("luna-k1", sets, main_root, scorers)
     assert "regenerate" in str(error.value)
     assert scorers.samples == []
+
+
+def test_ragas_refuses_its_own_record_of_an_old_ragas_judge(sets, main_root):  # noqa: F811
+    generated("luna-k1", sets, main_root)
+    rate("luna-k1", sets, main_root)
+    ragas("luna-k1", sets, main_root)
+    pre = preflight_of(sets)
+    client = FakeJudge()
+    client.created[RAGAS_JUDGE_MODEL] = CREATED[RAGAS_JUDGE_MODEL] + 7
+    pre["created"][RAGAS_JUDGE_MODEL]["now"] = explore_sets.created_iso(
+        client.created[RAGAS_JUDGE_MODEL]
+    )
+    (sets / "preflight.json").write_text(json.dumps(pre), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="luna-k1 \\("):
+        explore_sets.ragas_condition("luna-k1", sets, main_root, client)
