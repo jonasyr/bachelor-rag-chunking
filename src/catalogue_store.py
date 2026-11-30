@@ -18,20 +18,20 @@ from catalogue_plan import skip_slot as catalogue_skip
 from catalogue_review import decide, read_review
 from config import (
     CATALOGUE_FREEZE_FILE,
-    CATALOGUE_OVERLAP_FILE,
+    CATALOGUE_OVERLAP_FILE,  # noqa: F401 (module attribute the tests patch)
     CATALOGUE_PLAN_FILE,
     CATALOGUE_REVIEW_FILE,
     CLOSED_BOOK_FILE,
     CORPUS_SITE_URL,
-    DOCUMENTS_FILE,
+    DOCUMENTS_FILE,  # noqa: F401 (module attribute the tests patch)
     GROUND_TRUTH_FILE,
     ID_SEPARATOR,
-    PILOT_DIR,
+    PILOT_DIR,  # noqa: F401 (module attribute the tests patch)
     QUESTION_ID_FORMAT,
     QUESTION_ID_PATTERN,
     QUESTION_TYPES,
     QUESTIONS_FILE,
-    SECTIONS_FILE,
+    SECTIONS_FILE,  # noqa: F401 (module attribute the tests patch)
 )
 from preprocess import closes_fence, fence_marker
 from retrieve import GROUND_TRUTH_HEADER, QUESTIONS_HEADER

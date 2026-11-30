@@ -22,7 +22,6 @@ from config import (
     ANALYSIS_SEED,
     CONTROL_CRITERIA,
     EXPLORE_BUDGET_RULES,
-    EXPLORE_PARAM_DECIMALS,
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
     GENERATION_RUNS_FILE,
@@ -60,9 +59,9 @@ from explore_report import (
     write_stress_figures,
     write_tables,
 )
-from explore_stats import margin_from, paired, tost, win_loss
+from explore_stats import paired, tost, win_loss
 from ragas_eval import RAGAS_HEADER
-from report_tables import DASH, fmt_de
+from report_tables import DASH
 from run_log import append_step_run
 
 QIDS = sorted(WANTED)  # Q1, Q2, Q3

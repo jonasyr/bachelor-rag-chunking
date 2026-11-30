@@ -39,9 +39,6 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-# F401: the pipeline skeleton imports config values for steps not implemented yet;
-# re-enable once src/ is implemented.
-ignore = ["F401"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

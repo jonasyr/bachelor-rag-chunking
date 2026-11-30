@@ -253,6 +253,10 @@ beschrieben.
 | `FIGURE_INK`, `FIGURE_MUTED`, `FIGURE_GRID` | `#0B0B0B`, `#52514E`, `#E4E3DF` | Text, Achsen, Gitterlinien | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_SEQUENTIAL` | `#F2F7FE` → `#CDE2FB` → `#184F95` | einfarbige Skala der Heatmaps (Hauptlauf, Stresstest) und der Zähltabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HISTOGRAM_BINS` | `20` | Klassen der Chunk-Längen-Histogramme | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_DISTRIBUTION_HEIGHT_CM` | `7.5` | Höhe von `answers_distribution.pdf` (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_HEATMAP_WIDTH_SHARE`, `FIGURE_HEATMAP_BASE_CM`, `FIGURE_HEATMAP_ROW_CM` | `0.6`, `2.5`, `0.42` | `heatmap.pdf`: Anteil der Satzspiegelbreite, Höhe außerhalb der Fragezeilen und je Frage (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_COMPOSITION_WIDTH_SHARE`, `FIGURE_COMPOSITION_BASE_CM`, `FIGURE_COMPOSITION_ROW_CM` | `0.75`, `2.5`, `0.9` | `catalogue_composition.pdf`: Anteil der Breite, Höhe außerhalb der Typzeilen und je Fragetyp (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_HISTOGRAM_BASE_CM`, `FIGURE_HISTOGRAM_PANEL_CM` | `2.2`, `2.6` | `chunk_lengths.pdf`: Höhe außerhalb der Panels und je Strategie-Panel (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HISTOGRAM_HEADROOM` | `1.18` | y-Achse jedes Histogramm-Panels reicht bis zu diesem Vielfachen des höchsten Balkens, damit der Panel-Titel nie auf einem Balken sitzt | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_RETRIEVAL_METRICS` | `recall` „Recall@5“, `reciprocal_rank` „MRR“ | Panels von `retrieval.pdf` (Spalte → Titel) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_INTERVAL_CAP` | `4` | halbe Breite der Intervall-Enden in `retrieval.pdf` (pt) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
