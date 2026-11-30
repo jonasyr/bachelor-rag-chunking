@@ -29,7 +29,7 @@ Public repo (DOI planned); used by the private PaperLab repo as submodule `code/
   `config.CONTROL_STRATEGIES` (control K1, ADR 0026) or `config.CONTROL_ANSWER_STRATEGIES` (control K0, ADR 0041);
   data formats exactly as in `docs/reference/data-formats.md` (`questions.csv` includes `notes`).
 - Corpus, questions and answers in English; thesis text in German (lives in PaperLab).
-- Conventional Commits; no AI attribution lines. Never commit `.env`. Plans go to `docs/superpowers/plans/` (versioned).
+- Conventional Commits; no AI attribution lines. Never commit `.env`. Plans go to `docs/superpowers/plans/` (versioned, not maintained afterwards).
 - Every change goes through a branch and a pull request; never push to `main` directly. Each PR gets a Codex review
   (`@codex review` on GitHub, or the `codex-reviewer` agent in `.claude/agents/` as stand-in) and is merged only after
   Jonas approves. Bump PaperLab's submodule pointer only after the merge, to a commit on `main`.

@@ -18,7 +18,6 @@ with the code of commit 4115ffc), or the Vue name silently samples e2e pages.
 
 import collections
 import concurrent.futures as cf
-import json
 import math
 import random
 import re

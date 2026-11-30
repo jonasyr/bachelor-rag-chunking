@@ -5,10 +5,10 @@
 Alle Parameter des Experiments stehen ausschließlich in [`src/config.py`](../../src/config.py); **die Datei ist
 maßgeblich**, diese Seite beschreibt sie. Weicht ein Wert hier ab, gilt `config.py` und diese Seite ist zu
 korrigieren. Andere Seiten dürfen einen Wert nur zusammen mit seinem Schlüssel (`config.X`) nennen und verlinken
-hierher. Abschnitte und Reihenfolge der Zeilen wie in `config.py`; Pfade relativ zur Repo-Wurzel (`ROOT`). Spalte
+hierher. Die Abschnitte folgen grob `config.py`, die Zeilen sind thematisch gruppiert; Pfade relativ zur Repo-Wurzel (`ROOT`). Spalte
 „Entscheidung“: die ADR, unter der der Wert steht (dahinter die ADR, die ihn zuletzt geändert oder ergänzt hat);
 setzt erst ein Design-Dokument die Zahl, folgt ein Link „Spec“ darauf. Umgebungsvariablen (`OPENAI_API_KEY`,
-`SCORING_RATER`, `PAPERLAB_FONTS`, `RAGAS_DO_NOT_TRACK`) stehen nicht hier, sondern in
+`SCORING_RATER`, `PAPERLAB_FONTS`; `RAGAS_DO_NOT_TRACK` setzt der Code aus dem gleichnamigen Schlüssel) stehen nicht hier, sondern in
 [Werkzeuge](tooling.md#umgebungsvariablen).
 
 ## Pfade
@@ -43,7 +43,7 @@ Formate aller Dateien: [Datenformate](data-formats.md).
 | `GENERATED_ANSWERS_FILE` | `data/evaluation/generated_answers.csv` | generierte Antworten (nie überschrieben) | [ADR 0033](../adr/0033-antwortmodell.md) |
 | `GENERATED_ANSWERS_CONTROL_FILE` | `data/evaluation/generated_answers_control.csv` | Antworten der Kontrolle K0 (nie überschrieben) | [ADR 0041](../adr/0041-kontrolle-k0.md) |
 | `GENERATION_JOURNAL_FILE` | `data/evaluation/generation_journal.jsonl` | Journal jeder API-Antwort der Generierung ([Antworten](data-formats.md#antworten)) | [ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md) |
-| `GENERATION_RUNS_FILE` | `data/evaluation/generation_runs.jsonl` | Laufprotokoll der Antwort-, Bewertungs-, RAGAS- und Zweitbewertungsschritte und der Closed-Book-Prüfung ([Schritte](data-formats.md#laufprotokoll)) | [ADR 0008](../adr/0008-kosten-als-variable.md), [ADR 0033](../adr/0033-antwortmodell.md) |
+| `GENERATION_RUNS_FILE` | `data/evaluation/generation_runs.jsonl` | Laufprotokoll der Antwort-, Bewertungs-, RAGAS- und Zweitbewertungsschritte (einschließlich LLM-Gegenprobe und hybrider Bewertung) und der Closed-Book-Prüfung ([Schritte](data-formats.md#laufprotokoll)) | [ADR 0008](../adr/0008-kosten-als-variable.md), [ADR 0033](../adr/0033-antwortmodell.md) |
 | `SCORES_FILE` | `data/evaluation/scores.csv` | Rubrik-Bewertungen mit Strategie (abgeleitet aus Bogen und Schlüssel) | [ADR 0013](../adr/0013-antwort-rubrik.md) |
 | `SCORING_SHEET_FILE` | `data/evaluation/scoring_sheet.csv` | Bewertungsbogen der blinden Bewertung | [ADR 0032](../adr/0032-blinde-rubrik-bewertung.md) |
 | `SCORING_PACKET_FILE` | `data/evaluation/scoring_packet.md` | Lesepaket der blinden Bewertung | [ADR 0032](../adr/0032-blinde-rubrik-bewertung.md) |
@@ -248,11 +248,15 @@ beschrieben.
 | `FIGURE_FONT_SIZE` | `9` | Schriftgröße der Abbildungen | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_DPI` | `300` | Auflösung der Abbildungen | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_FONT_FILE` | `"arial282/Arial282-Regular.ttf"` | Arial unter `PAPERLAB_FONTS` ([Umgebungsvariablen](tooling.md#umgebungsvariablen)) oder `fonts/` von PaperLab (eine Schrift in der Arbeit, Prüfung `schrift`); fehlt sie, DejaVu Sans mit Hinweis | [ADR 0044](../adr/0044-statistische-auswertung.md) |
-| `FIGURE_COLORS` | `C1` `#184F95`, `C2` `#B8461A`, `C3` `#11866A`, `K1` `#52514E`, `K0` `#8E8C87` | Farben der Strategien: Klassenfarben FigBlue und FigOrange, dritter Farbton auf Farbsehschwäche geprüft (alle Paare ΔE ≥ 10), Kontrollen grau | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_COLORS` | `C1` `#184F95`, `C2` `#B8461A`, `C3` `#11866A`, `K1` `#52514E`, `K0` `#8E8C87` | Farben der Strategien: Klassenfarben FigBlue und FigOrange, dritter Farbton auf Farbsehschwäche geprüft (alle Paare ΔE ≥ 10, geprüft mit dem Paletten-Validator des dataviz-Skills, Sitzung zu PR #87), Kontrollen grau | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HATCHES`, `FIGURE_MARKERS` | Schraffur: `K1` `///`, `K0` `xxx`, C1–C3 ohne; Marker: `C1` `o`, `C2` `s`, `C3` `D`, `K1` `v` (hohl, `retrieval.pdf`), `K0` `^` | Farbe nie alleiniger Informationsträger | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_INK`, `FIGURE_MUTED`, `FIGURE_GRID` | `#0B0B0B`, `#52514E`, `#E4E3DF` | Text, Achsen, Gitterlinien | [ADR 0044](../adr/0044-statistische-auswertung.md) |
-| `FIGURE_SEQUENTIAL` | `#F2F7FE` → `#CDE2FB` → `#184F95` | einfarbige Skala der Heatmap und Zähltabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_SEQUENTIAL` | `#F2F7FE` → `#CDE2FB` → `#184F95` | einfarbige Skala der Heatmaps (Hauptlauf, Stresstest) und der Zähltabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HISTOGRAM_BINS` | `20` | Klassen der Chunk-Längen-Histogramme | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_DISTRIBUTION_HEIGHT_CM` | `7.5` | Höhe von `answers_distribution.pdf` (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_HEATMAP_WIDTH_SHARE`, `FIGURE_HEATMAP_BASE_CM`, `FIGURE_HEATMAP_ROW_CM` | `0.6`, `2.5`, `0.42` | `heatmap.pdf`: Anteil der Satzspiegelbreite, Höhe außerhalb der Fragezeilen und je Frage (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_COMPOSITION_WIDTH_SHARE`, `FIGURE_COMPOSITION_BASE_CM`, `FIGURE_COMPOSITION_ROW_CM` | `0.75`, `2.5`, `0.9` | `catalogue_composition.pdf`: Anteil der Breite, Höhe außerhalb der Typzeilen und je Fragetyp (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `FIGURE_HISTOGRAM_BASE_CM`, `FIGURE_HISTOGRAM_PANEL_CM` | `2.2`, `2.6` | `chunk_lengths.pdf`: Höhe außerhalb der Panels und je Strategie-Panel (cm) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_HISTOGRAM_HEADROOM` | `1.18` | y-Achse jedes Histogramm-Panels reicht bis zu diesem Vielfachen des höchsten Balkens, damit der Panel-Titel nie auf einem Balken sitzt | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_RETRIEVAL_METRICS` | `recall` „Recall@5“, `reciprocal_rank` „MRR“ | Panels von `retrieval.pdf` (Spalte → Titel) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_INTERVAL_CAP` | `4` | halbe Breite der Intervall-Enden in `retrieval.pdf` (pt) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
@@ -285,7 +289,7 @@ beschrieben.
 | `FIGURE_EXPLORE_BAR_EDGE_WIDTH` | `1.0` | weiße Trennlinie zwischen ihren Segmenten (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_EXPLORE_ROW_PAD` | `0.5` | Platz über dem ersten und unter dem letzten Balken (Zeilen) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_EXPLORE_MIN_LABELLED_COUNT` | `2` | Segmente mit weniger Fragen bleiben ohne Ziffer (zu schmal) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
-| `FIGURE_EXPLORE_TOP_LEGEND_LOC`, `FIGURE_EXPLORE_TOP_LEGEND_PAD` | `"outside upper center"`, `0` | Legende über den Panels (Gewinne/Verluste, Mechanismus), bündig mit der Oberkante: kein weißer Streifen unter der Beschriftung (IU 6 pt, `paperlab check` „gleitobjekt“); der Abstand zu den Panel-Titeln ergibt das Layout (gemessen 7 pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_EXPLORE_TOP_LEGEND_LOC`, `FIGURE_EXPLORE_TOP_LEGEND_PAD` | `"outside upper center"`, `0` | Legende über den Panels (Gewinne/Verluste, Mechanismus), bündig mit der Oberkante: kein weißer Streifen unter der Beschriftung (IU 6 pt, `paperlab check` „gleitobjekt“); der Abstand zu den Panel-Titeln ergibt das Layout (7 pt von der Unterkante der Legende bis zum Panel-Titel, gemessen am 30.11.2026 mit den Fensterausdehnungen von matplotlib) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_HEAT_HEIGHT_CM` | `5.0` | Höhe der Heatmap des Stresstests (`explore_stress_heatmap`, je Generator ein Panel) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_HEAT_STEP` | `0.1` | Farbskala der Heatmap: Spannweite der Werte, nach außen auf diesen Schritt gerundet (Punkte), damit die kleinen Unterschiede nahe der Decke sichtbar bleiben; die Farbleiste nennt sie | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_CELL_GAP` | `1.5` | weißer Abstand zwischen den Zellen (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
@@ -303,6 +307,9 @@ beschrieben.
 | `FIGURE_RATER_STYLES` | `human` Tinte `D`, `judge1` Tinte hohl `o`, `judge2` Grau `s` | Kodierung der Bewerter in `explore_judge2` | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_JUDGE2_WIDTHS`, `FIGURE_K0_TICK` | `(3, 2)`, `0.2` | `explore_judge2`: Breitenverhältnis Strategiepaare zu RAG − K0, Schrittweite der x-Achse RAG − K0 (Punkte) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_STRESS_NO_LINE` | `"none"` | Legendeneinträge nur mit Marker | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_CLASSES_HEAT_LIMIT` | `0.4` | symmetrische Grenzen der Farbskala der Klassen-Heatmap (Punkte); größere Werte erreichen die Endfarbe, die Zahl bleibt exakt | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
+| `FIGURE_CLASSES_HEAT_MIDDLE` | `FIGURE_GRID` | Farbe bei 0 (Grau), damit eine fehlende Zelle weiß bleibt | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
+| `FIGURE_CLASSES_*` (übrige) | siehe `src/config.py` | Höhen je Zeile, Abstände, Marker, Legende, Nachkommastellen und Farbbalken der beiden Klassen-Abbildungen | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 
 ## Explorative Auswertung und Stresstest
 
@@ -315,7 +322,7 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 |---|---|---|---|
 | `EXPLORE_DIR` | `data/explore` | je Bedingung des Stresstests ein Set-Ordner `data/explore/<Bedingung>/` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_OUTPUT_DIR` | `output/explore` | explorative Tabellen, Abbildungen und `explore.json`, getrennt von den Ausgaben von `analyse.py` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
-| `EXPLORE_FILE` | `output/explore/explore.json` | Ergebnisse von `explore.py` (Schlüssel `reanalysis` und `stress`); bei `--out DIR` derselbe Name in `DIR` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_FILE` | `output/explore/explore.json` | Ergebnisse von `explore.py` (Schlüssel der obersten Ebene `reanalysis`, `stress`, `classes`, `robustness`, `robust_runs`; [Format](data-formats.md#explorative-auswertung-outputexplore)); bei `--out DIR` derselbe Name in `DIR` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_KS` | `(1, 2, 3, 5, 8, 10, 15, 20)` | k der Retrieval-Kurven (Recall, Hit, MRR, nDCG); enthält `TOP_K` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_TOKEN_BUDGETS` | `(500, 1000, 2000, 4000)` | Kontextbudgets in Tokens (`src/tokens.py`) für Recall bei festem Budget | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `EXPLORE_TOST_MARGINS` | `(0.2, 0.25)` | Äquivalenzgrenzen des TOST in Punkten (Skala 0–2), nachträglich gewählt | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
@@ -352,19 +359,16 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `EXPLORE_CLASS_RECALL_KS` | `(1, 3, 5)` | k des Recalls je Gruppe (Präfixe der Rangliste) | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `EXPLORE_CLASS_TOKEN_KS` | `(1, 5)` | k der Tokensumme der ersten Chunks je Gruppe | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `EXPLORE_CLASS_JUDGE_DECIMALS` | `3` | Nachkommastellen des Richtereffekts in der Quellenzeile von `explore_classes.tex` | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
-| `FIGURE_CLASSES_HEAT_LIMIT` | `0.4` | symmetrische Grenzen der Farbskala der Klassen-Heatmap (Punkte); größere Werte erreichen die Endfarbe, die Zahl bleibt exakt | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
-| `FIGURE_CLASSES_HEAT_MIDDLE` | `FIGURE_GRID` | Farbe bei 0 (Grau), damit eine fehlende Zelle weiß bleibt | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
-| `FIGURE_CLASSES_*` (übrige) | siehe `src/config.py` | Höhen je Zeile, Abstände, Marker, Legende, Nachkommastellen und Farbbalken der beiden Klassen-Abbildungen | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `ROBUST_DIR` | `data/explore/robust` | Ordner der Robustheitsläufe; nur sie zählen für ihr Budget | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `ROBUST_BUDGET_USD` | `9.0` | Ausgabengrenze der Robustheitsläufe (Aufschlag `STRESS_COST_MARGIN`) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
-| `ROBUST_PREFLIGHT_FILE`, `ROBUST_LEDGER_FILE_NAME` | `robust/preflight.json`, `spending.jsonl` | Vorabprüfung; Ausgaben-Protokoll (nur angehängt) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `ROBUST_PREFLIGHT_FILE`, `ROBUST_LEDGER_FILE_NAME` | `data/explore/robust/preflight.json`, `"spending.jsonl"` | Vorabprüfung; Ausgaben-Protokoll (nur angehängt) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `ROBUST_RUNS`, `ROBUST_DROP_ORDER` | siehe `src/config.py` | die fünf Läufe (Art, Strategien, Generator, Richter, Kontext); Reihenfolge beim Weglassen | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `ROBUST_EMBED_RUN` | `"embed-small"` | Ordner der Embedding-Prüfung | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `ROBUST_CONTEXT_MAIN`, `ROBUST_CONTEXT_C3TOK`, `ROBUST_MAIN_RUN`, `ROBUST_NOISE_COMPARISONS`, `ROBUST_EMBED_METRICS` | siehe `src/config.py` | Kontextarten, Vergleiche des Rauschbands, Metriken von E | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `JUDGE2_MODEL` | `"gpt-4.1-2025-04-14"` | zweiter Richter | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `JUDGE2_PRICE_INPUT_PER_MTOK`, `JUDGE2_PRICE_OUTPUT_PER_MTOK` | `2.0`, `8.0` | Preise des zweiten Richters (am Tag des Laufs prüfen) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
-| `EMBED_SMALL_MODEL`, `EMBED_SMALL_DIMENSIONS`, `EMBED_SMALL_PRICE_PER_MTOK`, `EMBED_SMALL_JOURNAL_FILE_NAME` | `"text-embedding-3-small"`, `1536`, `0.02`, `embedding_journal.jsonl` | kleines Embedding-Modell der Prüfung E | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
-| `C3TOK_STRATEGY`, `C3TOK_REFERENCE`, `C3TOK_MAX_K`, `C3TOK_CONTEXT_FILE_NAME` | `"C3"`, `"C1"`, `max(EXPLORE_KS)`, `c3tok_context.csv` | C3 tokengleich: Strategie, Bezug, Obergrenze von k je Frage, Kontextdatei | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `EMBED_SMALL_MODEL`, `EMBED_SMALL_DIMENSIONS`, `EMBED_SMALL_PRICE_PER_MTOK`, `EMBED_SMALL_JOURNAL_FILE_NAME` | `"text-embedding-3-small"`, `1536`, `0.02`, `"embedding_journal.jsonl"` | kleines Embedding-Modell der Prüfung E | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `C3TOK_STRATEGY`, `C3TOK_REFERENCE`, `C3TOK_MAX_K`, `C3TOK_CONTEXT_FILE_NAME` | `"C3"`, `"C1"`, `max(EXPLORE_KS)`, `"c3tok_context.csv"` | C3 tokengleich: Strategie, Bezug, Obergrenze von k je Frage, Kontextdatei | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `REASK_LIMIT` | `2` | höchstens so viele bezahlte Antworten je Element: die erste und eine Neu-Anfrage einer unbrauchbaren | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `UNUSABLE_SHOWN_CHARS` | `80` | Zeichen einer unbrauchbaren Antwort in der Abbruchmeldung | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 
@@ -407,7 +411,7 @@ Einmalige Diagnose, kein Teil des Experiments; Verfahren: [Korpusauswahl](corpus
 | `SECOND_RATER_DISAGREEMENTS_FILE_NAME` | `"second_rater_disagreements.csv"` | Abweichungsliste in `output/` | [ADR 0046](../adr/0046-zweitbewertung.md), [Spec](../superpowers/specs/2026-10-22-second-rater-design.md) |
 | `SECOND_RATER_SEED` | `20261022` | Seed der geschichteten Ziehung; fest, nie getunt | [ADR 0046](../adr/0046-zweitbewertung.md) |
 | `SECOND_RATER_MAX_DRAWS` | `100000` | Versuche, bis eine Ziehung beide Schichtungen trifft; sonst Abbruch | [ADR 0046](../adr/0046-zweitbewertung.md) |
-| `SECOND_RATER_PSEUDONYM` | `"R2"` | einziger Name der zweiten Person in Dateien, Einträgen und Ausgaben | [ADR 0046](../adr/0046-zweitbewertung.md) (Nachtrag Datenschutz) |
+| `SECOND_RATER_PSEUDONYM` | `"R2"` | einziger Name der zweiten Person in Dateien, Einträgen und Ausgaben | [ADR 0046, Nachtrag 22.10.2026 (Datenschutz)](../adr/0046-zweitbewertung.md#nachtrag-22102026-datenschutz-der-zweiten-person) |
 | `SECOND_RATER_DIR_NAME`, `SECOND_RATER_DIR` | `"second_rater"`, `data/evaluation/second_rater` | Ordner des R2-Satzes (im Pilot-Set `DIR/second_rater`) | [ADR 0046](../adr/0046-zweitbewertung.md) |
 | `SECOND_RATER_SAMPLE_FILE` | `data/evaluation/second_rater_sample.csv` | gezogene Fragen | [ADR 0046](../adr/0046-zweitbewertung.md) |
 | `HYBRID_EXTRA_QUESTIONS` | `12` | Zusatzfragen, die Jonas neben der Stichprobe bewertet, geschichtet gezogen aus den übrigen Fragen | [ADR 0051](../adr/0051-hybride-bewertung.md) |

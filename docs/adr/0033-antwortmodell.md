@@ -3,7 +3,8 @@
 ## Status
 
 Angenommen (17.10.2026; konkretisiert [ADR 0016](0016-modell-neutralitaet.md), setzt
-[ADR 0014](0014-temperatur-und-topk.md) um; ergänzt durch [ADR 0041](0041-kontrolle-k0.md) (K0 im selben Lauf)); Korpus
+[ADR 0014](0014-temperatur-und-topk.md) um; ergänzt durch [ADR 0041](0041-kontrolle-k0.md) (K0 im selben Lauf), [ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md) (Journal und Fortsetzen),
+[ADR 0052](0052-explorative-auswertung-und-stresstest.md) (Fingerabdruck des schwachen Modells) und [ADR 0053](0053-explorative-robustheitslaeufe.md) (Fingerabdruck beim zweiten Richter)); Korpus
 seit [ADR 0038](0038-korpus-e2e.md) e2e: die Konsequenz, der Wissensstand umfasse Vue.js, betrifft nur den Vue-Korpus. Belege am 22.10.2026 am Volltext präzisiert
 ([Nachtrag](#nachtrag-22102026-belege-am-volltext-geprüft)); die Entscheidung bleibt.
 

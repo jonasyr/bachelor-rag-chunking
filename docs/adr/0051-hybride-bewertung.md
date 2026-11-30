@@ -6,7 +6,7 @@ Angenommen (26.11.2026, von Jonas freigegeben; Umfang, Aufteilung und Wegfall de
 Schichtung der Ziehung, Vergleichsbasis von K0 und die zweite Sensitivitätsanalyse sind Vorschläge von Claude); ändert
 [ADR 0007](0007-triangulation.md) (primär manuelle Bewertung), [ADR 0035](0035-regelbasierte-bewertung.md) (wer die
 Prüffragen beantwortet), [ADR 0041](0041-kontrolle-k0.md) (wer K0 bewertet), [ADR 0044](0044-statistische-auswertung.md)
-(Instrument des Gesamtwerts) und [ADR 0046](0046-zweitbewertung.md) (Ersatzverfahren, Nachtrag 17.11.2026)
+(Instrument des Gesamtwerts) und [ADR 0046](0046-zweitbewertung.md) (Ersatzverfahren, Nachtrag 17.11.2026); ergänzt durch [ADR 0052](0052-explorative-auswertung-und-stresstest.md) (Instrument der explorativen Vergleiche)
 
 ## Kontext
 

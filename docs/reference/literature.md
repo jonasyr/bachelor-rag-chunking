@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Forschungsdesign](../explanation/research-design.md), [ADR 0018](../adr/0018-literaturbasis.md), [ADR 0002](../adr/0002-zitierstil-apa.md)*
 
-Alle Quellen der Arbeit mit ihrer Rolle, Stand 26.10.2026. Maßgeblich für die bibliografischen Angaben ist die
+Alle Quellen der Arbeit mit ihrer Rolle, Stand 30.11.2026. Maßgeblich für die bibliografischen Angaben ist die
 `main.bib` der Bachelorarbeit im privaten PaperLab-Repo (am 22.10.2026 gegen Crossref, arXiv, ACL Anthology und die
 Webseiten geprüft, einzelne Angaben am Volltext: Renze und Guven, Lee et al., Taiwo und Amaluddin Yusoff); diese Seite spiegelt sie für Leser des öffentlichen Repos. Das Exposé-Bib (`expose/latex/main.bib`)
 ist eingefroren und enthält noch ältere Angaben (etwa die Autorenreihenfolge von Qu et al.). Zitierstil: APA 7 /
@@ -100,6 +100,30 @@ Endseiten von Wilcoxon (83) und Spearman (101) sowie das Heft von Holm (2) sind 
 |------------|----------------|--------|
 | `doering2016forschungsmethoden` | Döring, N., & Bortz, J. (2016). *Forschungsmethoden und Evaluation in den Sozial- und Humanwissenschaften* (5. Aufl.). Springer. https://doi.org/10.1007/978-3-642-41089-5 | Kap. 7: experimentelles Design, interne und externe Validität (S. 184, 193); Messwiederholung, bei der dieselben Untersuchungseinheiten alle Bedingungen durchlaufen, erhöht die Teststärke (S. 209) |
 
+## Explorative Auswertung und Abbildungen (30.11.2026)
+
+In [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) und [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) zitiert, Angaben aus deren Literaturlisten übernommen. In der `main.bib` stehen bisher nur Lakens et al. (2018)
+(`lakens2018equivalence`) und Nosek et al. (2018) (`nosek2018preregistration`, beide 30.11.2026); die übrigen kommen
+beim Schreiben hinzu (ADR 0052: „Die Einträge kommen beim Schreiben in PaperLabs `main.bib`“). Keine ist bisher am
+Volltext geprüft, erst danach nach [ADR 0018](../adr/0018-literaturbasis.md) zitierbar. Die übrigen Keys sind
+vorläufig. Nur im Text
+von ADR 0052 (Nachtrag H3) genannt, ohne vollständige Angabe: Zhong et al. (2025), Sarthi et al. (2024),
+Schandelmaier et al. (2020), Brookes et al. (2004).
+
+| BibTeX-Key | Quelle (APA 7) | Belegt |
+|------------|----------------|--------|
+| `lakens2018equivalence` | Lakens, D., Scheel, A. M., & Isager, P. M. (2018). Equivalence testing for psychological research: A tutorial. *Advances in Methods and Practices in Psychological Science, 1*(2), 259–269. https://doi.org/10.1177/2515245918770963 | Äquivalenztest (TOST) mit Sensitivitätsanalyse statt „kein Unterschied“ aus p ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) |
+| `nosek2018preregistration` | Nosek, B. A., Ebersole, C. R., DeHaven, A. C., & Mellor, D. T. (2018). The preregistration revolution. *Proceedings of the National Academy of Sciences, 115*(11), 2600–2606. https://doi.org/10.1073/pnas.1708274114 | nachträgliche Analysen zulässig, wenn als explorativ gekennzeichnet und von den vorregistrierten getrennt ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) |
+| `lakens2017equivalence` | Lakens, D. (2017). Equivalence tests: A practical primer for t tests, correlations, and meta-analyses. *Social Psychological and Personality Science, 8*(4), 355–362. https://doi.org/10.1177/1948550617697177 | Äquivalenz als Intervall innerhalb ±Δ in den Abbildungen ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `cumming2014newstatistics` | Cumming, G. (2014). The new statistics: Why and how. *Psychological Science, 25*(1), 7–29. https://doi.org/10.1177/0956797613504966 | Effekte als Differenz mit Intervall zeigen ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `cumming2005inference` | Cumming, G., & Finch, S. (2005). Inference by eye: Confidence intervals and how to read pictures of data. *American Psychologist, 60*(2), 170–180. https://doi.org/10.1037/0003-066X.60.2.170 | überlappende Einzelintervalle belegen keinen gepaarten Unterschied ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `gardner1986confidence` | Gardner, M. J., & Altman, D. G. (1986). Confidence intervals rather than P values: Estimation rather than hypothesis testing. *BMJ, 292*(6522), 746–750. https://doi.org/10.1136/bmj.292.6522.746 | Intervalle statt nur p-Werte ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `bland1999agreement` | Bland, J. M., & Altman, D. G. (1999). Measuring agreement in method comparison studies. *Statistical Methods in Medical Research, 8*(2), 135–160. https://doi.org/10.1177/096228029900800204 | Messrauschen neben den Effekt stellen (Rauschband der Robustheitsläufe, [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `weissgerber2015beyond` | Weissgerber, T. L., Milic, N. M., Winham, S. J., & Garovic, V. D. (2015). Beyond bar and line graphs: Time for a new data presentation paradigm. *PLoS Biology, 13*(4), e1002128. https://doi.org/10.1371/journal.pbio.1002128 | bei kleinem n Rohdaten statt Balken ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `cleveland1984graphical` | Cleveland, W. S., & McGill, R. (1984). Graphical perception: Theory, experimentation, and application to the development of graphical methods. *Journal of the American Statistical Association, 79*(387), 531–554. https://doi.org/10.1080/01621459.1984.10478080 | Position auf gemeinsamer Skala als genaueste Kodierung ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `rougier2014tenrules` | Rougier, N. P., Droettboom, M., & Bourne, P. E. (2014). Ten simple rules for better figures. *PLoS Computational Biology, 10*(9), e1003833. https://doi.org/10.1371/journal.pcbi.1003833 | sparsam beschriften ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+| `sakai2014reform` | Sakai, T. (2014). Statistical reform in information retrieval? *ACM SIGIR Forum, 48*(1), 3–12. https://doi.org/10.1145/2641383.2641385 | Intervalle statt nur p-Werte in der IR-Evaluation ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) |
+
 ## Technische Quellen (Web)
 
 Webseiten ohne Datum stehen in der Bibliografie ohne Abrufdatum (Regel der PaperLab-Klasse); das Abrufdatum hier
@@ -120,9 +144,10 @@ Abgerufen am 13.10.2026; Grundlage von [ADR 0023](../adr/0023-embedding-modell.m
 
 ### Chunk-Größe
 
-Abgerufen am 14.10.2026; Grundlage von [ADR 0025](../adr/0025-korpus-guide-api-styleguide.md) und
+Abgerufen am 14.10.2026; `smith2024chunking` und `bhat2025chunksize` sind Grundlage von
 [ADR 0026](../adr/0026-c3-vergleichbarkeit.md) (dort auch die Begründung der C3-Obergrenze aus
-[ADR 0021](../adr/0021-c3-grenzen.md)).
+[ADR 0021](../adr/0021-c3-grenzen.md)), `vuejs2026compare` von [ADR 0025](../adr/0025-korpus-guide-api-styleguide.md);
+`bhat2025chunksize` stützt zudem [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) (Embedding variiert).
 
 | BibTeX-Key | Quelle (APA 7) | Belegt |
 |------------|----------------|--------|

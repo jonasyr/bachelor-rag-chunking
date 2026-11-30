@@ -45,9 +45,12 @@ in [`docs/reference/tooling.md`](docs/reference/tooling.md).
 3. Question catalogue: written by hand in the app, closed-book screen, frozen
    ([how-to](docs/how-to/build-the-question-catalogue.md)).
 4. Runs: retrieval for C1–C3 and K1, answers for C1–C3 and K0 ([how-to](docs/how-to/run-the-experiment.md)).
-5. Scoring: blind rule-based scoring, second rating, RAGAS
+5. Scoring: blind rule-based scoring, hybrid (Jonas on a sample, an LLM rater on all answers,
+   [ADR 0051](docs/adr/0051-hybride-bewertung.md)), RAGAS
    ([how-to](docs/how-to/run-the-experiment.md), method: [`docs/reference/evaluation.md`](docs/reference/evaluation.md)).
-6. Analysis for the thesis: tables and figures in `output/` ([how-to](docs/how-to/deliver-results-to-thesis.md)).
+6. Analysis for the thesis: tables and figures in `output/`, exploratory analysis in `output/explore/`
+   ([ADR 0052](docs/adr/0052-explorative-auswertung-und-stresstest.md);
+   [how-to](docs/how-to/deliver-results-to-thesis.md)).
 
 Repository layout: [`docs/reference/tooling.md`](docs/reference/tooling.md#repository-struktur).
 

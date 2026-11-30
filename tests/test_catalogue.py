@@ -2,7 +2,6 @@ import json
 
 import pytest
 from conftest import (
-    PAGES,
     build_corpus,
     fresh_plan_for,
     valid_rows,

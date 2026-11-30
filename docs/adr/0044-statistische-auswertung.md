@@ -8,7 +8,8 @@ Angenommen (20.10.2026; vor dem Hauptlauf festgelegt; ergänzt [ADR 0008](0008-k
 Tests](#nachtrag-22102026-konfirmatorische-tests) (Jonas); die dort genannte Tabellennotiz von `tests.tex` ist
 korrigiert (PR #42). Präzisiert am 26.10.2026: [Holm über die testbaren
 Metriken](#nachtrag-26102026-holm-über-die-testbaren-metriken) (Jonas). Ergänzt am 26.10.2026: [Konfidenzintervalle der
-Differenzen](#nachtrag-26102026-konfidenzintervalle-der-differenzen) (Jonas, vor dem Hauptlauf); Instrument des Gesamtwerts geändert durch [ADR 0051](0051-hybride-bewertung.md) (gemischter Satz, zwei Sensitivitätsanalysen)
+Differenzen](#nachtrag-26102026-konfidenzintervalle-der-differenzen) (Jonas, vor dem Hauptlauf); Instrument des Gesamtwerts geändert durch [ADR 0051](0051-hybride-bewertung.md) (gemischter Satz, zwei Sensitivitätsanalysen); ergänzt durch [ADR 0052](0052-explorative-auswertung-und-stresstest.md) (explorative Analysen neben den
+konfirmatorischen); Abbildungen `recall.pdf`/`mrr.pdf` durch `retrieval.pdf` ersetzt in [ADR 0054](0054-abbildungen-mit-unsicherheit.md)
 
 ## Kontext
 

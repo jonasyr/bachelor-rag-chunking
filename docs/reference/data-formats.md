@@ -6,11 +6,12 @@ Dateinamen und Pfade kommen aus [`src/config.py`](../../src/config.py) ([Konfigu
 Dateien versioniert sind und wo jedes Format steht: [Versioniert und ignoriert](#versioniert-und-ignoriert).
 
 Herkunft der Beispiele: Korpus-Beispiele und der `embed.py`-Eintrag sind echte Datensätze auf `ef977f4`
-([Korpus](corpus.md)); der `retrieve.py`- und der `generate.py`-Eintrag sowie die Zeile von `ragas_scores.csv` sind
-echt und stammen aus dem Pilot-Set `e2e` ([Pilot-Sets](#pilot-sets)). Katalog- und übrige Ergebnisbeispiele nutzen
-echte e2e-IDs aus `sections.jsonl` mit Platzhaltern (`…`) für Texte; ihre Zahlen zeigen nur die Form, denn einen Lauf
-des Hauptexperiments gibt es noch nicht ([Plan](../plan.md#stand)). Texte gekürzt (`...`), Prüfsummen gekürzt (`…`);
-JSON-Zeilen kompakt dargestellt (die Dateien haben ein Leerzeichen nach `:` und `,`).
+([Korpus](corpus.md)); der `retrieve.py`-Eintrag und die Zeile von `ragas_scores.csv` sind echt und stammen aus dem
+Pilot-Set `e2e` ([Pilot-Sets](#pilot-sets)), der `generate.py`-Eintrag ist der des Hauptlaufs vom 16.11.2026.
+Katalog- und übrige Ergebnisbeispiele nutzen echte e2e-IDs aus `sections.jsonl` mit Platzhaltern (`…`) für Texte;
+ihre Zahlen zeigen nur die Form (Ergebnisse des Hauptlaufs: [Plan](../plan.md#stand)). Texte gekürzt (`...`),
+Prüfsummen und Commits gekürzt (`…`); JSON-Zeilen kompakt dargestellt (die Dateien haben ein Leerzeichen nach `:` und
+`,`).
 
 ## Konventionen
 
@@ -258,7 +259,9 @@ wie `generated_answers.csv`, `strategy` = `K0`, `sources` leer; wird nie übersc
 **`generation_journal.jsonl`** (`generate.py`, neben `generated_answers.csv`, `config.GENERATION_JOURNAL_FILE`;
 [ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)): jede API-Antwort, sobald sie eintrifft, eine JSON-Zeile je Eintrag, nie gekürzt. Arten (`kind`):
 
-- `start` (erste Zeile): `time`, `step` (`generate`), `strategy`, die gepinnten Einstellungen und `openai_sdk` wie im
+Jeder Eintrag trägt `kind` und `time` (UTC, ISO 8601).
+
+- `start` (erste Zeile): `step` (`generate`), `strategy`, die gepinnten Einstellungen und `openai_sdk` wie im
   Laufeintrag, `prompts_sha256`, `model_created`, `inputs_sha256`. Ein Neustart setzt nur fort, wenn alle Felder außer
   `time` gleich sind.
 - `session`: ein Aufruf von `generate.py`; `resumed_entries` = Zahl der übernommenen Einträge, dazu `git_commit`,
@@ -384,12 +387,13 @@ zweite Lauf über dieselben Antworten, nur für die Stabilität der Werte. Er st
 [Laufprotokoll](#laufprotokoll), der Eintrag `ragas` bleibt der der ersten Datei.
 
 **`ragas_scores_journal.jsonl`** (neben der Ergebnisdatei, Name = Ergebnisdatei ohne Endung plus
-`config.RAGAS_JOURNAL_SUFFIX`, also auch `ragas_scores_repeat_journal.jsonl`; [ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)): `start`, `session` und `abort`
-wie im [Generierungsjournal](#antworten), `start` mit den Richter-Einstellungen von `run_log.ragas_settings`. Je Block
+`config.RAGAS_JOURNAL_SUFFIX`, also auch `ragas_scores_repeat_journal.jsonl`; [ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)): `kind`, `time`
+und `session` wie im [Generierungsjournal](#antworten); `start` mit `step`, `strategy`, den Richter-Einstellungen von
+`run_log.ragas_settings`, `model_created` und `inputs_sha256` (ohne `prompts_sha256`). Je Block
 von `config.RAGAS_JOURNAL_BATCH` Antworten ein Eintrag `batch`: `items` (je `question_id`, `strategy` und `values` = je
 Metrik `[Wert, Grund]`, Wert `null` oder NaN bei fehlendem Wert) und `calls` (jeder Aufruf des Blocks: `job` =
 `<question_id>/<strategy>/<Metrik>`, `path`, `status`, `request` = gesendeter JSON-Körper, `response` = Antwort; bei
-Embeddings ohne die Vektoren). `abort` trägt zusätzlich die `calls` des abgebrochenen Blocks.
+Embeddings ohne die Vektoren). `abort` trägt nur `error` und die `calls` des abgebrochenen Blocks.
 
 ## Zweitbewertung
 
@@ -488,7 +492,7 @@ Felder und `outputs_sha256`.
 | `scaffold` | `generation_runs.jsonl` | `K0` | `evaluate_answers.py --mode scaffold --control` ([ADR 0041](../adr/0041-kontrolle-k0.md)) | wie oben, `outputs_sha256` (`scoring_items_control.jsonl`) | – |
 | `key_points` | `generation_runs.jsonl` | `C1,C2,C3` | Bewertungsseite beim Einfrieren | `outputs_sha256` (`key_points.csv`, `scoring_items.jsonl`) | Bewertungsseite, `--mode summarise`, K0-Scaffold und `--control`-Summarise, `second_rater.py --mode export` |
 | `summarise` | `generation_runs.jsonl` | `C1,C2,C3` | `evaluate_answers.py --mode summarise` (auch mit `--set`) | `inputs_sha256` (Bogen, Schlüssel und, sofern vorhanden, `scoring_checks.csv`, `key_points.csv`), `outputs_sha256` (`scores.csv`) | `ragas_eval.py` (jedes Set mit `summarise`-Eintrag; Pilot-Sets ohne Eintrag mit Hinweis), `analyse.py` (Pilot-Sets ohne Eintrag mit Hinweis, [ADR 0044](../adr/0044-statistische-auswertung.md)) |
-| `summarise_control` | `generation_runs.jsonl` | `K0` | `evaluate_answers.py --mode summarise --control`; im hybriden Lauf `hybrid.py --mode summarise-control` | `inputs_sha256` (Bogen und Prüfungen von K0, die eingefrorene `key_points.csv` von C1–C3, `scores.csv`; im hybriden Lauf Bogen und Prüfungen K0 aus `llm_rater/` und `llm_rater/scores.csv` unter dem Namen `scores.csv`), `outputs_sha256` (`scores_control.csv`) | `analyse.py` |
+| `summarise_control` | `generation_runs.jsonl` | `K0` | `evaluate_answers.py --mode summarise --control`; im hybriden Lauf `hybrid.py --mode summarise-control` | `inputs_sha256` (Bogen und Prüfungen von K0, die eingefrorene `key_points.csv` von C1–C3, `scores.csv`; im hybriden Lauf Bogen und Prüfungen K0 aus `llm_rater/`, `key_points.csv` und `llm_rater/scores.csv` unter dem Namen `scores.csv`), `outputs_sha256` (`scores_control.csv`) | `analyse.py` |
 | `ragas` | `generation_runs.jsonl` | `C1,C2,C3` | `ragas_eval.py` ([ADR 0047](../adr/0047-ragas-als-triangulation.md)), nur nach einem erfolgreichen Lauf | siehe unten | `ragas_eval.py --repeat`, `analyse.py` |
 | `ragas_repeat` | `generation_runs.jsonl` | `C1,C2,C3` | `ragas_eval.py --repeat` (nur Pilot-Sets) | wie `ragas`, `outputs_sha256` (`ragas_scores_repeat.csv`) | `analyse.py` |
 | `second_rater_draw` | `generation_runs.jsonl` | `C1,C2,C3` | `second_rater.py --mode draw` ([ADR 0046](../adr/0046-zweitbewertung.md)) | `inputs_sha256` (`questions.csv`), `outputs_sha256` (`second_rater_sample.csv`), `seed`, `questions` (Zahl) | `second_rater.py --mode export` |
@@ -505,6 +509,10 @@ Felder und `outputs_sha256`.
 
 Die R2-Einträge `scaffold` und `key_points` schreibt `--mode export` in derselben Form wie oben; `--mode close` prüft
 den `scaffold`-Eintrag gegen die exportierte Item-Datei. `--mode repeat` schreibt sie für `intra_rater/` ebenso.
+
+Die Schritte der Sets von `explore.py` (`explore_copy`, `explore_prefix`, `explore_main_answers`, `explore_scores`,
+`explore_context`, `embed_small`) stehen nur in deren `runs.jsonl`: [Explorative
+Auswertung](#explorative-auswertung-outputexplore), [Robustheitsläufe](#robustheitsläufe-dataexplorerobust).
 
 **`llm_rater`**, Eintrag der LLM-Gegenprobe: `date`, dann die gepinnten Einstellungen (`model`, `reasoning_effort`,
 `temperature`, `seed`, `max_completion_tokens`, `scope`, `rules_version`, `openai_sdk`), die Umgebung (`git_commit`,
@@ -540,7 +548,9 @@ Vektoren wiederverwendet wurden.
 - `openai_sdk`, `date`, `step` (`generate`), `strategy` (`C1,C2,C3`), `answers` (Zahl der Antworten C1–C3),
   `control_answers` (Zahl der K0-Antworten, [ADR 0041](../adr/0041-kontrolle-k0.md)).
 - `git_commit`, `git_dirty` (ungespeicherte Änderungen außerhalb von `data/` und `output/`), `python`,
-  `uv_lock_sha256` (alle Paketversionen); dieselben vier Felder tragen `embed`, `retrieve` und `ragas` ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)).
+  `uv_lock_sha256` (alle Paketversionen); dieselben vier Felder tragen `embed`, `retrieve`, `ragas`, `llm_rater` und
+  `closed_book_screen` ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md); Einträge von vor ADR 0050,
+  etwa die `embed`-Läufe vom 18.10.2026 und die `closed_book_screen`-Einträge, haben sie nicht).
   `prompts_sha256`: Prüfsumme der [Prompts](prompts.md); `sessions`, `aborts`, `http_errors`: Zahl der Sitzungen,
   Abbrüche und Fehlerantworten laut Journal; `session_commits`: die verschiedenen Commits der Sitzungen in ihrer
   Reihenfolge (mehr als einer heißt: nach einem Abbruch auf geändertem Code fortgesetzt).
@@ -551,11 +561,13 @@ Vektoren wiederverwendet wurden.
   ([ADR 0008](../adr/0008-kosten-als-variable.md)), dort zusätzlich `reasoning_tokens` und `cached_tokens` aus den
   vollständigen Antworten.
 
-Einen `generate`-Lauf des Hauptexperiments gibt es noch nicht. Beispiel: Lauf des Pilot-Sets `e2e` vom 19.10.2026.
-Der ältere Eintrag in `data/pilot/hard/runs.jsonl` (17.10.2026) hat noch die Form vor K0: ohne `control_answers`,
-ohne `generated_answers_control.csv`, `by_strategy` ohne K0.
+Beispiel: Lauf des Hauptexperiments vom 16.11.2026 (`data/evaluation/generation_runs.jsonl`). Die Pilot-Einträge vom
+19.10.2026 haben noch die Form vor ADR 0050 (ohne die vier Umgebungsfelder, `prompts_sha256`, die Journal-Zähler,
+`generation_journal.jsonl` und `reasoning_tokens`/`cached_tokens`); der ältere Eintrag in `data/pilot/hard/runs.jsonl`
+(17.10.2026) hat zudem die Form vor K0: ohne `control_answers`, ohne `generated_answers_control.csv`, `by_strategy`
+ohne K0.
 ```json
-{"date":"2026-10-19","model":"gpt-6-luna","reasoning_effort":"none","temperature":0.0,"seed":20261017,"max_completion_tokens":1024,"openai_sdk":"2.44.0","step":"generate","strategy":"C1,C2,C3","model_reported":"gpt-6-luna","model_created":"2026-09-14T17:15:02+00:00","system_fingerprint":null,"answers":48,"control_answers":16,"inputs_sha256":{"retrieved_results.csv":"a9a95978…","questions.csv":"65971a0a…","ground_truth.csv":"094d0f81…","chunks_c1.jsonl":"74138039…","chunks_c2.jsonl":"5c65075b…","chunks_c3.jsonl":"bce0598f…"},"outputs_sha256":{"generated_answers.csv":"da18da97…","generated_answers_control.csv":"a2131251…"},"by_strategy":{"C1":{"prompt_tokens":38542,"completion_tokens":1271,"cost_usd":0.0044897},"C2":{"prompt_tokens":38954,"completion_tokens":1194,"cost_usd":0.0044924},"C3":{"prompt_tokens":26500,"completion_tokens":1138,"cost_usd":0.003219},"K0":{"prompt_tokens":1211,"completion_tokens":1019,"cost_usd":0.0006306}},"prompt_tokens":105207,"completion_tokens":4622,"cost_usd":0.0128317}
+{"date":"2026-11-16","model":"gpt-6-luna","reasoning_effort":"none","temperature":0.0,"seed":20261017,"max_completion_tokens":1024,"openai_sdk":"2.44.0","git_commit":"a188374…","git_dirty":false,"python":"3.13.7","uv_lock_sha256":"d5ec9be3…","step":"generate","strategy":"C1,C2,C3","model_reported":"gpt-6-luna","model_created":"2026-09-14T17:15:02+00:00","system_fingerprint":null,"prompts_sha256":"e4d0876e…","answers":144,"control_answers":48,"sessions":1,"session_commits":["a188374…"],"aborts":0,"http_errors":0,"inputs_sha256":{"retrieved_results.csv":"8ca6d8f9…","questions.csv":"7e1cb42c…","ground_truth.csv":"18f0b757…","chunks_c1.jsonl":"74138039…","chunks_c2.jsonl":"5c65075b…","chunks_c3.jsonl":"bce0598f…"},"outputs_sha256":{"generated_answers.csv":"9f40a1de…","generated_answers_control.csv":"cb4b163c…","generation_journal.jsonl":"b4b8603e…"},"by_strategy":{"C1":{"prompt_tokens":120442,"completion_tokens":4173,"reasoning_tokens":0,"cached_tokens":0,"cost_usd":0.0141307},"C2":{"prompt_tokens":122483,"completion_tokens":4156,"reasoning_tokens":0,"cached_tokens":0,"cost_usd":0.0143263},"C3":{"prompt_tokens":102213,"completion_tokens":4094,"reasoning_tokens":0,"cached_tokens":0,"cost_usd":0.0122683},"K0":{"prompt_tokens":3416,"completion_tokens":2512,"reasoning_tokens":0,"cached_tokens":0,"cost_usd":0.0015976}},"prompt_tokens":348554,"completion_tokens":14935,"cost_usd":0.0423229}
 ```
 
 **`scaffold`** (Form):
@@ -568,7 +580,8 @@ Pilot-Beispiel im [Experiment-Protokoll](experiment-record.md#ragas-pilot-e2e-21
 
 - `date`, `judge_model`, `embedding_model`, `reasoning_effort`, `temperature`, `seed`, `strictness`: die gepinnten
   Einstellungen aus `config.py` ([Konfiguration](configuration.md#ragas)); `ragas_version`, `openai_sdk`: installierte
-  Versionen.
+  Versionen; danach die vier Umgebungsfelder wie bei `generate` (in den Sets von `explore.py` dann `condition` und
+  `label`).
 - `step` (`ragas` oder `ragas_repeat`), `strategy` (`C1,C2,C3`).
 - `model_reported`: das Modell, das die API für alle Richteraufrufe gemeldet hat; `model_created`: Erstellungszeitpunkt
   des Modellobjekts (ISO 8601, UTC), vor und nach dem Lauf gleich; `system_fingerprint`: die gemeldete
@@ -580,10 +593,12 @@ Pilot-Beispiel im [Experiment-Protokoll](experiment-record.md#ragas-pilot-e2e-21
   auf dem Hauptkatalog zusätzlich `scores.csv` (RAGAS läuft erst nach `summarise`, im hybriden Lauf nach
   `hybrid_summarise`).
 - `judge_prompt_tokens`, `judge_completion_tokens`, `embedding_tokens` (die Embeddings der Response Relevancy, nur sie
-  gehen an das Embedding-Modell); `judge_cost_usd` (nach `RAGAS_JUDGE_PRICE_*`), `embedding_cost_usd`
-  (nach `EMBEDDING_PRICE_PER_MTOK`) und `cost_usd` (Summe) in USD.
+  gehen an das Embedding-Modell).
 - `sessions`, `session_commits`, `aborts`, `api_calls`, `http_errors` laut Journal; Tokens und Kosten zählen auch die Aufrufe
-  abgebrochener Blöcke ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)).
+  abgebrochener Blöcke ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)); in den Sets von
+  `explore.py` bei einer Teilmenge der Metriken dann `metrics` und `not_measured`.
+- `judge_cost_usd` (nach `RAGAS_JUDGE_PRICE_*`), `embedding_cost_usd` (nach `EMBEDDING_PRICE_PER_MTOK`) und
+  `cost_usd` (Summe) in USD.
 - zuletzt `outputs_sha256`: die Ergebnisdatei des Schritts und ihr Journal.
 
 `ragas_eval.py --repeat` verlangt, dass der `ragas`-Eintrag zur aktuellen `ragas_scores.csv` passt; `analyse.py` prüft
@@ -604,7 +619,8 @@ einem Abbruch (API-Fehler, abgeschnittene oder leere Antwort).
 Namen: `config.OUTPUT_DIR`, `TABLES_DIR`, `FIGURES_DIR`, `ANALYSIS_FILE`; die Dateinamen der Tabellen und Abbildungen
 stehen in `report_tables.TABLE_NAMES` und `report_figures.FIGURE_NAMES`. Ein Pilot-Set (`--set DIR`) schreibt
 dieselbe Struktur nach `DIR/output/`, nie nach `output/`. Was entfällt, nennt `notes` in `analysis.json`; eine
-entfallene Tabelle löscht `analyse.py` aus einem früheren Lauf, eine entfallene Abbildung `chunk_lengths.pdf` nicht.
+entfallene Tabelle löscht `analyse.py` aus einem früheren Lauf, eine entfallene Abbildung `chunk_lengths.pdf` nicht;
+die ersetzten Abbildungen `recall.pdf` und `mrr.pdf` (`report_figures.SUPERSEDED_FIGURES`) entfernt jeder Lauf.
 
 **Tabellen** (`output/tables/<Name>.tex`): je eine `table`-Umgebung nach den IU-Regeln mit kurzem Titel ohne
 Schlusspunkt, Label `tab:<Name>`, darunter `\source{Eigene Darstellung. …}` mit den Anmerkungen; Ausrichtung aus der
@@ -634,9 +650,8 @@ Klasse; negative Werte mit typografischem Minus.
 
 | Name | Inhalt | entfällt wenn |
 |---|---|---|
-| `recall` | Recall@5 je Strategie | – |
-| `mrr` | MRR je Strategie | – |
-| `answers_distribution` | Verteilung der Gesamtwerte | – |
+| `retrieval` | Recall@5 und MRR je Strategie nebeneinander, mit Intervall, K1 als Kontrolle | – |
+| `answers_distribution` | Verteilung der Gesamtwerte | – (im hybriden Lauf ohne K0, mit Hinweis) |
 | `heatmap` | Gesamtwert je Frage und Strategie | – |
 | `scatter_retrieval_answer` | Retrieval gegen Antwortqualität | – |
 | `catalogue_composition` | Zusammensetzung des Katalogs | – |
@@ -650,18 +665,24 @@ Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet. Oberste Schlüssel:
 - `retrieval`: Mittel je Relevanzregel (`main`, `sensitivity`) und Strategie, einschließlich K1.
 - `answers`: `means` je Strategie und Kriterium, dazu `total_score` und `total_four` (Gesamtwert über die vier
   Kriterien ohne Quellenbezug, für den Vergleich mit K0), einschließlich K0.
-- `confirmatory`: Friedman-Test, Holm-korrigierte p, Kendalls W und paarweise Wilcoxon-Tests je Metrik aus
-  `config.ANALYSIS_PRIMARY`.
+- `confirmatory`: je Metrik aus `config.ANALYSIS_PRIMARY` `label`, Friedman-Test (`statistic`, `p`, `kendalls_w`,
+  `n`, `testable`), `p_adj` (Holm) und `significant`; paarweise Wilcoxon-Tests (`pairs`, je Paar mit `p_adj` und
+  `significant`) nur für eine Metrik mit signifikantem Friedman-Test (`stats.confirmatory`).
 - `differences`: je Metrik aus `config.ANALYSIS_PRIMARY` `label` und `pairs`, je Paar (`C1-C2`, `C1-C3`, `C2-C3`)
   `mean_diff` (erste minus zweite Strategie), `low`, `high` und `n`.
 - `bootstrap`: `reps` und `level` der Intervalle in `differences`.
-- `descriptive_effects`: Effektstärken ohne p-Werte, getrennt nach Regel und `answers`.
-- `control_k0`: K0 gegen C1–C3; `null` ohne K0-Bewertung.
-- `correlation`: je Retrieval-Metrik (`recall`, `reciprocal_rank`) Spearmans ρ zum Gesamtwert je Strategie und
-  `pooled` (dieses ohne `p`).
-- `efficiency`: Chunks, Längen, Kontext-Tokens, Indexgröße, Embedding- und Generierungskosten je Strategie; `null`,
-  wenn Chunk-Dateien oder `embed`-Einträge fehlen.
-- `breakdown`: nach Fragetyp, Konstruktionsklasse und Closed-Book-Urteil.
+- `descriptive_effects`: Effektstärken ohne p-Werte, getrennt nach Regel und `answers`; je Maß `label`, `kendalls_w`,
+  `n` und `pairs`.
+- `control_k0`: je Strategie C1–C3 `diff` (Differenz zu K0 je gemeinsamem Kriterium und `total_four`), `r`,
+  `median_diff`, `n_nonzero`; `null` ohne K0-Bewertung.
+- `correlation`: je Retrieval-Metrik (`recall`, `reciprocal_rank`) Spearmans ρ zum Gesamtwert je Strategie (`rho`,
+  `p`, `n`, `testable`) und `pooled` (dieses ohne `p`).
+- `efficiency`: je Strategie `chunks`, `length_mean`, `length_median`, `context_tokens`, `index_mb`,
+  `embedding_tokens`, `embedding_cost_usd`, `prompt_tokens_per_answer`, `completion_tokens_per_answer`,
+  `cost_per_answer_usd`, `recall` und `answer_total`; K1 ohne Generierung, K0 nur mit Generierung und `answer_total`;
+  `null`, wenn Chunk-Dateien oder `embed`-Einträge fehlen.
+- `breakdown`: `type`, `difficulty` (Konstruktionsklasse) und `verdict` (Closed-Book-Urteil), je Gruppe `n`,
+  `recall` und `total_score`.
 - `ragas`: `means` und `nan_counts` je Strategie und Metrik; `effects` je Metrik mit `label`, `kendalls_w`, `n` und
   `pairs` (paarweise r), über die Fragen mit Wert in allen Strategien, ohne p-Werte.
 - `ragas_agreement`: Schlüssel `<Metrik>~<Gegenstück>`, je Strategie und `pooled` mit `rho`, `n`, `testable`, ohne
@@ -675,8 +696,8 @@ Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet. Oberste Schlüssel:
 - `hybrid`: `null` außerhalb des hybriden Laufs; sonst `n_human_questions`, `n_llm_questions`, `raters` (Antworten je
   `human`, `llm`) und `sensitivity` mit `human` (nur menschlich bewertete Fragen) und `llm` (alle Fragen, nur Sprachmodell), je
   `n_questions`, `descriptive` (`true`), `means` je Strategie und Kriterium, `test` (Friedman des Gesamtwerts als
-  eigene Familie, Form wie in `confirmatory`; beschreibend, die p-Werte sind explorativ) und `differences` (wie
-  `differences`). Im hybriden Lauf vergleicht `control_k0` K0 mit den Werten des Sprachmodells für C1–C3.
+  eigene Familie, Form wie in `confirmatory` ohne `label`; beschreibend, die p-Werte sind explorativ) und
+  `differences` (je Paar des Gesamtwerts `mean_diff`, `low`, `high`, `n` wie in `differences`). Im hybriden Lauf vergleicht `control_k0` K0 mit den Werten des Sprachmodells für C1–C3.
 - `notes`: entfallene Teile, Hinweise.
 
 Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die drei Tabellen `ragas`, `ragas_effects`,
@@ -687,7 +708,9 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 30.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`, `robustness`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 30.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`, `robustness`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md);
+dazu für die [Robustheitsläufe](#robustheitsläufe-dataexplorerobust) `runs-preflight`, `runs-prepare`,
+`runs-generate`, `runs-rate`, `runs-embed`, `runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -702,6 +725,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, „kleinste Grenze“ (max(|untere|, |obere|), auf drei Stellen abgerundet; gleichwertig für jede größere Grenze), Urteil je Grenze (Intervall strikt innerhalb, an gerundeten Grenzen); Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
 | `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
+| `explore_efficiency` | je Paar a − b die Zahlen von `reanalysis.efficiency` (siehe unten): Differenz der Kontext-Tokens und relativ, je mit 95-%-Intervall, Anteil „a kürzer“, Differenz des Gesamtwerts mit 90-%-Intervall | `reanalyse` |
 | `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W, p und p (Holm über die Zellen), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
 | `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
 | `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
@@ -732,32 +756,34 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 Differenz der Kontext-Tokens, `mean_diff`/`low`/`high`/`n`, 95 %), `relative` (`mean` = Verhältnis der Mittel minus eins,
 `low`/`high` Bootstrap 95 %), `fewer` (Anteil der Fragen, bei denen a weniger braucht), `mean_tokens` (je Strategie)
 und `quality` (Differenz a − b im Satz `score_set` mit dem TOST-Intervall); dazu `score_set`, `token_level`,
-`quality_level`. Tabelle `explore_efficiency` (Modus `reanalyse`) zeigt dieselben Zahlen.
+`quality_level`.
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
 Fallbeispiele; `--mode reanalyse`) und `stress` (je Bedingung Mittel, Friedman mit W, p und n, Paardifferenzen, RAG
-gegen K0, RAGAS; `--mode analyse`) `classes` (Fragegruppen, `--mode classes`) und `robustness` (`--mode robustness`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
+gegen K0, RAGAS; `--mode analyse`), `classes` (Fragegruppen, `--mode classes`), `robustness` (`--mode robustness`)
+und `robust_runs` (`--mode runs-analyse`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
 Hinweis darin. Ein Modus ersetzt nur seinen eigenen Schlüssel.
 
-`reanalysis` im Einzelnen: `label` (`"explorativ"`), `p_values` (`"unkorrigiert; Holm je Familie in p_holm"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
-`means` (Strategie → k → `recall`/`hit`/`reciprocal_rank`/`ndcg`), `budget` (Strategie → Budget → Recall, Regel „ganz“), `budget_rules` (Regel → `means`, `friedman` je Budget mit `p_holm`), `first_over_budget` (Strategie → Budget → Zahl der Fragen, deren erster Chunk das Budget übersteigt), `holm` (Größe je Familie),
+`reanalysis` im Einzelnen: `label` (`"explorativ"`), `p_values` (`"unkorrigiert; Holm je Familie in p_holm"`); `retrieval` mit `label`, `question_ids`, `n_questions`, `ks`, `budgets`,
+`means` (Strategie → k → `recall`/`hit`/`reciprocal_rank`/`ndcg`), `budget` (Strategie → Budget → Recall, Regel „ganz“), `budget_rules` (Regel `whole` = „ganz“, `truncate` = „gekürzt“, `config.EXPLORE_BUDGET_RULES` → `means`, `friedman` je Budget mit `p_holm`), `first_over_budget` (Strategie → Budget → Zahl der Fragen, deren erster Chunk das Budget übersteigt), `holm` (Größe je Familie `retrieval`, `budget`),
 `friedman` (je k, Recall), `friedman_budget` (je Budget) und `tests` (Metrik → k → `kendalls_w`, `p` unkorrigiert, `p_holm` (Holm über alle Metriken und k),
 `n`; Friedman über C1–C3, `null` wenn nicht testbar); `first_rank` (Strategie → Frage → Rang des ersten relevanten
 Chunks in der vollständigen Rangliste, `null` ohne relevanten Chunk); `answers` mit `hybrid` (gemischter Satz
-`scores.csv`) und `llm` (`llm_rater/scores.csv`; fehlt mit Hinweis, wenn die Datei fehlt), je Paar `C1-C2`, `C1-C3`,
-`C2-C3`: `tost` (`mean_diff`, `low`, `high`, `n`, `equivalent` je Grenze, an den gerundeten Grenzen strikt geprüft, `smallest_margin` = max(|low|, |high|) der gerundeten Grenzen), `min_detectable` (`single`,
+`scores.csv`) und `llm` (`llm_rater/scores.csv`; fehlt mit Hinweis, wenn die Datei fehlt), je mit `label` und
+`pairs`, je Paar `C1-C2`, `C1-C3`, `C2-C3`: `tost` (`mean_diff`, `low`, `high`, `n`, `equivalent` je Grenze, an den gerundeten Grenzen strikt geprüft, `smallest_margin` = max(|low|, |high|) der gerundeten Grenzen), `min_detectable` (`single`,
 `bonferroni`), `win_loss` (`wins`, `losses`, `ties`); `cases` (die `config.EXPLORE_CASES` Fragen mit der größten
 Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je Strategie) mit `cases_source`;
 `notes`.
 
 `stress` im Einzelnen (`--mode analyse`): `label` (`"explorativ"`), `p_values` (`"unkorrigiert; Holm je Familie in p_holm"`), `ci_level`
 (`config.ANALYSIS_CI_LEVEL`), `rater` (`config.LLM_RATER_MODEL`), `preflight` (`time`, `luna_changed`,
-`judge_changed`, `rerate_main_k5`, `weak_model` der gespeicherten Vorabprüfung), `generators` (`luna` →
+`judge_changed`, `rerate_main_k5`, `weak_model` und `dropped` der gespeicherten Vorabprüfung), `generators` (`luna` →
 `config.LLM_MODEL`, `mini` → das schwache Modell), `ks`; `conditions` je Zelle `luna-k1` … `mini-k5` (die Zelle
 `luna-k5` immer, aus der Quelle, die die Vorabprüfung festlegt): `generator`, `model`, `k`, `source` (`scores` und
 `ragas` je Metrik: Pfad relativ zum Checkout, z. B. `data/evaluation/llm_rater/scores.csv` oder
-`data/explore/main-k5/scores.csv`), `missing` (`true`, wenn die Bewertung fehlt; dann ohne Kennzahlen), `n`
+`data/explore/main-k5/scores.csv`; bei einer mit `--drop` verworfenen Bedingung `{"dropped": true}`), `missing`
+(`true`, wenn die Bewertung fehlt oder die Bedingung verworfen ist; dann ohne Kennzahlen), `n`
 (gepaarte Fragen), `means` (Strategie → Kriterien, `total_score`, `total_four`), `friedman` (`statistic`,
 `kendalls_w`, `p`, `n`, `testable`), `pairs` (`C1-C2`, `C1-C3`, `C2-C3`: `mean_diff`, `low`, `high`, `n`), `ragas`
 (Faithfulness und Response Relevancy: `n`, `means` je Strategie, `friedman`); `context` (k → Context Precision und
@@ -784,17 +810,17 @@ Gruppe → `n`, `comparisons` → `C3-C1`/`C3-C2` → `cells` (Zelle → Mittel 
 dasselbe); `judge_checks` mit `n_answers`, `checks` (Prüffrage → `event`, `both`, `human_only`, `llm_only`,
 `neither`, `positive_agreement`, `n`) und `points` (gepoolt); `judge_strategy` mit `n_questions`, `strategies`
 (Strategie → Sprachmodell minus Mensch: `mean_diff`, `low`, `high`, `n`) und `pairs` (Differenz der
-Strategiedifferenzen); `finer` je Satz (`hybrid`, `llm`): `strategies` (Strategie → Kernpunkt-Anteil,
-Ablehnungsquote, n) und `pairs` (Gewinne, Verluste, Gleichstände, `p` des exakten Vorzeichentests); `sources`,
+Strategiedifferenzen); `finer` je Satz (`hybrid`, `llm`): `strategies` (Strategie → `coverage` = Kernpunkt-Anteil,
+`declines`, `decline_rate`, `n`) und `pairs` (`wins`, `losses`, `ties`, `n`, `p` des exakten Vorzeichentests); `sources`,
 `notes`. Kein Eintrag enthält einen verblindeten Code.
 
 `robust_runs` im Einzelnen (`--mode runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): `label`, `p_values`, `ci_level`, `judge`;
 ein fehlender Lauf ist in seinem Block `null` und steht als Hinweis in `notes`; `noise` (je Vergleich
-in `config.ROBUST_NOISE_COMPARISONS`, je Strategiepaar die Änderung der gepaarten Differenz mit 90-%-Intervall (`pairs`), die Differenz selbst im zweiten Lauf (`reference`) und im ersten (`compared`, für `explore_noise.pdf`; seit 30.11.2026), dazu
-Test-Retest je Antwort: Anteil gleicher Gesamtwerte, mittlere absolute Differenz, Gwets AC2), `c3tok` (je Lauf `c3tok-luna`/`c3tok-mini`: C3
-tokengleich gegen C1, C2 und C3 bei k = 5 derselben Zelle, Tokenkontrolle, je Fragegruppe), `judge2` (Übereinstimmung mit Richter 1 und mit
-dem Menschen wie `agreement_llm.tex`, Strategie-Differenzen je Richter, Fragegruppen, RAG gegen K0), `embedding`
-(Retrieval-Kurven und Budget mit `config.EMBED_SMALL_MODEL` neben dem großen Modell, Friedman mit Holm), `sources`,
+in `config.ROBUST_NOISE_COMPARISONS`, Schlüssel `<Lauf>-vs-<Lauf>`: `runs` (die beiden Läufe), `n` (gepaarte Fragen), je Strategiepaar die Änderung der gepaarten Differenz mit 90-%-Intervall (`pairs`), die Differenz selbst im zweiten Lauf (`reference`) und im ersten (`compared`, für `explore_noise.pdf`; seit 30.11.2026), `strategies` (je Strategie erster minus zweiter Lauf), `band` (Rauschband = größter Betrag eines Intervallendes in `pairs`), `within_margin` (je TOST-Grenze, ob das Band darunter liegt), dazu
+`retest` je Antwort: `equal` (Anteil gleicher Gesamtwerte), `mean_abs_diff`, `ac2` (Gwets AC2) mit `ac2_ci`, `n`, `n_questions`), `c3tok` (je Lauf `c3tok-luna`/`c3tok-mini`: `generator`, `n`, `means`, `pairs` C3
+tokengleich gegen C1, C2 und C3 bei k = 5 derselben Zelle, `tokens` als Tokenkontrolle, `groups` je Fragegruppe), `judge2` (`model`; `agreement` mit `judge1_human`, `judge2_human`, `judge2_judge1` in der Form wie
+`agreement_llm` in `analysis.json`; `strategy` und `judge_vs_human` mit den Strategie-Differenzen je Richter; `groups` je Fragegruppe; `k0` RAG gegen K0), `embedding`
+(`large` und `small`, je Retrieval-Kurven und Budget in der Form von `reanalysis.retrieval` ohne `budget_rules` und `first_over_budget`, mit `config.EMBED_SMALL_MODEL` neben dem großen Modell, Friedman mit Holm; `large_model`, `small_model`), `groups` (Gliederung → Gruppe → Zahl der Fragen), `sources`,
 `notes`.
 
 **Tabellen der Robustheitsläufe** (`output/explore/tables/`, Modus `runs-analyse`): `explore_noise` (Rauschband je
@@ -815,7 +841,9 @@ eine Abbildung ohne Werte entfällt mit Hinweis in `notes`:
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
 `mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`
 nur, wenn sie allein einen geänderten Richter meldet): je
-Bedingung ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets) mit denselben Dateinamen und Formaten.
+Bedingung ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets) mit denselben Dateinamen und Formaten. Veraltete Sets
+(etwa mit einem früheren Modellstand erzeugt) gehören nach `data/explore/superseded/`
+(`config.STRESS_SUPERSEDED_DIR_NAME`): die Auswertung liest sie nie, ihre Einträge zählen aber weiter zum Ausgegebenen.
 `explore.py --mode prepare` legt ihn einmal an (ein vorhandener Ordner wird verweigert; gebaut in einem temporären
 Ordner und erst am Ende umbenannt) und prüft vorher, dass Fragen und Ground Truth des Hauptlaufs dem Einfrieren
 (`catalogue_freeze.json`), `key_points.csv` dem `key_points`-Eintrag und `retrieved_results.csv` dem letzten
@@ -909,7 +937,7 @@ jetzigen Richter, auch wenn sich der Richter mitgeändert hat; dann gibt es kein
 Richter `main-k5/scores.csv` und `main-k5/scores_control.csv`; sonst `data/evaluation/llm_rater/scores.csv` und
 `data/evaluation/scores_control.csv`. Letztere ist allein vom Sprachmodell bewertet (ADR 0051): `hybrid.py --mode
 summarise-control` leitet sie aus `llm_rater/scoring_sheet_control.csv` und `llm_rater/scoring_checks_control.csv`
-gegen `llm_rater/scores.csv` ab, und ihr `summarise_control`-Eintrag hasht genau diese Dateien.
+gegen `llm_rater/scores.csv` ab, und ihr `summarise_control`-Eintrag hasht genau diese Dateien und `key_points.csv`.
 `prepare` ohne `--condition` legt die Bedingungen der gespeicherten Vorabprüfung an.
 
 `explore.py --mode ragas --condition NAME` bewertet die Antworten C1–C3 des Sets mit RAGAS (dieselben Einstellungen
@@ -972,6 +1000,7 @@ und alles, was Jonas schreibt oder entscheidet.
 | `data/processed/archive_vue_2026-10-18/` | Vue-Chunks, -Vektoren, -Laufprotokoll und alter Chroma-Index ([Experiment-Protokoll Vue](experiment-record-vue.md#embedding-vuejs)) | [Laufprotokoll](#laufprotokoll) | ignoriert; versioniert nur `embedding_runs.jsonl` (Kosten der Vue-Läufe) |
 | `chroma_db/` (auch `*.chroma`) | Chroma-Index; `embed.py` baut ihn aus den versionierten Vektoren ohne API-Aufruf | [Vektoren](#vektoren) | ignoriert (ganzer Ordner, kein `.gitkeep`) |
 | `data/evaluation/questions.csv`, `ground_truth.csv`, `catalogue_plan.csv`, `catalogue_review.csv`, `closed_book_screen.csv`, `catalogue_overlap.csv`, `catalogue_freeze.json` | Fragenkatalog und seine Aufzeichnungen | [Fragen](#fragen-und-ground-truth) | versioniert |
+| `data/evaluation/catalogue_prep_block1.md` … `catalogue_prep_block6.md`, `data/evaluation/scoring_cheatsheet.md` | offengelegte KI-Hilfen von Claude: Vorbereitungsblätter je Schreibblock des Katalogs ([Katalog bauen](../how-to/build-the-question-catalogue.md), [ADR 0031](../adr/0031-stichprobenplan-und-ki-durchsicht.md)) und Spickzettel der Bewertungsregeln (ohne Fragen, Antworten und Kernpunkte) | Markdown, frei | versioniert |
 | `data/evaluation/archive_vue/catalogue_plan.csv` | unbenutzter Vue-Plan ([ADR 0039](../adr/0039-stichprobenplan-e2e.md)) | [Fragen](#fragen-und-ground-truth) | versioniert |
 | `data/evaluation/query_embeddings.npz`, `retrieved_results.csv`, `retrieved_results_control.csv`, `retrieval_scores.csv`, `retrieval_scores_control.csv` | Fragevektoren und Retrieval-Ergebnisse des Hauptlaufs | [Vektoren](#vektoren), [Retrieval](#retrieval-ergebnisse) | versioniert ([ADR 0045](../adr/0045-retrieval-ergebnisse-versioniert.md)) |
 | `data/evaluation/generated_answers.csv`, `generated_answers_control.csv`, `generation_runs.jsonl`, `generation_journal.jsonl` | Antworten C1–C3 und K0, Laufprotokoll, Journal der API-Antworten | [Antworten](#antworten), [Laufprotokoll](#laufprotokoll) | versioniert ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)) |
@@ -987,9 +1016,11 @@ und alles, was Jonas schreibt oder entscheidet.
 | `output/tables/*.tex`, `output/analysis.json`, `output/second_rater_disagreements.csv`, `output/intra_rater_disagreements.csv`, `output/llm_rater_disagreements.csv` | Tabellen, Kennzahlen und Abweichungslisten der Auswertung | [Auswertung](#auswertung-output), [Zweitbewertung](#zweitbewertung) | versioniert (nicht in `.gitignore`) |
 | `output/figures/*.pdf` | Abbildungen der Auswertung | [Auswertung](#auswertung-output) | versioniert (Ausnahme von `*.pdf`) |
 | `output/explore/` | explorative Tabellen, Abbildungen und `explore.json` ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert wie `output/`; `.gitignore` nimmt `output/explore/figures/*.pdf` von `*.pdf` aus |
-| `data/explore/<Bedingung>/` | Set-Ordner des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie in `data/evaluation/`: das Blindgerüst baut sie neu, sein Eintrag hasht sie) |
+| `data/explore/<Bedingung>/`, `data/explore/superseded/` | Set-Ordner des Stresstests, veraltete Sets | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie in `data/evaluation/`: das Blindgerüst baut sie neu, sein Eintrag hasht sie) |
+| `data/explore/preflight.json` (auch frühere `preflight.<Zeitpunkt>.json`) | Vorabprüfung des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert |
+| `data/explore/robust/` | Ordner der Robustheitsläufe mit `preflight.json`, `spending.jsonl` und den Vektoren von `embed-small/` | [Robustheitsläufe](#robustheitsläufe-dataexplorerobust) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie oben) |
 | `data/corpus_probe/docs/`, `probes/`, `sources/`, `questions/*-sections.json` | nachgebaute Seiten, Proben mit Abschnittstext, Klone der Kandidaten | [Korpusauswahl](corpus-selection.md#dateien-und-befehle) | ignoriert; übrige Dateien in `data/corpus_probe/` versioniert |
-| `*.pdf` | erzeugte Dokumente | – | ignoriert, außer `output/figures/*.pdf` (siehe oben) |
+| `*.pdf` | erzeugte Dokumente | – | ignoriert, außer `output/figures/*.pdf` und `output/explore/figures/*.pdf` (siehe oben) |
 | `.env`, `.venv/`, `venv/`, `env/`, `__pycache__/`, `*.py[cod]`, `*.pyo`, `.vscode/`, `.DS_Store` | Geheimnisse, Umgebung, Editor | – | ignoriert |
 
 Die Vue-Verarbeitungsdateien, die nicht im Archivordner liegen (`documents.jsonl`, `sections.jsonl`), entstehen neu
@@ -1002,8 +1033,29 @@ aus `vuejs/docs` auf Commit `40aa88a` mit dem Code vor ADR 0038
 der Antworten des Hauptlaufs C1–C3, bei `judge2-main` auch K0, mit Kernpunkten und Einfrier-Eintrag), `repeat-gen`
 (Kontexte der Top-5 des Hauptlaufs), `c3tok-luna` und `c3tok-mini` (nur C3, `c3tok_context.csv`: `question_id`, `k`,
 `c3_tokens`, `c1_tokens`), `embed-small/` (Chunk- und Fragevektoren von `config.EMBED_SMALL_MODEL` mit Modellname,
-`embedding_journal.jsonl`, Laufeintrag `embed_small`). Daneben `preflight.json` (Modellstände, Schätzung je Lauf,
-erledigte Läufe, Urteil) und `spending.jsonl` (Ausgaben-Protokoll, nur angehängt: je bezahltem Schritt Lauf, Schritt,
-USD, Zeit, Hashes). Laufeinträge wie im Stresstest, mit `label` „explorativ“; Journale nach
-[ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md), große Journale und die Vektoren von `embed-small`
-sind vom Größen-Hook ausgenommen.
+`embedding_journal.jsonl`, Laufeintrag `embed_small`). Daneben `preflight.json` (`explore.py --mode runs-preflight`;
+ein früheres wird wie beim Stresstest in `preflight.<Zeitpunkt>.json` umbenannt): `label`, `time`, `luna_changed`,
+`judge_changed`, `runs` (noch zu schätzende Läufe), `done` (erledigte), `dropped` (mit `--drop` verworfen, aus
+`config.ROBUST_DROP_ORDER`), `dropped_models` (Lauf → Grund, wegen eines geänderten Modells), `created` (je Modell
+Erstellzeit im Hauptlauf und jetzt), `estimate`, `estimate_usd`, `spent_usd`, `budget_usd` (`config.ROBUST_BUDGET_USD`),
+`over_budget`, `within_budget`. `spending.jsonl` (`config.ROBUST_LEDGER_FILE_NAME`, nur angehängt): je bezahltem
+Schritt `time`, `run`, `step`, `strategy`, `cost_usd`, `outputs_sha256`.
+
+Laufeinträge wie im Stresstest, mit `label` „explorativ“ und `run` (Name des Laufs) statt `condition`; Abweichungen:
+
+- `explore_context` (statt `explore_prefix`; `repeat-gen`, `c3tok-*`): `inputs_sha256`, `outputs_sha256`
+  (`retrieved_results.csv` des Sets, bei `c3tok-*` auch `c3tok_context.csv`), `run`, `context`
+  (`config.ROBUST_CONTEXT_MAIN` oder `config.ROBUST_CONTEXT_C3TOK`), bei `c3tok-*` `k`, `source_sha256` (die
+  `retrieved_results.csv` des Hauptlaufs).
+- `explore_main_answers` (`repeat-rate`, `judge2-main`): wie im Stresstest, mit `run` statt `condition`.
+- `generate` zusätzlich `strategies`, `run`, `context`, `reasked` (Zahl erneut gestellter Anfragen); `llm_rater` und
+  `llm_rater_control` zusätzlich `reasked`, `run`, beim zweiten Richter `system_fingerprints`; `explore_scores`
+  zusätzlich `judge`.
+- `embed_small` (`embed-small/runs.jsonl`): `date`, die vier Umgebungsfelder, `step`, `strategy`, `run`, `label`,
+  `model`, `dimensions`, `model_created`, `price_per_mtok`, `input_tokens`, `by_file` (Tokens je Vektordatei),
+  `vectors` (Zahl je Datei), `canary_min_cosine`, `sessions`, `session_commits`, `aborts`, `http_errors`,
+  `inputs_sha256`, `outputs_sha256` (Vektoren und Journal), `cost_usd`. Im Journal tragen `item`-Einträge `file`,
+  `inputs`, `prompt_tokens`, `completion_tokens`, `http_errors`.
+
+Journale nach [ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md), große Journale und die Vektoren von
+`embed-small` sind vom Größen-Hook ausgenommen.

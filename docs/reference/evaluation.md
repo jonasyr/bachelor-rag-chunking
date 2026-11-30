@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Datenformate](data-formats.md#auswertung-output), [Forschungsdesign](../explanation/research-design.md#warum-die-evaluation-so-angelegt-ist), [Experiment durchführen](../how-to/run-the-experiment.md)*
 
-Stand: 26.10.2026. Diese Seite beschreibt die Maße; Ablauf und Befehle stehen in
+Stand: 30.11.2026. Diese Seite beschreibt die Maße; Ablauf und Befehle stehen in
 [Experiment durchführen](../how-to/run-the-experiment.md), Parameterwerte (`TOP_K`, Überlappungsschwellen, Rubrik) in
 [Konfiguration](configuration.md).
 
@@ -136,19 +136,25 @@ gemischter Reihenfolge (`config.SCORING_SEED`), die Zuordnung liegt in einem Sch
 ## Kontrolle K0
 
 K0 beantwortet dieselben Fragen ohne Retrieval mit dem Closed-Book-Prompt
-([Prompts](prompts.md#closed-book-prompt-prüfung-und-k0)) und wird nach C1–C3 als eigener Satz bewertet
-([ADR 0041](../adr/0041-kontrolle-k0.md)): dieselben eingefrorenen Kernpunkte und Prüffragen ohne `grounded`. `declines`
-fragt, ob die Antwort sagt, dass sie die Antwort nicht weiß, und keine gibt (eine Teilantwort mit dem Hinweis, der Rest
-sei unbekannt, ist keine Ablehnung, [ADR 0043](../adr/0043-praezisierung-direct-und-teilantworten.md));
-`hallucination`, ob sie etwas enthält, das die Referenz nicht deckt. Abgeleitet werden Korrektheit, Vollständigkeit,
-Halluzinationsfreiheit und Verständlichkeit nach den Regeln oben (`config.CONTROL_CRITERIA`); der Gesamtwert ist ihr
-Mittelwert. Der Vergleich mit C1–C3 nutzt dieselben vier Kriterien (die Gesamtwerte von C1–C3 werden dafür auf diesen
-vier neu gemittelt), über alle Fragen, je Fragetyp, je Konstruktionsklasse und getrennt nach dem Closed-Book-Urteil
-(retrieval-abhängig, bekannt, nicht beurteilt; [ADR 0040](../adr/0040-closed-book-pruefung.md); `src/control_k0.py`).
-Je Strategie stehen die mittlere Differenz je Kriterium sowie r und Median-Differenz des Gesamtwerts über vier
-Kriterien gegen K0. K0 wird nicht blind bewertet. Hybrid ([ADR 0051](../adr/0051-hybride-bewertung.md)): K0 bewertet nur das Sprachmodell; der Vergleich mit
-C1–C3 nutzt deshalb auch für C1–C3 dessen Werte. Begründung:
+([Prompts](prompts.md#closed-book-prompt-prüfung-und-k0); [ADR 0041](../adr/0041-kontrolle-k0.md)). Begründung:
 [Forschungsdesign](../explanation/research-design.md#warum-closed-book-prüfung-und-k0).
+
+- **Wer bewertet (Hauptlauf):** nur das Sprachmodell (`llm_rater.py --control`, [ADR 0051](../adr/0051-hybride-bewertung.md));
+  K0 wird nicht blind bewertet. Der Vergleich K0 gegen C1–C3 nutzt deshalb auf beiden Seiten die Werte des
+  Sprachmodells (`hybrid.py --mode summarise-control`, Tabelle `control_k0.tex`, siehe [Hybride Bewertung](#hybride-bewertung)).
+- **Prüffragen:** dieselben eingefrorenen Kernpunkte und Prüffragen ohne `grounded` (`scoring_rules.CONTROL_CHECKS`).
+  `declines` fragt, ob die Antwort sagt, dass sie die Antwort nicht weiß, und keine gibt (eine Teilantwort mit dem
+  Hinweis, der Rest sei unbekannt, ist keine Ablehnung, [ADR 0043](../adr/0043-praezisierung-direct-und-teilantworten.md));
+  `hallucination`, ob sie etwas enthält, das die Referenz nicht deckt (Wortlaut: `config.RUBRIC_CONTROL_QUESTIONS`).
+- **Werte:** Korrektheit, Vollständigkeit, Halluzinationsfreiheit und Verständlichkeit nach den Regeln oben
+  (`config.CONTROL_CRITERIA`); der Gesamtwert ist ihr Mittelwert. Die Gesamtwerte von C1–C3 werden für den Vergleich
+  auf diesen vier Kriterien neu gemittelt.
+- **Vergleich** (`src/control_k0.py`): über alle Fragen, je Fragetyp, je Konstruktionsklasse und getrennt nach dem
+  Closed-Book-Urteil (retrieval-abhängig, bekannt, nicht beurteilt; [ADR 0040](../adr/0040-closed-book-pruefung.md));
+  je Strategie die mittlere Differenz je Kriterium sowie r und Median-Differenz des Gesamtwerts über vier Kriterien
+  gegen K0.
+- **Ohne hybride Bewertung** (Pilot-Sets, Regel von ADR 0041): Jonas bewertet K0 als eigenen Satz nach C1–C3 mit
+  denselben Prüffragen.
 
 ## Zweitbewertung
 
@@ -329,7 +335,7 @@ Teile ohne Eingabedaten entfallen mit einem Hinweis in `notes` von `analysis.jso
 | Retrieval-Mittel, Sensitivitätsregel | `retrieval_sensitivity.tex` | `retrieval.sensitivity` |
 | Antwort-Mittel je Kriterium | `answers.tex` | `answers.means` |
 | Konfirmatorische Tests | `tests.tex` | `confirmatory` |
-| Mittlere Differenzen der Hauptmetriken mit Bootstrap-Intervall, alle Paare | `differences.tex` | `differences`, `bootstrap` |
+| Mittlere Differenzen der Hauptmetriken mit Bootstrap-Intervall, alle Paare | `differences.tex` | `differences`, `bootstrap` (Einstellungen des Bootstraps) |
 | Effektstärken ohne Test, Hauptregel und Kriterien | `tests_descriptive.tex` | `descriptive_effects.main`, `descriptive_effects.answers` |
 | Effektstärken ohne Test, Sensitivitätsregel | keine (nur JSON) | `descriptive_effects.sensitivity` |
 | K0 gegen C1–C3 | `control_k0.tex` | `control_k0` |
@@ -342,6 +348,7 @@ Teile ohne Eingabedaten entfallen mit einem Hinweis in `notes` von `analysis.jso
 | Zweitbewertung | `agreement.tex` | `agreement` |
 | Wiederholungsbewertung | `agreement_intra.tex` | `agreement_intra` |
 | LLM-Gegenprobe | `agreement_llm.tex` | `agreement_llm` |
+| Hybride Bewertung: Sensitivität (nur Jonas, nur Sprachmodell) | `hybrid_sensitivity.tex` | `hybrid` |
 
 ## Visualisierungen
 
@@ -350,8 +357,8 @@ die sieben PDFs nach `output/figures/`:
 
 | Datei | Zeigt | Zweck |
 |---|---|---|
-| `retrieval.pdf` | R@5 und MRR nebeneinander: Mittel je Strategie als Punkt mit 95-%-Bootstrap-Intervall über die Fragen (`ANALYSIS_BOOTSTRAP_REPS`, `ANALYSIS_SEED`), K1 hohl und grau als Kontrolle; ersetzt die Balken `recall.pdf`/`mrr.pdf` (30.11.2026), weil Balken der Mittel die Unsicherheit verbargen; jeder Lauf entfernt diese beiden Dateien aus dem Ausgabeordner (`report_figures.SUPERSEDED_FIGURES`), damit die Arbeit keine veraltete Abbildung einbindet. Getrennte Intervalle zeigen keinen gepaarten Unterschied, der steht in `explore_equivalence.pdf` und Tabelle `differences` | Retrieval-Vergleich und Rankingqualität |
-| `answers_distribution.pdf` | Punktdiagramm des Gesamtwerts je Frage und Strategie mit Median und Mittel (statt Boxplot: die Werte sind stark gebunden); K0 über vier Kriterien als Kontrolle, sofern bewertet | Verteilung der Antwortqualität |
+| `retrieval.pdf` | R@5 und MRR nebeneinander: Mittel je Strategie als Punkt mit 95-%-Bootstrap-Intervall über die Fragen (`ANALYSIS_BOOTSTRAP_REPS`, `ANALYSIS_SEED`), K1 hohl und grau als Kontrolle; seit 30.11.2026 anstelle von `recall.pdf`/`mrr.pdf`, die jeder Lauf aus dem Ausgabeordner entfernt (`report_figures.SUPERSEDED_FIGURES`; Grund: [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)). Getrennte Intervalle zeigen keinen gepaarten Unterschied; der steht in `explore_equivalence.pdf` und Tabelle `differences` | Retrieval-Vergleich und Rankingqualität |
+| `answers_distribution.pdf` | Punktdiagramm des Gesamtwerts je Frage und Strategie mit Median und Mittel (statt Boxplot: die Werte sind stark gebunden); K0 über vier Kriterien als Kontrolle nur ohne hybride Bewertung; im Hauptlauf entfällt K0 mit Hinweis in `notes` (Vergleich in `control_k0.tex`) | Verteilung der Antwortqualität |
 | `heatmap.pdf` | Gesamtwert je Frage × Strategie, einfarbige Skala, Werte in den Zellen | Wo funktioniert welche Strategie? |
 | `scatter_retrieval_answer.pdf` | R@5 gegen Gesamtwert, ein Panel je Strategie (Small Multiples), Markerfläche = Zahl der Fragen (Legende 1, 5 und die größte Zahl), Achsen so weit, dass kein Marker angeschnitten wird, ρ im Panel | Entkopplung Retrieval/Antwort (H2) |
 | `catalogue_composition.pdf` | Zähltabelle der Fragen nach Fragetyp × Konstruktionsklasse | Zusammensetzung des Katalogs |
@@ -368,15 +375,22 @@ sind byte-reproduzierbar.
 
 Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
 [Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
-[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 30.11.2026:
-Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`, Fragegruppen `--mode classes`, Robustheit `--mode robustness`; Ablauf:
-[Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest)).
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` mit diesen Modi
+(Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest)):
 
-**Warum explorativ:** Die Analysen dieses Abschnitts wurden erst nach Sicht der Ergebnisse des Hauptlaufs geplant
-(Nullergebnis der konfirmatorischen Tests, Antworten nahe der Decke). Sie ersetzen und deuten die vorab festgelegten
-Tests der [Statistischen Auswertung](#statistische-auswertung) nicht um; diese bleiben unverändert, ebenso `TOP_K`,
-Antwortmodell, Prompt, Fragen, Ground Truth und die Ausgaben von `analyse.py`. Jede Tabelle, Abbildung und jeder
-Block in `explore.json` trägt „explorativ“; p-Werte stehen unkorrigiert und als solche benannt.
+| Teil | Modi | Schlüssel in `explore.json` |
+|---|---|---|
+| Nachauswertung des Hauptlaufs, mit [Effizienz](#effizienz-der-strategien) | `reanalyse` | `reanalysis` |
+| Stresstest | `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse` | `stress` |
+| [Fragegruppen (H3)](#fragegruppen-h3) | `classes` | `classes` |
+| [Robustheit](#robustheit) der Auswertung | `robustness` | `robustness` |
+| [Robustheitsläufe](#robustheitsläufe) | `runs-preflight`, `runs-prepare`, `runs-generate`, `runs-rate`, `runs-embed`, `runs-analyse` | `robust_runs` |
+
+Alle Analysen dieses Abschnitts sind explorativ, nach Sicht der Ergebnisse des Hauptlaufs geplant (Begründung:
+[Forschungsdesign](../explanation/research-design.md#warum-explorative-analysen)). Die
+[Statistische Auswertung](#statistische-auswertung), `TOP_K`, Antwortmodell, Prompt, Fragen, Ground Truth und die
+Ausgaben von `analyse.py` bleiben unverändert. Jede Tabelle, Abbildung und jeder Block in `explore.json` trägt
+„explorativ“; p-Werte stehen unkorrigiert und als solche benannt.
 
 **Nachauswertung des Hauptlaufs** (ohne API-Aufruf): Die Eingaben werden geprüft wie bei `analyse.py`; weil die Rangfolgen neu aus
 den Vektoren berechnet werden, müssen zusätzlich Chunk-, Vektor- und Anfragedateien genau die sein, die der letzte
@@ -391,6 +405,21 @@ den Vektoren berechnet werden, müssen zusätzlich Chunk-, Vektor- und Anfrageda
 | Sensitivitätsanalyse | kleinster nachweisbarer mittlerer Unterschied bei n gepaarten Fragen, α = `config.ANALYSIS_ALPHA`, Teststärke `config.EXPLORE_POWER` (Normalapproximation des gepaarten t-Tests, auch mit Bonferroni über drei Paare) |
 | Gewinne, Verluste, Gleichstände | je Strategiepaar die Zahl der Fragen, in denen die erste Strategie einen höheren, niedrigeren oder gleichen Gesamtwert hat |
 | Fallbeispiele | Fragen mit der größten Spannweite des Gesamtwerts über C1–C3, mit dem Rang des ersten relevanten Chunks je Strategie |
+
+### Effizienz der Strategien
+
+Teil von `--mode reanalyse` ([ADR 0054, Nachtrag 30.11.2026](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz);
+Schlüssel `reanalysis.efficiency`, Tabelle und Abbildung `explore_efficiency`; Format:
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore)). Je Paar a − b aus
+`config.EXPLORE_EFFICIENCY_PAIRS` (C3 − C1, C3 − C2, C1 − C2):
+
+| Größe | Verfahren |
+|---|---|
+| Kontext-Tokens | Summe der Tokens der ersten `TOP_K` Chunks je Frage; gepaarte Differenz mit 95-%-Bootstrap-Intervall (`ANALYSIS_CI_LEVEL`, `ANALYSIS_BOOTSTRAP_REPS`, `ANALYSIS_SEED`) |
+| Relative Ersparnis | Verhältnis der Mittel minus eins, 95-%-Bootstrap-Intervall; dazu der Anteil der Fragen, in denen a weniger Tokens braucht |
+| Qualität | Differenz des Gesamtwerts im Satz `config.EXPLORE_EFFICIENCY_SET` (`hybrid` = gemischter Satz) mit dem TOST-Intervall (90 %, wie [Äquivalenztest](#explorative-auswertung)) |
+
+Ohne Kontext-Tokens ist der Block `null` und die Abbildung entfällt, jeweils mit Hinweis.
 
 **Stresstest** (bezahlte Schritte, nur mit Jonas' Freigabe): fünf neue Bedingungen aus Generator × k mit je 144
 Antworten C1–C3 und K0 mit dem schwachen Modell; Raster, Modelle und Regeln in
@@ -435,6 +464,37 @@ werden ausgewertet; eine geänderte Datei bricht ab.
   Bootstrap-Intervall auf den Fragen, die beide für alle Strategien bewertet haben.
 - **Feineres Maß:** je Antwort der Anteil abgedeckter Kernpunkte (eine Ablehnung zählt 0) und die Ablehnungsquote je
   Strategie; je Paar der exakte zweiseitige Vorzeichentest über die Fragen mit unterschiedlichem Gesamtwert.
+
+### Robustheitsläufe
+
+`--mode runs-*` ([ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): fünf bezahlte Läufe und ein
+Retrieval-Lauf, getrennt vom Hauptlauf (dessen Dateien nur gelesen werden) und vom Stresstest; Sets unter
+`config.ROBUST_DIR` (`data/explore/robust/`), Budget `config.ROBUST_BUDGET_USD`, Läufe in `config.ROBUST_RUNS`.
+Formate, Tabellen und Abbildungen: [Datenformate](data-formats.md#robustheitsläufe-dataexplorerobust) und
+[Datenformate, `robust_runs`](data-formats.md#explorative-auswertung-outputexplore).
+
+| Lauf | Was | Richter | Misst |
+|---|---|---|---|
+| `repeat-rate` (A2) | Antworten C1–C3 des Hauptlaufs, neu bewertet | `config.LLM_RATER_MODEL` | Rauschen der Bewertung |
+| `repeat-gen` (A1) | Antworten C1–C3 bei k = `TOP_K` neu erzeugt (Prompt, Seed, Kontexte des Hauptlaufs) | `config.LLM_RATER_MODEL` | Rauschen von Generierung und Bewertung |
+| `c3tok-luna`, `c3tok-mini` (B) | nur C3, je Frage k_q Chunks (1 … `config.C3TOK_MAX_K`), deren Tokensumme der von C1s Top-`TOP_K` am nächsten kommt (Gleichstand: kleineres k), mit `config.LLM_MODEL` bzw. `config.STRESS_WEAK_MODEL` | `config.LLM_RATER_MODEL` | Struktur oder Kontextmenge |
+| `judge2-main` (C) | Antworten C1–C3 und K0 des Hauptlaufs | `config.JUDGE2_MODEL` | Abhängigkeit vom Richter |
+| `embed-small` (E) | Chunks C1–C3, K1 und Fragen mit `config.EMBED_SMALL_MODEL`, nur Retrieval (exakt, Hauptregel der Relevanz) | – | Abhängigkeit vom Embedding |
+
+Auswertung (`--mode runs-analyse`, ohne API; Intervalle 90 %, Bootstrap über die Fragen):
+
+- **Rauschband:** je Vergleich aus `config.ROBUST_NOISE_COMPARISONS` (A2 gegen Hauptlauf, A1 gegen Hauptlauf, A1
+  gegen A2) und Strategiepaar die Änderung der gepaarten Differenz des Gesamtwerts; dazu Test-Retest je Antwort
+  (Anteil gleicher Gesamtwerte, mittlere absolute Differenz, Gwets AC2). Tabelle und Abbildung `explore_noise`.
+- **C3 tokengleich (B):** gegen C1, C2 und C3 bei k = `TOP_K` derselben Zelle, mit Tokenkontrolle und je
+  Fragegruppe. Tabelle und Abbildung `explore_c3tok`.
+- **Zweiter Richter (C):** Übereinstimmung mit Richter 1 und mit Jonas (Maße wie `agreement_llm.tex`),
+  Strategiedifferenzen je Richter, je Fragegruppe, RAG gegen K0. Tabellen `explore_judge2`,
+  `explore_judge2_strategy`, Abbildung `explore_judge2`.
+- **Embedding (E):** Retrieval-Kurven und Budget mit dem kleinen neben dem großen Modell, Friedman mit Holm
+  (`config.ROBUST_EMBED_METRICS`). Tabelle und Abbildung `explore_embedding`.
+
+Ein fehlender Lauf ist in seinem Block `null` und steht als Hinweis in `notes`.
 
 ### Fragegruppen (H3)
 
