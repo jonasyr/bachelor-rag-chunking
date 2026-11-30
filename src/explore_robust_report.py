@@ -31,11 +31,10 @@ ROBUST_TABLE_NAMES = [
     "explore_finer.tex",
 ]  # fmt: skip
 SIGN_LABELS = {"-": MINUS, "0": "0", "+": "+"}
-# the critical event of a check as the judge table names it (explore_robust.NOT_EVENT)
-EVENT_LABELS = {"grounded": "nicht voll belegt", "hallucination": "vorhanden"}
-YES_EVENT = "ja"
 POINTS_LABEL = "Kernpunkte (gepoolt)"
-POINTS_EVENT = "fehlt"
+# short heads of explore_judge_checks.tex (the long forms overflow 17 cm), spelt out in its source
+RATER_SHORT = {"Mensch": "M", "Sprachmodell": "SM"}
+AGREEMENT_SHORT = "PÜ"
 MIXED_LABEL = "Hauptlauf, gemischter Satz"
 
 
@@ -101,28 +100,35 @@ JUDGE_CHECK_COLUMNS = 8
 
 def _check_row(label: str, event: str, t: dict | None) -> list[str]:
     if t is None:
-        return [label, event, *[DASH] * (JUDGE_CHECK_COLUMNS - 2)]
+        return [label, DASH, *[DASH] * (JUDGE_CHECK_COLUMNS - 2)]
     counts = [str(t[k]) for k in ("both", "human_only", "llm_only", "neither")]
     return [label, event, *counts, _f(t["positive_agreement"]), str(t["n"])]
 
 
 def _judge_checks_table(block: dict) -> str:
     j = block["judge_checks"]
-    rows = [
+    rows: list = [
         _check_row(
             CHECK_LABELS[c],
-            EVENT_LABELS.get(c, YES_EVENT),
+            "" if j is None else j["checks"][c]["event"],
             None if j is None else j["checks"][c],
         )
         for c in CHECKS
     ]
-    rows.append(_check_row(POINTS_LABEL, POINTS_EVENT, None if j is None else j["points"]))
+    rows.append(
+        _check_row(
+            POINTS_LABEL,
+            "" if j is None else j["points"]["event"],
+            None if j is None else j["points"],
+        )
+    )
+    m, sm = RATER_SHORT["Mensch"], RATER_SHORT["Sprachmodell"]
     answers = DASH if j is None else str(j["n_answers"])
     return latex_table(
         "explore_judge_checks",
         "Prüffragen: Mensch und Sprachmodell (explorativ)",
-        ["Prüffrage", "Ereignis", "beide", "nur Mensch", "nur Sprachmodell", "keiner",
-         "Pos. Übereinst.", "n"],
+        ["Prüffrage", "Ereignis", "beide", f"nur {m}", f"nur {sm}", "keiner", AGREEMENT_SHORT,
+         "n"],
         rows,
         "ll" + "r" * (JUDGE_CHECK_COLUMNS - 2),
         f"{EXPLORATIVE}. Auf den {answers} Antworten, die Mensch und Sprachmodell bewertet "
@@ -131,8 +137,9 @@ def _judge_checks_table(block: dict) -> str:
         f"{CHECK_LABELS['grounded']} nicht „{NOT_EVENT['grounded']}“ (nicht voll belegt), "
         f"{CHECK_LABELS['hallucination']} nicht „{NOT_EVENT['hallucination']}“ (vorhanden); "
         "Kernpunkte über alle Punkte gepoolt, Ereignis „fehlt“ (n: Zahl der Punkte). "
-        "Positivübereinstimmung (Pos. Übereinst.): 2 · beide / (Ereignisse laut Mensch + "
-        f"Ereignisse laut Sprachmodell); ohne Ereignis bei beiden nicht definiert ({DASH}).",
+        f"{m}: Mensch, {sm}: Sprachmodell. {AGREEMENT_SHORT}: Positivübereinstimmung, 2 · beide "
+        "/ (Ereignisse laut Mensch + Ereignisse laut Sprachmodell); ohne Ereignis bei beiden "
+        f"nicht definiert ({DASH}).",
     )  # fmt: skip
 
 
@@ -175,7 +182,7 @@ FINER_COLUMNS = 8
 
 
 def _finer_rows(f: dict | None) -> list:
-    rows = []
+    rows: list = []
     for s in STRATEGY_IDS:
         if f is None:
             rows.append([s, DASH, DASH, "", "", "", "", DASH])

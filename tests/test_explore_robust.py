@@ -463,3 +463,35 @@ def test_robust_tables_missing_parts_print_dashes(tmp_path):
     finer_tex = (tmp_path / "explore_finer.tex").read_text(encoding="utf-8")
     llm_part = finer_tex.split("Nur Sprachmodell")[1]
     assert llm_part.count(DASH) >= 6 and "Gemischter Satz" in finer_tex
+
+
+# ---------------------------------------------------------------- review fixes (width, wording)
+
+# headers of explore_judge_checks.tex that fit the 17 cm text width of iupaper.cls (compiled with
+# lualatex: no overfull hbox); the long forms ran 49 pt into the margin
+JUDGE_CHECK_HEADER = r"Prüffrage & Ereignis & beide & nur M & nur SM & keiner & PÜ & n \\"
+
+
+def test_judge_check_table_uses_the_short_headers(robust_block, tmp_path):
+    write_robust_tables(robust_block, tmp_path)
+    text = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
+    assert JUDGE_CHECK_HEADER in text.splitlines()
+    source = _source(text)
+    for short in ("M: Mensch", "SM: Sprachmodell", "PÜ: Positivübereinstimmung"):
+        assert short in source
+
+
+def test_judge_check_events_are_german():
+    j = judge_checks(PAIRED)
+    events = {c: j["checks"][c]["event"] for c in CHECKS}
+    assert events["grounded"] == "nicht voll belegt"
+    assert events["hallucination"] == "vorhanden"
+    assert events["declines"] == "ja"
+    assert j["points"]["event"] == "fehlt"
+
+
+def test_notes_name_the_raters_as_the_tables_do():
+    scores = {"hybrid": robust_inputs()["scores"]["hybrid"], "llm": None}
+    b = build_robustness(robust_inputs(scores=scores, paired=None, human=None))
+    assert not any("Autor" in n for n in b["notes"])
+    assert any("Mensch" in n for n in b["notes"])

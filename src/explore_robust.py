@@ -24,11 +24,15 @@ SHARES = ("follows", "same_answer", "opposite")
 # yes/no checks; the three-level checks count everything but their best level
 NOT_EVENT = {"grounded": "all", "hallucination": "none"}
 POINT_EVENT = "missing"  # key points, pooled over every point of every paired answer
+# the events as explore.json and explore_judge_checks.tex name them (German, like the thesis)
+EVENT_LABELS = {"grounded": "nicht voll belegt", "hallucination": "vorhanden"}
+YES_EVENT_LABEL = "ja"
+POINT_EVENT_LABEL = "fehlt"
 NULL_SHARE = 0.5  # the sign test's null hypothesis: a win as likely as a loss
 MISSING_CELL_NOTE = "fehlt, in H2 innerhalb der Fragen leer"
 JUDGE_CHECKS_NOTE = "Prüffragen beider Bewerter fehlen: Vierfeldertafeln je Prüffrage entfallen"
 JUDGE_STRATEGY_NOTE = (
-    "Gesamtwerte des Autors oder des Sprachmodells fehlen: Bewerter und Strategie entfällt"
+    "Gesamtwerte von Mensch oder Sprachmodell fehlen: Bewerter und Strategie entfällt"
 )
 
 
@@ -49,7 +53,7 @@ def _summary(diffs: list[tuple[float, float]]) -> dict:
     """Sign table (retrieval sign -> answer sign -> count) of (Δrecall, Δtotal) pairs, and among
     the pairs with differing retrieval (the denominator) how often the answer follows (same
     direction), stays the same or goes the opposite way; shares None without such a pair."""
-    signs = {r: dict.fromkeys(SIGNS, 0) for r in SIGNS}
+    signs: dict[str, dict[str, int]] = {r: dict.fromkeys(SIGNS, 0) for r in SIGNS}
     for dr, dt in diffs:
         signs[_sign(dr)][_sign(dt)] += 1
     follows = signs["-"]["-"] + signs["+"]["+"]
@@ -116,14 +120,14 @@ def judge_checks(paired: list[dict]) -> dict:
     checks = {
         c: _two_by_two([(_event(c, p["checks"][c][0]), _event(c, p["checks"][c][1]))
                         for p in paired])
-        | {"event": f"nicht {NOT_EVENT[c]}" if c in NOT_EVENT else "yes"}
+        | {"event": EVENT_LABELS.get(c, YES_EVENT_LABEL)}
         for c in CHECKS
     }  # fmt: skip
     points = [(h == POINT_EVENT, m == POINT_EVENT) for p in paired for h, m in p["points"]]
     return {
         "n_answers": len(paired),
         "checks": checks,
-        "points": _two_by_two(points) | {"event": POINT_EVENT},
+        "points": _two_by_two(points) | {"event": POINT_EVENT_LABEL},
     }
 
 
@@ -141,8 +145,12 @@ def judge_strategy(
     if human is None or llm is None:
         return None
     qids = sorted(set.intersection(*(set(human[s]) & set(llm[s]) for s in STRATEGY_IDS)))
+    if not qids:
+        return None
+    human = {s: {q: human[s][q] for q in qids} for s in STRATEGY_IDS}
+    llm = {s: {q: llm[s][q] for q in qids} for s in STRATEGY_IDS}
     pairs = judge_effect(human, llm, PAIRS)
-    if not qids or pairs is None:
+    if pairs is None:
         return None
     return {
         "n_questions": len(qids),
@@ -156,12 +164,13 @@ def judge_strategy(
 # ---------------------------------------------------------------- finer answer measure
 
 
-def _coverage(row: dict) -> float:
-    """Share of covered key points; a declined answer covers nothing (0)."""
+def _coverage(key: tuple[str, str], row: dict) -> float:
+    """Share of covered key points; a declined answer covers nothing (0). An error names the
+    question and strategy, never the blinded code."""
     if row["declines"] == "yes":
         return 0.0
     if not row["points"]:
-        raise ValueError(f"{row['code']}: no key point marks")
+        raise ValueError(f"{key[0]}/{key[1]}: no key point marks")
     return row["points"].count("covered") / len(row["points"])
 
 
@@ -181,10 +190,11 @@ def finer(checks: dict[tuple[str, str], dict], scores: dict[str, dict[str, float
     rated answers; per pair the exact sign test of the totals over the questions both have."""
     strategies = {}
     for s in STRATEGY_IDS:
-        rows = [checks[key] for key in sorted(checks) if key[1] == s]
+        keys = [key for key in sorted(checks) if key[1] == s]
+        rows = [checks[key] for key in keys]
         declines = sum(r["declines"] == "yes" for r in rows)
         strategies[s] = {
-            "coverage": _mean([_coverage(r) for r in rows]),
+            "coverage": _mean([_coverage(key, checks[key]) for key in keys]),
             "declines": declines,
             "decline_rate": declines / len(rows) if rows else None,
             "n": len(rows),
