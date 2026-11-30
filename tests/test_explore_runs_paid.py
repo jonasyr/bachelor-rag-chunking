@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from test_explore_runs import (  # noqa: F401 (fixture)
+    EMBED_SMALL_CREATED,
     JUDGE2_CREATED,
     LUNA_CREATED,
     QIDS,
@@ -50,7 +51,7 @@ CREATED = {
     LLM_RATER_MODEL: SOL_CREATED,
     STRESS_WEAK_MODEL: WEAK_CREATED,
     JUDGE2_MODEL: JUDGE2_CREATED,
-    config.EMBED_SMALL_MODEL: 1_705_000_000,
+    config.EMBED_SMALL_MODEL: EMBED_SMALL_CREATED,
 }
 
 
@@ -80,7 +81,9 @@ class FakeAPI:
     `usage` (prompt, completion) overrides the reported tokens; `fail_at` N raises on the N-th
     chat or embedding request; `fingerprints` maps a request number to its fingerprint."""
 
-    def __init__(self, created=None, usage=None, fail_at=None, fingerprints=None, dims=None):
+    def __init__(
+        self, created=None, usage=None, fail_at=None, fingerprints=None, dims=None, bad=None
+    ):
         self.created = dict(CREATED if created is None else created)
         self.lookups: list[str] = []
         self.requests: list[dict] = []
@@ -90,6 +93,7 @@ class FakeAPI:
         self.fail_at = fail_at
         self.fingerprints = fingerprints or {}
         self.dims = dims or config.EMBED_SMALL_DIMENSIONS
+        self.bad = bad or {}  # chat request number -> "length", "empty" or "json" (unusable)
         created, lookups = self.created, self.lookups
 
         class Models:
@@ -126,12 +130,19 @@ class FakeAPI:
             content = json.dumps(verdict(points, len(self.judged), control))
         else:
             content = f"Answer {n}."
+        finish = "stop"
+        if self.bad.get(n) == "length":
+            content, finish = content[:12], "length"
+        elif self.bad.get(n) == "empty":
+            content = ""
+        elif self.bad.get(n) == "json":
+            content = "I cannot rate this."
         model = f"{request['model']}-reported"
         return SimpleNamespace(
             model=model,
             system_fingerprint=self.fingerprints.get(n, "fp_a"),
             choices=[
-                SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop")
+                SimpleNamespace(message=SimpleNamespace(content=content), finish_reason=finish)
             ],
             usage=SimpleNamespace(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens),
             model_dump=lambda mode: {"id": f"call-{n}", "model": model},
@@ -809,7 +820,7 @@ def test_embed_run_refuses_a_changed_model_on_resume(main_root, tmp_path):  # no
     with pytest.raises(ConnectionError):
         _embed(robust_dir, main_root, FakeAPI(fail_at=2))
     changed = FakeAPI({**CREATED, config.EMBED_SMALL_MODEL: CREATED[config.EMBED_SMALL_MODEL] + 1})
-    with pytest.raises(RuntimeError, match="model_created"):
+    with pytest.raises(RuntimeError, match="preflight"):  # the preflight saw another snapshot
         _embed(robust_dir, main_root, changed)
     assert changed.embedded == []
 
@@ -846,3 +857,97 @@ def test_embed_run_needs_a_clean_tree_first(main_root, tmp_path, monkeypatch):  
     with pytest.raises(RuntimeError, match="uncommitted"):
         _embed(robust_dir, main_root, client)
     assert client.embedded == [] and client.lookups == []
+
+
+# ---------------------------------------------------------------- review fixes (I1, M1, M2)
+
+
+def _items_of(journal: Path, key: str) -> dict[str, int]:
+    from collections import Counter
+
+    return Counter(e[key] for e in _journal_items(journal))
+
+
+@pytest.mark.parametrize("kind", ["length", "empty", "json"])
+def test_unusable_first_judge_answer_stops_after_one_call(kind, main_root, robust):  # noqa: F811
+    client = FakeAPI(bad={1: kind})
+    with pytest.raises(RuntimeError) as err:
+        _rate("judge2-main", robust, main_root, client)
+    assert len(client.requests) == 1  # the canary: nothing else was asked
+    message = str(err.value)
+    assert JUDGE2_MODEL in message and "finish_reason" in message
+    assert _records(robust / "judge2-main", "llm_rater", EXPERIMENT) == []
+
+
+def test_rating_reasks_an_unusable_journaled_answer(main_root, robust):  # noqa: F811
+    with pytest.raises(RuntimeError):
+        _rate("judge2-main", robust, main_root, FakeAPI(bad={1: "length"}))
+    _, second = _rate("judge2-main", robust, main_root)
+    n = len(QIDS) * len(KEYS)
+    assert len(second.judged) == n + len(QIDS)  # the bad one asked again, once; K0 too
+    journal = (
+        robust / "judge2-main" / config.LLM_RATER_DIR_NAME / config.LLM_RATER_JOURNAL_FILE_NAME
+    )
+    counts = _items_of(journal, "code")
+    assert sorted(counts.values()) == [1] * (n - 1) + [2]  # one paid twice, nothing else
+    rec = latest_run(robust / "judge2-main" / PILOT_RUNS_FILE_NAME, "llm_rater", EXPERIMENT)
+    assert rec["reasked"] == 1 and rec["answers"] == n
+    items = _journal_items(journal)
+    assert rec["prompt_tokens"] == sum(e["prompt_tokens"] for e in items)  # both paid
+
+
+def test_unusable_first_generated_answer_stops_after_one_call(main_root, robust):  # noqa: F811
+    client = FakeAPI(bad={1: "length"})
+    with pytest.raises(RuntimeError) as err:
+        _gen("repeat-gen", robust, main_root, client)
+    assert len(client.requests) == 1
+    assert LLM_MODEL in str(err.value) and "length" in str(err.value)
+    _, second = _gen("repeat-gen", robust, main_root)
+    assert len(second.requests) == len(QIDS) * len(KEYS)  # the bad one again, the rest once
+    journal = robust / "repeat-gen" / GENERATION_JOURNAL_FILE.name
+    keys = [(e["question_id"], e["strategy"]) for e in _journal_items(journal)]
+    assert len(keys) == len(QIDS) * len(KEYS) + 1 and len(set(keys)) == len(QIDS) * len(KEYS)
+    rec = latest_run(robust / "repeat-gen" / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
+    assert rec["reasked"] == 1
+
+
+def test_main_paths_keep_refusing_a_journaled_unusable_answer():
+    import inspect
+
+    import llm_rater
+
+    assert inspect.signature(llm_rater.run).parameters["reask_unusable"].default is False
+    assert inspect.signature(generate.generate).parameters["reask_unusable"].default is False
+
+
+def test_ledger_heals_a_stop_between_record_and_spending(main_root, robust, monkeypatch):  # noqa: F811
+    real = explore_runs.record_spending
+
+    def killed(*args, **kwargs):
+        raise KeyboardInterrupt("killed after the run record")
+
+    monkeypatch.setattr(explore_runs, "record_spending", killed)
+    with pytest.raises(KeyboardInterrupt):
+        _gen("c3tok-luna", robust, main_root)
+    monkeypatch.setattr(explore_runs, "record_spending", real)
+    assert not (robust / config.ROBUST_LEDGER_FILE_NAME).exists()
+    with pytest.raises(FileExistsError):  # generated already; the ledger is healed first
+        _gen("c3tok-luna", robust, main_root)
+    rec = latest_run(robust / "c3tok-luna" / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
+    assert [(e["run"], e["step"], e["cost_usd"]) for e in _ledger(robust)] == [
+        ("c3tok-luna", "generate", rec["cost_usd"])
+    ]
+    explore_runs.reconcile_ledger(robust, "c3tok-luna")  # never twice
+    assert len(_ledger(robust)) == 1
+    assert explore_runs.spent_usd(robust) == pytest.approx(rec["cost_usd"])
+
+
+def test_embed_run_checks_the_preflight_creation_time(main_root, tmp_path):  # noqa: F811
+    _, robust_dir = _pre(main_root, tmp_path)
+    pre = explore_runs.stored_preflight(robust_dir)
+    assert pre["created"][config.EMBED_SMALL_MODEL]["now"] is not None
+    changed = FakeAPI({**CREATED, config.EMBED_SMALL_MODEL: EMBED_SMALL_CREATED + 1})
+    with pytest.raises(RuntimeError, match="preflight"):
+        _embed(robust_dir, main_root, changed)
+    assert changed.embedded == []
+    assert not (robust_dir / E / config.EMBED_SMALL_JOURNAL_FILE_NAME).exists()

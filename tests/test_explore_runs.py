@@ -175,6 +175,7 @@ LUNA_CREATED = 1_789_000_000
 SOL_CREATED = 1_788_000_000
 WEAK_CREATED = 1_721_000_000
 JUDGE2_CREATED = 1_744_000_000
+EMBED_SMALL_CREATED = 1_705_000_000
 N_CHUNKS = 10
 C1_SIZE = 100  # every C1 chunk: the C1 top-5 sums to 500 tokens
 # C3 chunk sizes by chunk number; Q001 ranks chunks 1..10, Q002 10..1
@@ -333,6 +334,7 @@ class FakeClient:
             LLM_RATER_MODEL: SOL_CREATED,
             STRESS_WEAK_MODEL: WEAK_CREATED,
             JUDGE2_MODEL: JUDGE2_CREATED,
+            config.EMBED_SMALL_MODEL: EMBED_SMALL_CREATED,
         }
         names = {"luna": LLM_MODEL, "sol": LLM_RATER_MODEL, "weak": STRESS_WEAK_MODEL}
         created |= {names[k]: v for k, v in changed.items()}
@@ -368,8 +370,10 @@ def test_preflight_unchanged_models_plan_every_run(main_root, tmp_path):
     assert result["luna_changed"] is False and result["judge_changed"] is False
     assert result["dropped"] == [] and result["dropped_models"] == {}
     assert sorted(client.log) == sorted(
-        [LLM_MODEL, LLM_RATER_MODEL, STRESS_WEAK_MODEL, JUDGE2_MODEL]
+        [LLM_MODEL, LLM_RATER_MODEL, STRESS_WEAK_MODEL, JUDGE2_MODEL, config.EMBED_SMALL_MODEL]
     )
+    small = {"main_run": None, "now": iso(EMBED_SMALL_CREATED)}
+    assert result["created"][config.EMBED_SMALL_MODEL] == small
     stored = json.loads((robust / "preflight.json").read_text(encoding="utf-8"))
     assert stored["label"] == "explorativ" and stored["runs"] == result["runs"]
     assert stored["created"][JUDGE2_MODEL] == {"main_run": None, "now": iso(JUDGE2_CREATED)}

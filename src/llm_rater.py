@@ -63,6 +63,7 @@ from config import (
     SCORING_SHEET_CONTROL_FILE,
     SCORING_SHEET_FILE,
     STRATEGY_IDS,
+    UNUSABLE_SHOWN_CHARS,
 )
 from control_k0 import CODE_SUFFIX, CONTROL_SHEET_HEADER
 from embedding_client import drain_http_errors
@@ -201,6 +202,20 @@ def to_checks(parsed: Any, n_points: int, control: bool = False) -> dict:
     return checks
 
 
+def unusable(entry: dict, n_points: int, control: bool = False) -> str | None:
+    """Why a journaled judge answer cannot be used (cut off, empty, not the schema), or None."""
+    text = entry.get("text") or ""
+    if entry.get("finish_reason") != "stop":
+        return f"finish_reason={entry.get('finish_reason')!r}, not 'stop'"
+    if not text.strip():
+        return "finish_reason='stop' but the answer is empty"
+    try:
+        to_checks(json.loads(text), n_points, control)
+    except ValueError as error:  # JSONDecodeError is a ValueError
+        return f"finish_reason='stop' but the answer is not the schema: {error}"
+    return None
+
+
 def prompts_sha256(control: bool = False) -> str:
     """Checksum of the prompt texts and the schema layout (with one key point)."""
     if control:
@@ -264,6 +279,7 @@ def run(
     *,
     judge: str = LLM_RATER_MODEL,
     extra: dict | None = None,
+    reask_unusable: bool = False,
 ) -> dict:
     """Ask the judge for every item of the scope (or take its answer from the journal), write
     the checks and the sheet and append the run record; return the record. With `control` the
@@ -271,7 +287,11 @@ def run(
 
     `judge` (a model of JUDGES) and `extra` (fields added to the record) are for the robustness
     runs (ADR 0053); with the defaults the request, journal and record are those of the
-    experiment's judge."""
+    experiment's judge. With `reask_unusable` (robustness runs) an answer that cannot be used
+    (`unusable`) stops the run right after its call with a message naming the judge, the
+    finish_reason and the start of the output (the first call is thus a canary), and a rerun
+    asks a journaled unusable answer once more (a new journal entry, the last one counts;
+    `reasked` in the record) instead of stopping on it for good."""
     if judge not in JUDGES:
         raise ValueError(f"unknown judge {judge!r}; known: {sorted(JUDGES)}")
     settings = JUDGES[judge]
@@ -352,6 +372,13 @@ def run(
             fmt = response_format(n_points, control)
             digest = request_sha256(msgs, fmt)
             entry = done.get(code)
+            if entry is not None and entry["request_sha256"] != digest:
+                raise RuntimeError(
+                    f"{code}: the journaled answer was asked with another request; nothing was "
+                    "written (ADR 0050)"
+                )
+            if entry is not None and reask_unusable and unusable(entry, n_points, control):
+                entry = None  # paid, journaled and unusable: asked once more
             if entry is None:  # not yet paid for: ask the API and journal the answer at once
                 answer = completer(msgs, fmt)
                 entry = {
@@ -365,10 +392,14 @@ def run(
                 }
                 journal.append(entry)
                 received += 1
-            elif entry["request_sha256"] != digest:
+            reason = unusable(entry, n_points, control) if reask_unusable else None
+            if reason:
+                shown = (entry.get("text") or "")[:UNUSABLE_SHOWN_CHARS]
                 raise RuntimeError(
-                    f"{code}: the journaled answer was asked with another request; nothing was "
-                    "written (ADR 0050)"
+                    f"{code}: unusable answer of the judge {judge} (reported "
+                    f"{entry.get('model')}): {reason}; output begins {shown!r}. The journal keeps "
+                    "it (paid); "
+                    "a rerun asks it once more (ADR 0050, 0053)"
                 )
             answer = checked(
                 Completion(**{f: entry[f] for f in COMPLETION_FIELDS}),
@@ -435,6 +466,8 @@ def run(
         record["system_fingerprints"] = dict(sorted(counts.items()))
     if control:
         record["control"] = True
+    if reask_unusable:  # journal entries beyond one per item: answers asked once more
+        record["reasked"] = len(entries) - len({e["code"] for e in entries})
     record |= extra or {}
     append_record(record, p["runs_file"])
     return record

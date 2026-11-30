@@ -681,6 +681,8 @@ def runs_preflight(
             "now": _created(client, STRESS_WEAK_MODEL),
         },
         JUDGE2_MODEL: {"main_run": None, "now": _created(client, JUDGE2_MODEL)},
+        # E has no reference in the main run: its step checks the snapshot seen here
+        EMBED_SMALL_MODEL: {"main_run": None, "now": _created(client, EMBED_SMALL_MODEL)},
     }
     luna_changed = created[LLM_MODEL]["now"] != luna_then
     judge_changed = created[LLM_RATER_MODEL]["now"] != judge_then
@@ -1015,9 +1017,39 @@ def spend_guard(robust_dir: Path, what: str, per_call_usd: float, calls: int) ->
     return before_call
 
 
+PAID_STEPS = ("generate", *RATER_STEPS, EMBED_STEP)
+
+
+def reconcile_ledger(robust_dir: Path, name: str) -> list[dict]:
+    """Append to the spending ledger every costed record of a paid step in the set of `name`
+    that it does not hold yet (same run, step, strategy and output hashes): a stop between a
+    run record and its `record_spending` is healed at the start of the next paid step. Return
+    the entries added."""
+    runs = robust_dir / name / PILOT_RUNS_FILE_NAME
+    if not runs.exists():
+        return []
+    have = Counter(_ledger_key(e["run"], e) for e in _ledger(robust_dir))
+    added = []
+    for line in runs.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line) if line.strip() else {}
+        if record.get("step") not in PAID_STEPS or not isinstance(
+            record.get("cost_usd"), int | float
+        ):
+            continue
+        key = _ledger_key(name, record)
+        if have[key] > 0:
+            have[key] -= 1
+        else:
+            added.append(record_spending(robust_dir, name, record))
+    return added
+
+
 def _begin_paid_step(name: str, robust_dir: Path) -> dict:
-    """The stored preflight, after the clean-tree check and the preflight's verdict on `name`
-    (`require_runnable`)."""
+    """The stored preflight, after healing the spending ledger of `name` (`reconcile_ledger`)
+    and the preflight's verdict on `name` (`require_runnable`); called right after the
+    clean-tree check."""
+    if name in KNOWN:
+        reconcile_ledger(robust_dir, name)
     pre = stored_preflight(robust_dir)
     require_runnable(pre, name)
     return pre
@@ -1026,12 +1058,13 @@ def _begin_paid_step(name: str, robust_dir: Path) -> dict:
 def require_model_state(client, pre: dict, model: str) -> str:
     """The creation time of `model` now (free lookup); refused unless it is the one the stored
     preflight `pre` saw and, for a model of the main run (answer model, judge) or of the
-    stress test (weak model), the one their records name. The second judge has no reference
-    but the preflight."""
+    stress test (weak model), the one their records name. The second judge and the small
+    embedding model have no reference but the preflight."""
     now = _created(client, model)
     seen = pre.get("created", {}).get(model, {})
-    then = None if model == JUDGE2_MODEL else seen.get("main_run")
-    if now is None or now != seen.get("now") or (model != JUDGE2_MODEL and now != then):
+    referenced = model not in (JUDGE2_MODEL, EMBED_SMALL_MODEL)
+    then = seen.get("main_run") if referenced else None
+    if now is None or now != seen.get("now") or (referenced and now != then):
         raise RuntimeError(
             f"{model} was created {now}, the preflight of {pre.get('time')} saw "
             f"{seen.get('now')} (reference {then}): run the robustness preflight again; nothing "
@@ -1195,6 +1228,7 @@ def generate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Pa
         extra={"run": name, "context": run["context"], "label": LABEL},
         strategies=tuple(run["strategies"]),
         expect_messages_sha256=expected,
+        reask_unusable=True,
     )
     record_spending(robust_dir, name, latest_run(runs, "generate", EXPERIMENT))
     return count
@@ -1381,7 +1415,7 @@ def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path =
         calls = len(_answer_rows(set_dir / GENERATED_ANSWERS_FILE.name))
         calls -= len([d for d in done if d[1] != K0])
         guarded = _rater_guard(name, robust_dir, main_usd, calls, api)
-        record = llm_rater.run(p, guarded, judge=run["judge"], extra=judged)
+        record = llm_rater.run(p, guarded, judge=run["judge"], extra=judged, reask_unusable=True)
         record_spending(robust_dir, name, record)
     scores_inputs = [h["llm_sheet_file"], h["llm_checks_file"], h["key_file"], h["key_points_file"]]
     if not _step_done(
@@ -1418,7 +1452,9 @@ def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path =
             calls = len(_answer_rows(set_dir / GENERATED_ANSWERS_CONTROL_FILE.name))
             calls -= len([d for d in done if d[1] == K0])
             guarded = _rater_guard(name, robust_dir, k0_usd, calls, api)
-            record = llm_rater.run(p, guarded, control=True, judge=run["judge"], extra=judged)
+            record = llm_rater.run(
+                p, guarded, control=True, judge=run["judge"], extra=judged, reask_unusable=True
+            )
             record_spending(robust_dir, name, record)
         hybrid.llm_control_scores(h)  # no closed-book verdicts: the set is no main catalogue
         out["control_answers"] = len(
@@ -1489,7 +1525,6 @@ def embed_run(client=None, root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> 
     refuses query and chunk vectors of different models)."""
     run_log.require_clean_tree()
     pre = _begin_paid_step(ROBUST_EMBED_RUN, robust_dir)
-    del pre  # its verdict is all E needs: no model of E is compared with the main run
     out_dir = robust_dir / ROBUST_EMBED_RUN
     if finished(robust_dir, ROBUST_EMBED_RUN):
         raise FileExistsError(
@@ -1502,6 +1537,7 @@ def embed_run(client=None, root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> 
     calls = sum(math.ceil(len(texts) / EMBEDDING_BATCH_SIZE) for _, _, texts, _ in pending)
     calls += 1 if stored else 0
     api = _api(client)
+    require_model_state(api, pre, EMBED_SMALL_MODEL)  # the snapshot the preflight saw
     created_before = llm_client.model_created(api, model=EMBED_SMALL_MODEL)  # free lookup
     sources = list(dict.fromkeys(source for *_, source in inputs))
     price = [EMBED_SMALL_PRICE_PER_MTOK, 0.0]

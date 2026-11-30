@@ -54,6 +54,7 @@ from config import (
     SECTIONS_FILE,
     STRATEGY_IDS,
     TOP_K,
+    UNUSABLE_SHOWN_CHARS,
 )
 from embed import load_jsonl
 from embedding_client import drain_http_errors
@@ -135,6 +136,15 @@ def checked(
     return answer
 
 
+def unusable(entry: dict) -> str | None:
+    """Why a journaled answer cannot be used (cut off or empty), or None."""
+    if entry.get("finish_reason") != "stop":
+        return f"finish_reason={entry.get('finish_reason')!r}, not 'stop'"
+    if not (entry.get("text") or "").strip():
+        return "finish_reason='stop' but the answer is empty"
+    return None
+
+
 def created_iso(seconds: int) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat()
 
@@ -167,6 +177,7 @@ def generate(
     extra: dict | None = None,
     strategies: tuple[str, ...] | None = None,
     expect_messages_sha256: Mapping[tuple[str, str], str] | None = None,
+    reask_unusable: bool = False,
 ) -> int:
     """Write one answer per question and experiment strategy; return the number of answers.
 
@@ -185,7 +196,11 @@ def generate(
     token-matched), `strategies` answers only those experiment strategies (the results file
     holds only theirs; the record keeps the step's strategy "C1,C2,C3" and lists them), and
     `expect_messages_sha256` ((question, strategy) -> messages_sha256, e.g. of the main run's
-    journal) refuses before any paid call unless every request is exactly that one.
+    journal) refuses before any paid call unless every request is exactly that one. With
+    `reask_unusable` an unusable answer (cut off or empty) stops the run right after its call
+    with a message naming the model, the finish_reason and the start of the output (the first
+    call is thus a canary), and a rerun asks a journaled unusable answer once more (a new
+    journal entry, the last one counts; `reasked` in the record).
     """
     prices = price or (LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK)
     chosen = (model, reasoning_effort, seed)
@@ -325,6 +340,13 @@ def generate(
         for qid, key, msgs in jobs:
             digest = messages_sha256(msgs)
             entry = done.get((qid, key))
+            if entry is not None and entry["messages_sha256"] != digest:
+                raise RuntimeError(
+                    f"{qid}/{key}: the journaled answer was asked with another prompt; nothing "
+                    "was written (ADR 0050)"
+                )
+            if entry is not None and reask_unusable and unusable(entry):
+                entry = None  # paid, journaled and unusable: asked once more
             if entry is None:  # not yet paid for: ask the API and journal the answer at once
                 answer = ask(msgs)
                 entry = {
@@ -338,10 +360,13 @@ def generate(
                 }
                 journal.append(entry)
                 received += 1
-            elif entry["messages_sha256"] != digest:
+            reason = unusable(entry) if reask_unusable else None
+            if reason:
+                shown = (entry.get("text") or "")[:UNUSABLE_SHOWN_CHARS]
                 raise RuntimeError(
-                    f"{qid}/{key}: the journaled answer was asked with another prompt; nothing "
-                    "was written (ADR 0050)"
+                    f"{qid}/{key}: unusable answer of {model} (reported {entry.get('model')}): "
+                    f"{reason}; output begins {shown!r}. "
+                    "The journal keeps it (paid); a rerun asks it once more (ADR 0050, 0053)"
                 )
             answers[(qid, key)] = checked(
                 Completion(**{f: entry[f] for f in COMPLETION_FIELDS}),
@@ -387,6 +412,11 @@ def generate(
             "cached_tokens": sum(usage_detail(e["response"], "cached_tokens") for e in items),
             "cost_usd": generation_cost(p, c, price),
         }
+    if reask_unusable:  # journal entries beyond one per answer: answers asked once more
+        items = journal.of("item")
+        explore_fields["reasked"] = len(items) - len(
+            {(e["question_id"], e["strategy"]) for e in items}
+        )
     if not strict_fingerprint:  # every reported configuration and how many answers it gave
         counts = Counter(a.system_fingerprint for a in answers.values() if a.system_fingerprint)
         explore_fields["system_fingerprints"] = dict(sorted(counts.items()))
