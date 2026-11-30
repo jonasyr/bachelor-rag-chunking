@@ -93,6 +93,7 @@ from config import (  # noqa: E402
     FIGURE_STRESS_W_DECIMALS,
     FIGURE_STRESS_W_HEADROOM,
     FIGURE_STRESS_W_TICK,
+    JSON_DECIMALS,
     LLM_RATER_MODEL,
     RELEVANCE_MIN_OVERLAP,
     REPORT_DECIMALS,
@@ -111,7 +112,14 @@ from explore_retrieval import (  # noqa: E402
     first_over_budget,
     retrieval_block,
 )
-from explore_stats import min_detectable_diff, paired, spread, tost, win_loss  # noqa: E402
+from explore_stats import (  # noqa: E402
+    margin_from,
+    min_detectable_diff,
+    paired,
+    spread,
+    tost,
+    win_loss,
+)
 from relevance import is_relevant  # noqa: E402
 from report_figures import CM, SEQUENTIAL, WIDTH, _de_axis, _save, _style, _ygrid  # noqa: E402
 from report_tables import DASH, MINUS, fmt_de, fmt_p, latex_table  # noqa: E402
@@ -373,6 +381,12 @@ def _margin(m: float) -> str:
     return "±" + fmt_de(m, EXPLORE_PARAM_DECIMALS).rstrip("0").rstrip(",")
 
 
+def _from(smallest: float | None) -> str:
+    """The margin from which a pair is equivalent, on the grid of the margins (0,01)."""
+    shown = margin_from(smallest, EXPLORE_PARAM_DECIMALS)
+    return DASH if shown is None else _margin(shown)
+
+
 def _equivalence_table(block: dict) -> str:
     margins = EXPLORE_TOST_MARGINS
     columns = 5 + len(margins) + 2
@@ -390,7 +404,7 @@ def _equivalence_table(block: dict) -> str:
                 "Paar",
                 "Differenz",
                 f"{level}-%-KI",
-                "kleinste Grenze",
+                "gleichwertig ab",
                 *map(_margin, margins),
                 "einzeln",
                 "Bonferroni",
@@ -410,7 +424,7 @@ def _equivalence_table(block: dict) -> str:
                     f"{a}–{b}",
                     _f(t["mean_diff"]),
                     _ci(t),
-                    _f(t["smallest_margin"]),
+                    _from(t["smallest_margin"]),
                     *(_yes(t["equivalent"][m]) for m in margins),
                     _f(p["min_detectable"]["single"]),
                     _f(p["min_detectable"]["bonferroni"]),
@@ -420,6 +434,7 @@ def _equivalence_table(block: dict) -> str:
     power = fmt_de(EXPLORE_POWER, EXPLORE_PARAM_DECIMALS)
     alpha = fmt_de(ANALYSIS_ALPHA, EXPLORE_PARAM_DECIMALS)
     n_criteria = len(RUBRIC_CRITERIA)
+    step = fmt_de(10**-EXPLORE_PARAM_DECIMALS, EXPLORE_PARAM_DECIMALS)
     return latex_table(
         "explore_equivalence",
         "Gleichwertigkeitstest (TOST) des Gesamtwerts (explorativ)",
@@ -429,8 +444,10 @@ def _equivalence_table(block: dict) -> str:
         f"{EXPLORATIVE}. Differenz: Mittel der gepaarten Differenzen erste minus zweite Strategie "
         f"(Skala 0 bis {RUBRIC_MAX_SCORE}) mit {level}-%-Bootstrap-Intervall; gleichwertig, wenn "
         "das Intervall ganz innerhalb der Grenze liegt (zwei einseitige Tests bei α = "
-        f"{alpha}; Grenzen nachträglich gewählt). Kleinste Grenze: max(|untere|, |obere|) des "
-        "Intervalls, gleichwertig bei jeder größeren Grenze. Die Grenze "
+        f"{alpha}; Grenzen nachträglich gewählt; Intervallenden auf {JSON_DECIMALS} Stellen "
+        "gerundet, ein Ende genau auf der Grenze gilt als nicht gleichwertig). Gleichwertig ab: "
+        f"die kleinste Grenze auf {step}, ab der das Paar gleichwertig ist (die nächste Stufe über "
+        "max(|untere|, |obere|)). Die Grenze "
         f"{_margin(min(margins))} ist eine Rubrikstufe in einem der {n_criteria} Kriterien (der "
         f"Gesamtwert ist ihr Mittel, eine Stufe also 1/{n_criteria} Punkt). MDE: kleinster "
         "nachweisbarer mittlerer "

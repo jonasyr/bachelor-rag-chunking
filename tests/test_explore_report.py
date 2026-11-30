@@ -10,6 +10,7 @@ import pytest
 from test_explore_retrieval import WANTED, chunks_for
 
 import explore
+import explore_report
 import explore_sets
 import hybrid
 import run_log
@@ -21,6 +22,7 @@ from config import (
     ANALYSIS_SEED,
     CONTROL_CRITERIA,
     EXPLORE_BUDGET_RULES,
+    EXPLORE_PARAM_DECIMALS,
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
     GENERATION_RUNS_FILE,
@@ -31,7 +33,6 @@ from config import (
     RAGAS_JUDGE_MODEL,
     RAGAS_METRICS,
     RAGAS_SCORES_FILE,
-    REPORT_DECIMALS,
     ROOT,
     RUBRIC_CRITERIA,
     SCORES_CONTROL_FILE,
@@ -59,7 +60,7 @@ from explore_report import (
     write_stress_figures,
     write_tables,
 )
-from explore_stats import paired, tost, win_loss
+from explore_stats import margin_from, paired, tost, win_loss
 from ragas_eval import RAGAS_HEADER
 from report_tables import fmt_de
 from run_log import append_step_run
@@ -171,9 +172,30 @@ def test_equivalence_table_has_both_score_sets(block, tmp_path):
     text = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8")
     assert "Gemischter Satz" in text and "Nur Sprachmodell" in text
     assert "gleichwertig" in text
-    assert "kleinste Grenze" in text and "Rubrikstufe" in text
-    tost_block = block["answers"]["hybrid"]["pairs"]["C1-C2"]["tost"]
-    assert fmt_de(tost_block["smallest_margin"], REPORT_DECIMALS) in text
+    assert "kleinste Grenze" in text and "Rubrikstufe" in text and "ab" in text
+    assert "genau auf der Grenze" in text
+
+
+def test_shown_margin_agrees_with_the_equivalence_columns(block, tmp_path):
+    """In every row: shown margin <= m exactly when the pair is equivalent at m."""
+    write_tables(block, tmp_path)
+    lines = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8").splitlines()
+    for name, answers in block["answers"].items():
+        for pair, values in answers["pairs"].items():
+            t = values["tost"]
+            shown = margin_from(t["smallest_margin"], EXPLORE_PARAM_DECIMALS)
+            for m in EXPLORE_TOST_MARGINS:
+                ok = round(shown, EXPLORE_PARAM_DECIMALS) <= m
+                assert ok == t["equivalent"][m], (name, pair, m)
+            a, b = pair.split("-")
+            cells = [
+                c.strip() for line in lines if line.startswith(f"{a}–{b} ") for c in line.split("&")
+            ]
+            assert explore_report._margin(shown) in cells
+    # the fixture's tie: LLM C1-C2 has an upper bound of exactly 0.2 (3/15)
+    t = block["answers"]["llm"]["pairs"]["C1-C2"]["tost"]
+    assert t["smallest_margin"] == 0.2
+    assert t["equivalent"][min(EXPLORE_TOST_MARGINS)] is False
 
 
 def test_block_has_both_budget_rules(block):
