@@ -218,6 +218,21 @@ Abweichungen vom Ablauf:
   nach PR #78 (Ausnahme für die Journale) je Bedingung am 30.11.2026 (`ccc4aa6` bis `e04d177`). Die Hashes in den
   `runs.jsonl` decken die Dateien.
 
+## Fragegruppen (H3), 30.11.2026
+
+Explorativ, ohne API ([ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse));
+`explore.py --mode classes` auf `run/hauptlauf` nach dem Merge von PR #83, Ausgaben Commit `3c77d8e`. Eingaben: die sechs
+Zellen des Stresstests (nur Werte des Sprachmodells) und der gemischte Satz des Hauptlaufs; keine Hinweise in
+`classes.notes`.
+
+| Feld | Wert |
+|---|---|
+| Globaler Test, Fragetyp | C3 − C1 p = 0,188, C3 − C2 p = 0,200 (Permutation, unkorrigiert); Holm über vier Tests 0,753 |
+| Globaler Test, Konstruktionsklasse | C3 − C1 p = 0,750, C3 − C2 p = 0,294; Holm 0,753 |
+| Router (Typ) gegen beste Einzelstrategie, Hauptzelle `luna-k5` | +0,04 Punkte, 90-%-Intervall [−0,01; +0,10] |
+| Richtereffekt (Sprachmodell minus Autor, 24 Fragen) | C3 − C1 +0,075 [0,025; 0,133]; C3 − C2 +0,050 [0,000; 0,100] |
+| Formatprüfung | Prüfkopie der Arbeit mit allen sechs Gleitobjekten: `gleitobjekt`, `gleitumfeld`, `beschriftung`, `quelle`, `links` bestanden |
+
 ## Pilot e2e (19./20.10.2026)
 
 Vortest der ganzen Pipeline auf dem e2e-Korpus vor dem [Fragenkatalog](question-catalogue.md); zählt nicht zur
