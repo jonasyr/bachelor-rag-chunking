@@ -760,3 +760,20 @@ def test_missing_human_set_drops_the_judge_effect(tmp_path):
     assert block["judge_effect"] is None
     assert any(n.startswith("Richter-Abgleich") for n in block["notes"])
     assert "vom Autor bewerteten Fragen" not in _classes_source(block, tmp_path / "tables")
+
+
+def test_mechanism_answer_panel_is_the_total_at_each_k(class_block):
+    """The answer panel shows C3 - C1 of the total score at each FIGURE_CLASSES_MECH_KS: the
+    mean over the generators' cells with that k (the heatmap's values), None without any."""
+    from config import FIGURE_CLASSES_MECH_KS
+    from explore_classes_report import answer_delta
+
+    key = "C3-C1"
+    for dimension, levels in class_block["differences"].items():
+        for level, entry in levels.items():
+            cells = entry["comparisons"][key]["cells"]
+            for k in FIGURE_CLASSES_MECH_KS:
+                values = [v for c, v in cells.items() if c.endswith(f"-k{k}") and v is not None]
+                want = sum(values) / len(values) if values else None
+                got = answer_delta(class_block, dimension, level, k)
+                assert got == pytest.approx(want) if want is not None else got is None

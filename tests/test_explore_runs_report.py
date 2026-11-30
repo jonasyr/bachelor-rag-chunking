@@ -426,3 +426,73 @@ def test_embedding_table_lists_every_k_and_budget(block, tmp_path):
     assert f"{TOP_K} (Hauptlauf)" in text
     for b in EXPLORE_TOKEN_BUDGETS:
         assert f"{b:,}".replace(",", ".") in text
+
+
+# ---------------------------------------------------------------- figures (ADR 0054)
+
+
+def test_noise_reports_the_pair_differences_of_the_first_run(block):
+    """`compared` is the pair difference in the first run of a comparison: the reference (second
+    run) plus the change between the runs, each with its own interval."""
+    for result in block["noise"].values():
+        if result is None:
+            continue
+        for key, change in result["pairs"].items():
+            compared, reference = result["compared"][key], result["reference"][key]
+            assert compared["mean_diff"] == pytest.approx(
+                reference["mean_diff"] + change["mean_diff"]
+            )
+            assert compared["low"] <= compared["mean_diff"] <= compared["high"]
+
+
+def test_runs_figures_written_byte_identical(block, tmp_path):
+    from explore_runs_report import RUNS_FIGURE_NAMES, write_runs_figures
+
+    outs = []
+    for run in ("a", "b"):
+        paths = write_runs_figures(block, tmp_path / run, [])
+        assert [p.name for p in paths] == RUNS_FIGURE_NAMES
+        outs.append({p.name: p.read_bytes() for p in paths})
+    assert outs[0] == outs[1]
+    assert all(v.startswith(b"%PDF") for v in outs[0].values())
+
+
+def test_runs_figures_with_every_run_missing_are_skipped_with_a_note(tmp_path):
+    from explore_runs_report import RUNS_FIGURE_NAMES, write_runs_figures
+
+    runs = dict.fromkeys(inputs()["runs"])
+    e = inputs()["embedding"] | {"small": None}
+    b = build_runs(inputs(runs=runs, embedding=e, paired=dict.fromkeys(inputs()["paired"])))
+    notes: list[str] = []
+    paths = write_runs_figures(b, tmp_path, notes)
+    written = {p.name for p in paths}
+    for name in RUNS_FIGURE_NAMES:
+        assert name in written or any(name.removesuffix(".pdf") in n for n in notes), name
+
+
+def test_noise_figure_takes_the_main_run_from_any_comparison(block):
+    """Without the re-rating, the main-run row still comes from repeat-gen-vs-main."""
+    from explore_runs_report import noise_entry
+
+    b = block | {"noise": dict(block["noise"])}
+    b["noise"][comparison_key("repeat-rate", "main")] = None
+    for a, c in PAIRS:
+        key = pair_key(a, c)
+        main = noise_entry(b, (("repeat-rate", "main")), "reference", key)
+        assert main == block["noise"][comparison_key("repeat-gen", "main")]["reference"][key]
+        assert noise_entry(b, ("repeat-rate", "main"), "compared", key) is None
+
+
+def test_a_skipped_runs_figure_removes_its_stale_pdf(tmp_path):
+    """Rerun into an old output folder without a run's data: the figure's old PDF goes, so no
+    stale result sits beside tables that report the data as missing."""
+    from explore_runs_report import RUNS_FIGURE_NAMES, write_runs_figures
+
+    for name in RUNS_FIGURE_NAMES:
+        (tmp_path / name).write_bytes(b"%PDF old")
+    runs = dict.fromkeys(inputs()["runs"])
+    e = inputs()["embedding"] | {"small": None}
+    b = build_runs(inputs(runs=runs, embedding=e, paired=dict.fromkeys(inputs()["paired"])))
+    written = {p.name for p in write_runs_figures(b, tmp_path, [])}
+    for name in RUNS_FIGURE_NAMES:
+        assert (tmp_path / name).exists() == (name in written), name

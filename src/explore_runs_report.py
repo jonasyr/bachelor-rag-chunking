@@ -28,6 +28,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
+
 import agreement
 import report_tables
 from config import (
@@ -49,6 +52,22 @@ from config import (
     EXPLORE_TOKEN_BUDGETS,
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
+    FIGURE_EXPLORE_AXIS_DECIMALS,
+    FIGURE_EXPLORE_FOREST_TOP_PAD,
+    FIGURE_EXPLORE_LEGEND_COLUMNS,
+    FIGURE_EXPLORE_LEGEND_LOC,
+    FIGURE_EXPLORE_MARGIN_LABEL_ROOM,
+    FIGURE_EXPLORE_PANEL_HEIGHT_CM,
+    FIGURE_EXPLORE_REFERENCE_DASH,
+    FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET,
+    FIGURE_EXPLORE_REFERENCE_WIDTH,
+    FIGURE_EXPLORE_ROW_PAD,
+    FIGURE_EXPLORE_ZERO_WIDTH,
+    FIGURE_JUDGE2_WIDTHS,
+    FIGURE_K0_TICK,
+    FIGURE_MUTED,
+    FIGURE_RATER_STYLES,
+    FIGURE_RUN_STYLES,
     JUDGE2_MODEL,
     LLM_RATER_MODEL,
     ROBUST_CONTEXT_C3TOK,
@@ -69,14 +88,26 @@ from explore_report import (
     _f,
     _four,
     _int_de,
+    _line,
+    _log_ticks,
     _margin,
+    _mark_explorative,
+    _pair_label,
     _two_level,
+    _unit_axis,
     _w,
+    diff_frame,
+    diff_row,
+    forest_height,
+    forest_layout,
+    forest_ticks,
     holm_family,
     pair_key,
+    short_model,
 )
 from explore_retrieval import LABEL, Rankings, retrieval_block
 from explore_robust import judge_checks, judge_strategy
+from report_figures import CM, WIDTH, _de_axis, _save, _style
 from report_tables import CHECK_LABELS, CRITERION_LABELS, DASH, MINUS, fmt_de, fmt_p, latex_table
 from scoring_rules import CHECKS
 from stats import cluster_bootstrap_ci, friedman, gwet_ac, mean_diff_ci, ordinal_weights
@@ -200,6 +231,9 @@ def noise(x: dict[str, dict[str, float]], y: dict[str, dict[str, float]]) -> dic
         "pairs": pairs,
         "reference": {
             pair_key(a, b): _ci([y[a][q] for q in qids], [y[b][q] for q in qids]) for a, b in PAIRS
+        },
+        "compared": {
+            pair_key(a, b): _ci([x[a][q] for q in qids], [x[b][q] for q in qids]) for a, b in PAIRS
         },
         "strategies": {
             s: _ci([x[s][q] for q in qids], [y[s][q] for q in qids]) for s in STRATEGY_IDS
@@ -854,4 +888,183 @@ def write_runs_tables(block: dict, out_dir: Path) -> list[Path]:
         path = out_dir / name
         path.write_text(build(block), encoding="utf-8")
         paths.append(path)
+    return paths
+
+
+# ---------------------------------------------------------------- figures (ADR 0054)
+
+RUNS_FIGURE_NAMES = [
+    "explore_noise.pdf", "explore_judge2.pdf", "explore_c3tok.pdf", "explore_embedding.pdf",
+]  # fmt: skip
+NOISE_ROWS = [  # (comparison, side, run): the main run, then each repetition
+    ((("repeat-rate", ROBUST_MAIN_RUN)), "reference", ROBUST_MAIN_RUN),
+    ((("repeat-rate", ROBUST_MAIN_RUN)), "compared", "repeat-rate"),
+    ((("repeat-gen", ROBUST_MAIN_RUN)), "compared", "repeat-gen"),
+]
+
+
+def _fig_level(block: dict) -> str:
+    return fmt_de(100 * block["ci_level"], EXPLORE_LEVEL_DECIMALS)
+
+
+def noise_entry(block: dict, comparison: tuple, side: str, key: str) -> dict | None:
+    """One row of `explore_noise`: ``side`` of ``comparison`` for the pair ``key``. The main
+    run's difference (``reference``) is in every comparison against it (on the questions both
+    runs pair; all 48 when both are complete), so a missing comparison falls back to the first
+    available one; a repetition (``compared``) has no other source and stays None."""
+    candidates = [comparison]
+    if side == "reference":
+        candidates += [c for c in ROBUST_NOISE_COMPARISONS if c[1] == comparison[1]]
+    for c in candidates:
+        result = block["noise"].get(comparison_key(*c))
+        if result is not None:
+            return result[side][key]
+    return None
+
+
+def _noise_figure(block: dict, path: Path) -> Path | None:
+    """Per strategy pair the difference of the answer total in the main run, in the re-rating
+    (A2) and in the regeneration (A1) side by side with their intervals: how far one difference
+    moves between identical runs (Bland & Altman 1999: noise beside the effect)."""
+    noise_block = block["noise"]
+    if all(noise_block.get(comparison_key(*c)) is None for c, _, _ in NOISE_ROWS):
+        return None
+    run_labels = [RUN_LABELS[run] for _, _, run in NOISE_ROWS]
+    groups = [(pair_label, run_labels) for pair_label in (_pair_label(a, b) for a, b in PAIRS)]
+    ys, labels, bottom = forest_layout(groups)
+    fig, ax = plt.subplots(figsize=(WIDTH, forest_height(len(ys), len(groups))))
+    diff_frame(ax, -FIGURE_EXPLORE_ROW_PAD, bottom, _fig_level(block))
+    value_ys = iter(y for y, (_, heading) in zip(ys, labels, strict=True) if not heading)
+    for a, b in PAIRS:
+        for comparison, side, run in NOISE_ROWS:
+            entry = noise_entry(block, comparison, side, pair_key(a, b))
+            diff_row(ax, next(value_ys), entry, FIGURE_RUN_STYLES[run], label=False)
+    forest_ticks(ax, ys, labels)
+    _mark_explorative(ax)
+    return _save(fig, path)
+
+
+def _judge2_figure(block: dict, path: Path) -> Path | None:
+    """Left: per strategy pair the difference under the human rater (his 24 questions), judge 1
+    and judge 2 (48); right: RAG minus K0 per strategy under both judges. Whether the pattern and
+    the main result depend on the judge."""
+    j = block["judge2"]
+    if j is None:
+        return None
+    level = _fig_level(block)
+    raters = [r for r in RATERS if j["strategy"].get(r)]
+    groups = [(_pair_label(a, b), [_rater_label(j, r) for r in raters]) for a, b in PAIRS]
+    ys, labels, bottom = forest_layout(groups)
+    judges = [r for r in ("judge1", "judge2") if (j.get("k0") or {}).get(r)]
+    k0_groups = [(s, [RATERS[r] for r in judges]) for s in STRATEGY_IDS]  # models: left
+    k0_ys, k0_labels, k0_bottom = forest_layout(k0_groups)
+    rows = max(len(ys), len(k0_ys))
+    fig, (left, right) = plt.subplots(
+        1, 2, figsize=(WIDTH, forest_height(rows, len(groups))),
+        gridspec_kw={"width_ratios": FIGURE_JUDGE2_WIDTHS},
+    )  # fmt: skip
+    diff_frame(left, -FIGURE_EXPLORE_ROW_PAD, bottom, level)
+    value_ys = iter(y for y, (_, heading) in zip(ys, labels, strict=True) if not heading)
+    for a, b in PAIRS:
+        for r in raters:
+            entry = j["strategy"][r]["pairs"].get(pair_key(a, b))
+            diff_row(left, next(value_ys), entry, FIGURE_RATER_STYLES[r], label=False)
+    forest_ticks(left, ys, labels)
+    left.set_title("Strategiepaare", loc="left", fontsize=plt.rcParams["font.size"])
+    # RAG minus K0: large and positive, so its own axis from 0 with the zero line at the edge
+    right.axvline(0, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_ZERO_WIDTH, zorder=1)
+    right.set_xlim(0, RUBRIC_MAX_SCORE / 2)  # before the rows: diff_row marks what lies beyond
+    value_ys = iter(y for y, (_, heading) in zip(k0_ys, k0_labels, strict=True) if not heading)
+    for s in STRATEGY_IDS:
+        for r in judges:
+            diff_row(right, next(value_ys), j["k0"][r]["strategies"].get(s),
+                     FIGURE_RATER_STYLES[r], label=False)  # fmt: skip
+    right.xaxis.set_major_locator(MultipleLocator(FIGURE_K0_TICK))
+    _de_axis(right.xaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
+    right.set_ylim(k0_bottom, -FIGURE_EXPLORE_ROW_PAD)
+    right.set_xlabel(f"RAG {MINUS} K0 (Punkte)")  # one line: a second one breaks the IU gap
+    right.tick_params(axis="y", length=0)
+    right.spines["left"].set_visible(False)
+    forest_ticks(right, k0_ys, k0_labels)
+    right.set_title(f"RAG gegen K0 ({level}-%-Intervall)", loc="left",
+                    fontsize=plt.rcParams["font.size"])  # fmt: skip
+    _mark_explorative(left)  # the right title is long
+    return _save(fig, path)
+
+
+def _rater_label(j: dict, rater: str) -> str:
+    """The rater with its model and number of questions, e.g. "Richter 2 (gpt-4.1, 48)"."""
+    n = (j["strategy"].get(rater) or {}).get("n")
+    model = {"judge1": LLM_RATER_MODEL, "judge2": JUDGE2_MODEL}.get(rater)
+    inside = ", ".join(x for x in (short_model(model) if model else None,
+                                   None if n is None else str(n)) if x)  # fmt: skip
+    return f"{RATERS[rater]} ({inside})" if inside else RATERS[rater]
+
+
+def _c3tok_figure(block: dict, path: Path) -> Path | None:
+    """C3 token-matched minus C1, C2 and C3 at k = 5 with their intervals, one panel per
+    generator, in the common frame of the difference figures."""
+    runs = {n: r for n, r in block["c3tok"].items() if r is not None}
+    if not runs:
+        return None
+    level = _fig_level(block)
+    keys = [f"{C3TOK}-{s}" for s in STRATEGY_IDS]
+    labels = [f"{C3TOK_STRATEGY} tokengleich {MINUS} {s}" for s in STRATEGY_IDS]
+    height = FIGURE_EXPLORE_PANEL_HEIGHT_CM * CM
+    fig, grid = plt.subplots(1, len(runs), sharey=True, figsize=(WIDTH, height), squeeze=False)
+    bottom = len(keys) - FIGURE_EXPLORE_MARGIN_LABEL_ROOM
+    for ax, run in zip(grid[0], runs.values(), strict=True):
+        diff_frame(ax, -FIGURE_EXPLORE_FOREST_TOP_PAD, bottom, level)
+        for y, key in enumerate(keys):
+            diff_row(ax, y, run["pairs"].get(key))
+        ax.set_title(short_model(run["generator"]), loc="left", fontsize=plt.rcParams["font.size"])
+    grid[0][0].set_yticks(range(len(keys)), labels)
+    _mark_explorative(grid[0][-1])
+    return _save(fig, path)
+
+
+def _embedding_figure(block: dict, path: Path) -> Path | None:
+    """Recall@k over k per strategy (K1 dashed), one panel per embedding model, shared y axis,
+    the main run's k marked: whether a weaker embedding separates the strategies."""
+    e = block["embedding"]
+    models = [(m, e[m], e[f"{m}_model"]) for m in ("large", "small") if e.get(m)]
+    if not models:
+        return None
+    fig, grid = plt.subplots(1, len(models), sharey=True, squeeze=False)
+    for ax, (_, view, model) in zip(grid[0], models, strict=True):
+        ks = view["ks"]
+        ax.axvline(TOP_K, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
+                   linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1)  # fmt: skip
+        ax.annotate(f"k = {TOP_K}", (TOP_K, 1.0), xytext=FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET,
+                    textcoords="offset points", ha="left", va="top",
+                    color=FIGURE_MUTED)  # fmt: skip
+        for s in EMBED_STRATEGIES:
+            _line(ax, ks, [view["means"][s][k]["recall"] for k in ks], s)
+        _log_ticks(ax, ks, [str(k) for k in ks])
+        _unit_axis(ax)
+        ax.set_xlabel("k (logarithmische Achse)")
+        ax.set_title(model, loc="left", fontsize=plt.rcParams["font.size"])
+    grid[0][0].set_ylabel("Recall@k (Mittelwert)")
+    for ax in grid[0][1:]:
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    grid[0][-1].legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
+    _mark_explorative(grid[0][-1])
+    return _save(fig, path)
+
+
+def write_runs_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
+    """The four figures of the robustness runs; one without any data is skipped with a note and
+    its old PDF (from an earlier run into ``out_dir``) removed."""
+    _style(notes)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    builders = [_noise_figure, _judge2_figure, _c3tok_figure, _embedding_figure]
+    paths = []
+    for name, build in zip(RUNS_FIGURE_NAMES, builders, strict=True):
+        path = build(block, out_dir / name)
+        if path is None:  # no stale PDF beside tables that report the data as missing
+            (out_dir / name).unlink(missing_ok=True)
+            notes.append(f"Abbildung {name.removesuffix('.pdf')} entfällt: keine Werte")
+        else:
+            paths.append(path)
     return paths

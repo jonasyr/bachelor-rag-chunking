@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.cm import ScalarMappable  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm, to_rgb  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
@@ -35,7 +35,6 @@ from config import (  # noqa: E402
     FIGURE_CLASSES_AXIS_DECIMALS,
     FIGURE_CLASSES_CELL_DECIMALS,
     FIGURE_CLASSES_COLORBAR,
-    FIGURE_CLASSES_CRITERION_MARKERS,
     FIGURE_CLASSES_DODGE,
     FIGURE_CLASSES_GENERATOR_GAP,
     FIGURE_CLASSES_HEAT_BASE_CM,
@@ -44,7 +43,6 @@ from config import (  # noqa: E402
     FIGURE_CLASSES_HEAT_ROW_CM,
     FIGURE_CLASSES_HEAT_TICK,
     FIGURE_CLASSES_K_STYLE,
-    FIGURE_CLASSES_LEGEND_COLUMNS,
     FIGURE_CLASSES_MECH_BASE_CM,
     FIGURE_CLASSES_MECH_BINS,
     FIGURE_CLASSES_MECH_KS,
@@ -59,7 +57,6 @@ from config import (  # noqa: E402
     FIGURE_EXPLORE_TOP_LEGEND_PAD,
     FIGURE_EXPLORE_ZERO_WIDTH,
     FIGURE_GRID,
-    FIGURE_INK,
     FIGURE_MUTED,
     FIGURE_STRESS_CELL_GAP,
     FIGURE_STRESS_NO_LINE,
@@ -79,8 +76,11 @@ from explore_report import (  # noqa: E402
     _mark_explorative,
     _two_level,
     pair_key,
+    short_model,  # noqa: E402
 )
 from report_figures import CM, WIDTH, _de_axis, _save, _style  # noqa: E402
+from report_figures import contrast as _contrast  # noqa: E402,F401  (tests)
+from report_figures import digit_color as _digit_color  # noqa: E402
 from report_tables import (  # noqa: E402
     CRITERION_LABELS,
     DASH,
@@ -383,8 +383,6 @@ def write_classes_tables(block: dict, out_dir: Path) -> list[Path]:
 # ---------------------------------------------------------------- figures
 
 CLASSES_FIGURE_NAMES = ["explore_classes.pdf", "explore_classes_mechanism.pdf"]
-# the colour of a digit on a heatmap cell: whichever of these contrasts more with the cell
-DIGIT_INKS = (FIGURE_INK, FIGURE_EXPLORE_KNOCKOUT)
 
 
 def _row_layout(block: dict) -> list[tuple[str, str | None, str | None]]:
@@ -413,24 +411,6 @@ def _heat_cmap(b: str) -> LinearSegmentedColormap:
     a = EXPLORE_CLASS_COMPARISONS[0][0]  # C3
     colors = [FIGURE_COLORS[b], FIGURE_CLASSES_HEAT_MIDDLE, FIGURE_COLORS[a]]
     return LinearSegmentedColormap.from_list(f"{a}-{b}", colors)
-
-
-def _luminance(color) -> float:
-    """WCAG relative luminance of a colour."""
-    channels = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-
-
-def _contrast(a, b) -> float:
-    """WCAG contrast ratio of two colours."""
-    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
-def _digit_color(fill) -> str:
-    """Ink or white, whichever contrasts more with ``fill``: on these scales never below about
-    4.4:1 (the point where both are equal), so every digit stays readable."""
-    return max(DIGIT_INKS, key=lambda ink: _contrast(ink, fill))
 
 
 def _columns(block: dict) -> list[tuple[str, str, float]]:
@@ -488,7 +468,7 @@ def _heatmap(block: dict, path: Path) -> Path:
             centres.setdefault(g, []).append(x + 0.5)
         top = ax.secondary_xaxis("top")
         top.set_xticks([sum(v) / len(v) for v in centres.values()],
-                       [block["generators"][g] for g in centres])  # fmt: skip
+                       [short_model(block["generators"][g]) for g in centres])  # fmt: skip
         top.tick_params(length=0)
         top.spines["top"].set_visible(False)
         ax.tick_params(length=0)
@@ -551,20 +531,26 @@ def _k_style(k: int) -> dict:
     return {"color": s["color"], "marker": s["marker"], "markerfacecolor": s["fill"]}
 
 
-def _criterion_style(c: str) -> dict:
-    # no white edge: it would shrink the small shapes; the dodge keeps them apart
-    return {"color": FIGURE_INK, "marker": FIGURE_CLASSES_CRITERION_MARKERS[c]}
+def answer_delta(block: dict, dimension: str, level: str, k: int) -> float | None:
+    """C3 - C1 of the total score of a group at ``k``: the mean over the generators' cells with
+    that k (the heatmap's values), None if no such cell has a value."""
+    key = pair_key(*EXPLORE_CLASS_COMPARISONS[0])
+    cells = block["differences"][dimension][level]["comparisons"][key]["cells"]
+    values = [v for c, v in cells.items() if c.endswith(f"-k{k}") and v is not None]
+    return sum(values) / len(values) if values else None
 
 
 def _mechanism(block: dict, path: Path) -> Path:
-    """Why C3 differs from C1 per group, three dot panels on the heatmap's rows: (a) Recall@k,
-    (b) tokens of the first k chunks, (c) the five criteria (mean over the cells); dots, not
-    bars, so small differences are not overweighted; a zero line in each."""
+    """Why C3 differs from C1 per group, three dot panels on the heatmap's rows, each at k = 1
+    and k = 5 in the same encoding: (a) Recall@k, (b) tokens of the first k chunks, (c) the
+    answer's total score (mean over the generators' cells; the criteria are in the table, five
+    markers per row were unreadable); dots, not bars, so small differences are not overweighted;
+    a zero line in each; the legend (the two k) above the panels in a row of its own."""
     rows = _row_layout(block)
     a, b = EXPLORE_CLASS_COMPARISONS[0]
     height = (FIGURE_CLASSES_MECH_BASE_CM + len(rows) * FIGURE_CLASSES_MECH_ROW_CM) * CM
     fig, grid = plt.subplots(1, 3, sharey=True, figsize=(WIDTH, height), squeeze=False)
-    retrieval, context, criteria = grid[0]
+    retrieval, context, answer = grid[0]
     ks = [(k, _k_style(k)) for k in FIGURE_CLASSES_MECH_KS]
 
     def recall(d: str, lv: str, k: int) -> float | None:
@@ -573,36 +559,33 @@ def _mechanism(block: dict, path: Path) -> Path:
     def tokens(d: str, lv: str, k: int) -> float | None:
         return _delta(block["retrieval"][d][lv], f"tokens@{k}")
 
-    def criterion(d: str, lv: str, c: str) -> float | None:
-        return _delta(block["criteria"][d][lv], c)
+    def total(d: str, lv: str, k: int) -> float | None:
+        return answer_delta(block, d, lv, k)
 
     diff = _comparison(a, b)
+    # the difference once in each title; the axes name only their quantity (three labels of a
+    # 17 cm figure must not run into each other)
     panels = [
-        (retrieval, ks, recall, "Retrieval", f"Recall@k, {diff}", "recall"),
-        (context, ks, tokens, "Kontext", f"Tokens der ersten k Chunks, {diff}", "tokens"),
-        (criteria, [(c, _criterion_style(c)) for c in RUBRIC_CRITERIA], criterion,
-         "Antwort", f"Punkte, {diff}", "criteria"),
-    ]  # fmt: skip
-    for ax, series, value, title, label, decimals in panels:
-        _dot_panel(ax, rows, series, value)
+        (retrieval, recall, f"Retrieval ({diff})", "Recall@k", "recall"),
+        (context, tokens, f"Kontext ({diff})", "Tokens der ersten k Chunks", "tokens"),
+        (answer, total, f"Antwort ({diff})", "Gesamtwert (Punkte)", "criteria"),
+    ]
+    for ax, value, title, label, decimals in panels:
+        _dot_panel(ax, rows, ks, value)
         _de_axis(ax.xaxis, FIGURE_CLASSES_AXIS_DECIMALS[decimals])
         ax.set_title(title, loc="left", fontsize=plt.rcParams["font.size"])
         ax.set_xlabel(label)
     _row_ticks(retrieval, rows)
-    for ax in (context, criteria):
+    for ax in (context, answer):
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(criteria)
+    _mark_explorative(answer)
     handles = [
         Line2D([], [], linestyle=FIGURE_STRESS_NO_LINE, markersize=FIGURE_CLASSES_MECH_MARKER_SIZE,
                label=f"k = {k}", **style)
         for k, style in ks
-    ] + [
-        Line2D([], [], linestyle=FIGURE_STRESS_NO_LINE, markersize=FIGURE_CLASSES_MECH_MARKER_SIZE,
-               label=CRITERION_LABELS[c], **_criterion_style(c))
-        for c in RUBRIC_CRITERIA
     ]  # fmt: skip
-    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC,
-               ncols=FIGURE_CLASSES_LEGEND_COLUMNS, borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
+    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
+               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
                borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
     return _save(fig, path)
 

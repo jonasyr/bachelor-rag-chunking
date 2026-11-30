@@ -325,6 +325,8 @@ def test_end_to_end_preflight_to_analysis(
     assert not any(config.ROBUST_EMBED_RUN in n for n in block["notes"])
     tables = sorted(p.name for p in (out / "tables").glob("*.tex"))
     assert "explore_embedding.tex" in tables and "explore_noise.tex" in tables
+    figures = sorted(p.name for p in (out / "figures").glob("*.pdf"))
+    assert "explore_noise.pdf" in figures and "explore_judge2.pdf" in figures
     printed = capsys.readouterr().out
     assert "bisher" in printed and f"Budget {ROBUST_BUDGET_USD:.2f} USD" in printed
 

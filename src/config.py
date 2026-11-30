@@ -498,7 +498,7 @@ FIGURE_COLORS = {
     "K0": "#8E8C87",  # light ink, control (hatched)
 }
 FIGURE_HATCHES = {"C1": "", "C2": "", "C3": "", "K1": "///", "K0": "xxx"}
-FIGURE_MARKERS = {"C1": "o", "C2": "s", "C3": "D", "K0": "^"}
+FIGURE_MARKERS = {"C1": "o", "C2": "s", "C3": "D", "K1": "v", "K0": "^"}
 FIGURE_INK = "#0B0B0B"  # text
 FIGURE_MUTED = "#52514E"  # axes, ticks, secondary text
 FIGURE_GRID = "#E4E3DF"
@@ -508,6 +508,19 @@ FIGURE_SEQUENTIAL = [
     "#184F95",
 ]  # one hue, light to dark (FigBlue); 0 stays visible
 FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
+# panels of retrieval.pdf (metric column -> panel title)
+FIGURE_RETRIEVAL_METRICS = {"recall": "Recall@5", "reciprocal_rank": "MRR"}
+FIGURE_INTERVAL_CAP = 4  # half width of the interval caps in the main-run dot plots (points)
+FIGURE_RETRIEVAL_X = (0, 1, 2, 3.4)  # x of C1, C2, C3 and K1 in retrieval.pdf: K1 set apart
+FIGURE_RETRIEVAL_X_PAD = (0.5, 0.7)  # x room left of C1 and right of K1 (room for K1's value)
+FIGURE_RETRIEVAL_MARKER = 7  # marker size of the means (points)
+FIGURE_RETRIEVAL_LINE = 1.2  # width of the interval lines, caps and the hollow K1 edge (points)
+FIGURE_RETRIEVAL_VALUE_OFFSET = (7, 0)  # the mean's value right of its marker (points)
+FIGURE_MEDIAN_HALF_WIDTH = 0.42  # median bar of the answer distribution: half width (x units)
+FIGURE_MEDIAN_WIDTH = 1.6  # its line width (points), drawn behind the dots
+FIGURE_SCATTER_AREA = 14  # marker area per question in the retrieval-answer scatter (points^2)
+FIGURE_TOP_LABEL_PAD = 6  # gap between a top axis label and its tick labels (points)
+FIGURE_HISTOGRAM_HEADROOM = 1.18  # chunk-length panels: y axis up to this factor of the tallest bar
 FIGURE_LINE_WIDTH = 1.5  # line width of the exploratory line and interval plots (D52)
 FIGURE_MARKER_SIZE = 5  # marker size of the exploratory line and interval plots (D52)
 FIGURE_CONTROL_DASH = (0, (4, 2))  # dash pattern of the control K1 in exploratory line plots (D52)
@@ -525,13 +538,11 @@ FIGURE_EXPLORE_AXIS_DECIMALS = 1  # decimals of the tick labels of the explorato
 FIGURE_EXPLORE_LEGEND_LOC = "lower right"  # legend of the line figures (Recall@k, budget)
 FIGURE_EXPLORE_LEGEND_COLUMNS = 2  # columns of that legend
 FIGURE_EXPLORE_DIFF_TICK = 0.1  # x tick step of the equivalence figure (points)
-FIGURE_EXPLORE_DIFF_PAD = 0.1  # x axis reaches this far beyond the outer margin (points)
 FIGURE_EXPLORE_MARGIN_LABEL_ROOM = 0.15  # rows of room below the last pair for the margin labels
 FIGURE_EXPLORE_MARGIN_LABEL_GAP = (0.005, 0.05)  # margin labels: x gap to the margin (points), rise
 FIGURE_EXPLORE_FOREST_TOP_PAD = 0.6  # rows of room above the first pair of the equivalence figure
 FIGURE_EXPLORE_DIFF_MARKER = "o"  # marker of the mean difference
 FIGURE_EXPLORE_VALUE_LABEL_OFFSET = (0, 5)  # difference and interval label above its marker
-FIGURE_EXPLORE_VALUE_LABEL_PAD = 0.1  # padding of that label's box (fraction of the font size)
 FIGURE_EXPLORE_BAR_HEIGHT = 0.62  # bar height of the win/loss figure (rows)
 FIGURE_EXPLORE_BAR_EDGE_WIDTH = 1.0  # white separator between its segments
 FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last bar
@@ -541,26 +552,34 @@ FIGURE_EXPLORE_TOP_LEGEND_PAD = 0  # its border and axes padding: flush with the
 # Layout of the stress-test figures (D52, explore_report.write_stress_figures)
 FIGURE_STRESS_HEAT_HEIGHT_CM = 5.0  # heatmap: one panel per generator, rows C1-C3, columns k
 FIGURE_STRESS_HEAT_STEP = 0.1  # its colour range: data range rounded outward to this (points)
-FIGURE_STRESS_HEAT_KNOCKOUT = 0.6  # share of that range above which a cell's digits are white
+FIGURE_STRESS_HEAT_TICK = 0.2  # tick step of its colour bar (points)
 FIGURE_STRESS_CELL_GAP = 1.5  # white gap between heatmap cells (points)
 FIGURE_STRESS_CELL_DECIMALS = 2  # decimals of the value in each cell
 FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour bar of the heatmap
-FIGURE_STRESS_W_TICK = 0.05  # y tick step of the effect figure (Kendall's W)
-FIGURE_STRESS_W_DECIMALS = 2  # decimals of its tick labels
-FIGURE_STRESS_W_HEADROOM = 0.5  # at least this share of a tick step stays free above the largest W
-FIGURE_STRESS_K_PAD = (0.4, 0.4)  # effect figure: x room left of the first and right of the last k
 FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
 FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
-# effect figure: horizontal offset of each generator's line and points (in k), so the two
-# generators' markers at one k never cover each other
-FIGURE_STRESS_DODGE = {"luna": -0.1, "mini": 0.1}
-FIGURE_STRESS_LEGEND_COLUMNS = 2  # its legend above the panel: generators | filled/hollow marker
-# one line per generator: the strategy hues stay reserved for C1-C3, so ink and grey with their own
-# dash and marker carry the generator, plus a direct label at the line's end
-FIGURE_STRESS_GENERATOR_STYLE = {
-    "luna": {"color": FIGURE_INK, "linestyle": "-", "marker": "o"},
-    "mini": {"color": FIGURE_MUTED, "linestyle": (0, (6, 2)), "marker": "s"},
+# paired-difference (forest) figures: equivalence, stress effect, noise, judges, C3tok (30.11.2026)
+FIGURE_DIFF_LIMIT = 0.35  # one x range +-this for all of them (points), so they compare by eye
+FIGURE_DIFF_VALUE_HALO = 2.5  # stroke (points) in the background colour behind a mean's label
+FIGURE_DIFF_ROW_CM = 0.42  # height per row of the grouped forest figures (stress, noise, judges)
+FIGURE_DIFF_BASE_CM = 2.0  # their height beyond the rows: titles, x axis, margin labels
+FIGURE_DIFF_GROUP_GAP = 0.5  # rows of white between two groups (strategy pairs)
+FIGURE_DIFF_LABEL_ROOM = 1.5  # rows below the last row of a grouped forest: the margin labels
+FIGURE_MODEL_DATE = r"-\d{4}-\d{2}-\d{2}$"  # snapshot date dropped from model names in figures
+# robustness-run figures (ADR 0053, 0054): one style per run and per rater, ink and grey (the
+# strategy hues stay reserved for C1-C3); "fill" white = hollow
+FIGURE_RUN_STYLES = {
+    "main": {"color": FIGURE_INK, "marker": "o", "fill": None},
+    "repeat-rate": {"color": FIGURE_INK, "marker": "o", "fill": "white"},
+    "repeat-gen": {"color": FIGURE_MUTED, "marker": "s", "fill": None},
 }
+FIGURE_RATER_STYLES = {
+    "human": {"color": FIGURE_INK, "marker": "D", "fill": None},
+    "judge1": {"color": FIGURE_INK, "marker": "o", "fill": "white"},
+    "judge2": {"color": FIGURE_MUTED, "marker": "s", "fill": None},
+}
+FIGURE_JUDGE2_WIDTHS = (3, 2)  # explore_judge2: pair differences | RAG minus K0 (width ratio)
+FIGURE_K0_TICK = 0.2  # x tick step of the RAG-minus-K0 panel (points)
 # Layout of the question-class figures (ADR 0052, add. 30.11.2026, explore_classes_report)
 # heatmap: diverging per panel, compared strategy's colour (C3 behind) - neutral middle (0) - C3's
 # colour (C3 ahead), symmetric; beyond +-limit the colour clips (the digits stay exact). 0.4
@@ -582,14 +601,9 @@ FIGURE_CLASSES_K_STYLE = {  # ink and grey, not the strategy hues: the series ar
     1: {"color": FIGURE_MUTED, "marker": "o", "fill": "white"},
     5: {"color": FIGURE_INK, "marker": "o", "fill": FIGURE_INK},
 }
-FIGURE_CLASSES_CRITERION_MARKERS = {  # one per criterion, dodged in the row; never the k circles
-    "correctness": "P", "completeness": "s", "groundedness": "D", "no_hallucination": "^",
-    "clarity": "v",
-}  # fmt: skip
 FIGURE_CLASSES_DODGE = 0.15  # vertical step between the markers of one row (rows), centred
 FIGURE_CLASSES_MECH_BINS = 4  # about this many ticks on each mechanism axis
 FIGURE_CLASSES_AXIS_DECIMALS = {"recall": 1, "tokens": 0, "criteria": 1}  # mechanism tick labels
-FIGURE_CLASSES_LEGEND_COLUMNS = 4  # legend above the mechanism panels: both k, five criteria
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the

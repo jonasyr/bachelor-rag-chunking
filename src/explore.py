@@ -1143,9 +1143,12 @@ def analyse_runs(
     sets_dir: Path = EXPLORE_DIR,
     root: Path = ROOT,
 ) -> dict:
-    """The robustness-run analysis (`explore_runs_report.build_runs` on `load_runs`): tables
-    below ``out_dir`` and the ``robust_runs`` key of explore.json (other keys stay)."""
+    """The robustness-run analysis (`explore_runs_report.build_runs` on `load_runs`): figures and
+    tables below ``out_dir`` and the ``robust_runs`` key of explore.json (other keys stay)."""
     block = explore_runs_report.build_runs(load_runs(robust_dir, sets_dir, root))
+    explore_runs_report.write_runs_figures(
+        block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]
+    )
     explore_runs_report.write_runs_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
     explore_report.write_json(
         block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR), key="robust_runs"
@@ -1309,7 +1312,7 @@ def main(argv: list[str] | None = None) -> int:
         block = analyse_runs(args.out, args.robust, args.sets, args.root)
         for note in block["notes"]:
             print(f"note: {note}")
-        print(f"exploratory robustness-run tables and {EXPLORE_FILE.name} -> {args.out}")
+        print(f"exploratory robustness-run figures, tables and {EXPLORE_FILE.name} -> {args.out}")
         return 0
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:
