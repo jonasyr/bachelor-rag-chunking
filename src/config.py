@@ -850,6 +850,7 @@ EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI pricing: ch
 C3TOK_STRATEGY = "C3"
 C3TOK_REFERENCE = "C1"
 C3TOK_MAX_K = max(EXPLORE_KS)
+C3TOK_CONTEXT_FILE_NAME = "c3tok_context.csv"  # per question k_q and both token sums, in the set
 ROBUST_CONTEXT_MAIN = "main-top5"  # context of a generated run: the main top-TOP_K ranking
 ROBUST_CONTEXT_C3TOK = "c3tok"  # context of a generated run: C3 token-matched (k_q chunks)
 # the runs: "rate" re-rates the main answers, "generate" writes new answers of `strategies` with

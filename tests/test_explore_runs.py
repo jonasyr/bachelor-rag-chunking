@@ -183,6 +183,8 @@ C3_SIZES = [150, 200, 120, 300, 80, 60, 400, 50, 70, 90]
 MAIN_PROMPT = {"C1": 2509, "C2": 2552, "C3": 2129}
 RATER_PER_ANSWER = (3066, 92)
 RATER_K0_PER_ANSWER = (682, 94)
+# the relevant section of every question: tokens 0-300 of D001
+SECTION = {"section_id": "D001#a", "doc_id": "D001", "start_token": 0, "end_token": 300}
 
 
 def iso(seconds: int) -> str:
@@ -218,6 +220,7 @@ def main_root(tmp_path):
     import numpy as np
 
     from generate import ANSWERS_HEADER
+    from relevance import is_relevant
     from retrieve import GROUND_TRUTH_HEADER, HEADER, QUESTIONS_HEADER
     from run_log import sha256_of
     from vector_index import exact_top_k
@@ -238,7 +241,7 @@ def main_root(tmp_path):
     items = at(root, config.SCORING_ITEMS_FILE)
     items.write_text('{"code": "Q001-A"}\n', encoding="utf-8")
     angles = {n: n / 10 for n in range(1, N_CHUNKS + 1)}  # chunk n at angle n/10 rad
-    chunk_paths, vector_paths, ids = {}, {}, {}
+    chunk_paths, vector_paths, ids, by_id = {}, {}, {}, {}
     for key in KEYS:
         sizes = C3_SIZES if key == config.C3TOK_STRATEGY else [C1_SIZE] * N_CHUNKS
         start, records = 0, []
@@ -251,12 +254,15 @@ def main_root(tmp_path):
         chunk_paths[key] = at(root, config.CHUNK_FILES[key])
         _jsonl(chunk_paths[key], records)
         ids[key] = [r["chunk_id"] for r in records]
+        by_id |= {r["chunk_id"]: r for r in records}
         vector_paths[key] = at(root, config.EMBEDDING_FILES[key])
         vectors = np.array([[np.cos(angles[n]), np.sin(angles[n])] for n in angles])
         np.savez(vector_paths[key], ids=np.array(ids[key]), vectors=vectors)
     query = at(root, config.QUERY_EMBEDDINGS_FILE)
     qvec = {"Q001": [1.0, 0.0], "Q002": [np.cos(1.1), np.sin(1.1)]}  # Q002 ranks 10..1
     np.savez(query, ids=np.array(QIDS), vectors=np.array([qvec[i] for i in QIDS]))
+    sections = at(root, config.SECTIONS_FILE)
+    _jsonl(sections, [SECTION])
     results = at(root, config.RETRIEVED_RESULTS_FILE)
     rows = []
     for qid in QIDS:
@@ -264,9 +270,10 @@ def main_root(tmp_path):
             vectors = np.array([[np.cos(angles[n]), np.sin(angles[n])] for n in angles])
             hits = exact_top_k(ids[key], vectors, np.array(qvec[qid]), config.TOP_K)
             for rank, (cid, score) in enumerate(hits, start=1):
-                rows.append([qid, key, rank, cid, f"{score:.6f}", rank % 2])
+                hit = is_relevant(by_id[cid], [SECTION], config.RELEVANCE_MIN_OVERLAP)
+                rows.append([qid, key, rank, cid, f"{score:.6f}", int(hit)])
     _csv(results, HEADER, rows)
-    inputs = [q, gt, query, *chunk_paths.values(), *vector_paths.values()]
+    inputs = [q, gt, sections, query, *chunk_paths.values(), *vector_paths.values()]
     _jsonl(
         at(root, config.EMBEDDING_RUNS_FILE),
         [{"step": "retrieve", "strategy": EXPERIMENT,
@@ -572,3 +579,176 @@ def test_c3tok_k_uses_only_the_top_k_of_c1():
     # chunks of C1 beyond TOP_K do not count
     ranked = _ranked([100] * 5 + [1000] * 3, [100] * 8)
     assert explore_runs.c3tok_k(ranked, ["Q1"]) == {"Q1": 5}
+
+
+# ---------------------------------------------------------------- Task 3: preparing the sets
+
+
+def _tree(path: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in path.rglob("*") if p.is_file()}
+
+
+def _csv_rows(path: Path) -> list[dict]:
+    import csv
+
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+COPIED = (
+    config.QUESTIONS_FILE,
+    config.GROUND_TRUTH_FILE,
+    config.KEY_POINTS_FILE,
+    config.CATALOGUE_FREEZE_FILE,
+)
+
+
+@pytest.fixture
+def robust(main_root, tmp_path):
+    _, robust_dir = _pre(main_root, tmp_path)
+    return robust_dir
+
+
+@pytest.mark.parametrize("name", sorted(ROBUST_RUNS))
+def test_prepare_writes_only_its_set(name, main_root, robust, tmp_path):
+    before = _tree(tmp_path)
+    set_dir = explore_runs.prepare_run(name, main_root, robust)
+    assert set_dir == robust / name
+    after = _tree(tmp_path)
+    changed = {p for p in after if before.get(p) != after[p]} | (before.keys() - after.keys())
+    assert changed and all(p.is_relative_to(set_dir) for p in changed)
+    assert not list(robust.glob(".*"))  # no temporary folder left
+    for path in COPIED:  # byte-identical copies of the frozen main inputs
+        assert sha256_of_(set_dir / path.name) == sha256_of_(at(main_root, path))
+
+
+def sha256_of_(path: Path) -> str:
+    from run_log import sha256_of
+
+    return sha256_of(path)
+
+
+def test_prepare_rate_runs_copy_the_main_answers(main_root, robust):
+    from run_log import latest_run
+
+    rate = explore_runs.prepare_run("repeat-rate", main_root, robust)
+    judge2 = explore_runs.prepare_run("judge2-main", main_root, robust)
+    for set_dir in (rate, judge2):
+        for path in (config.GENERATED_ANSWERS_FILE, config.RETRIEVED_RESULTS_FILE):
+            assert sha256_of_(set_dir / path.name) == sha256_of_(at(main_root, path))
+    control = config.GENERATED_ANSWERS_CONTROL_FILE
+    assert sha256_of_(judge2 / control.name) == sha256_of_(at(main_root, control))
+    assert not (rate / control.name).exists()  # repeat-rate rates C1-C3 only
+    record = latest_run(judge2 / PILOT_RUNS_FILE_NAME, explore_runs.MAIN_ANSWERS_STEP, EXPERIMENT)
+    assert record["run"] == "judge2-main"
+    assert record["source_sha256"][control.name] == sha256_of_(at(main_root, control))
+    assert record["source_model_created"] == iso(LUNA_CREATED)
+    carried = latest_run(rate / PILOT_RUNS_FILE_NAME, "key_points", EXPERIMENT)
+    assert carried["copied_from"] == "main"
+    assert latest_run(rate / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT) is None
+
+
+def test_prepare_repeat_gen_holds_the_main_top5(main_root, robust):
+    from run_log import require_run
+
+    set_dir = explore_runs.prepare_run("repeat-gen", main_root, robust)
+    results = set_dir / config.RETRIEVED_RESULTS_FILE.name
+    assert sha256_of_(results) == sha256_of_(at(main_root, config.RETRIEVED_RESULTS_FILE))
+    assert not (set_dir / config.GENERATED_ANSWERS_FILE.name).exists()
+    record = require_run(
+        set_dir / PILOT_RUNS_FILE_NAME,
+        explore_runs.CONTEXT_STEP,
+        EXPERIMENT,
+        [set_dir / config.QUESTIONS_FILE.name, set_dir / config.GROUND_TRUTH_FILE.name],
+        [results],
+    )
+    assert record["run"] == "repeat-gen" and record["context"] == config.ROBUST_CONTEXT_MAIN
+    assert record["source_sha256"] == sha256_of_(at(main_root, config.RETRIEVED_RESULTS_FILE))
+
+
+def test_prepare_c3tok_context(main_root, robust):
+    from retrieve import HEADER
+    from run_log import require_run
+
+    set_dir = explore_runs.prepare_run("c3tok-luna", main_root, robust)
+    table = _csv_rows(set_dir / config.C3TOK_CONTEXT_FILE_NAME)
+    assert list(table[0]) == ["question_id", "k", "c3_tokens", "c1_tokens"]
+    # Q001 ranks C3 chunks 1..10 (150, 200, 120, ...): 470 closest to 500 -> k = 3;
+    # Q002 ranks 10..1 (90, 70, 50, 400, ...): 210 or 610 -> 610 is 110 away, 210 is 290 -> k = 4
+    assert [(r["question_id"], r["k"], r["c3_tokens"], r["c1_tokens"]) for r in table] == [
+        ("Q001", "3", "470", "500"),
+        ("Q002", "4", "610", "500"),
+    ]
+    results = set_dir / config.RETRIEVED_RESULTS_FILE.name
+    rows = _csv_rows(results)
+    assert list(rows[0]) == HEADER
+    assert {r["strategy"] for r in rows} == {config.C3TOK_STRATEGY}
+    assert [r["chunk_id"] for r in rows if r["question_id"] == "Q001"] == [
+        f"{config.C3TOK_STRATEGY}_D001_{n:04d}" for n in (1, 2, 3)
+    ]
+    assert [r["chunk_id"] for r in rows if r["question_id"] == "Q002"] == [
+        f"{config.C3TOK_STRATEGY}_D001_{n:04d}" for n in (10, 9, 8, 7)
+    ]
+    # the ranks within the main top 5 are the main rows, byte for byte
+    main = {
+        (r["question_id"], r["rank"]): r
+        for r in _csv_rows(at(main_root, config.RETRIEVED_RESULTS_FILE))
+        if r["strategy"] == config.C3TOK_STRATEGY
+    }
+    assert all(r == main[(r["question_id"], r["rank"])] for r in rows)
+    record = require_run(
+        set_dir / PILOT_RUNS_FILE_NAME,
+        explore_runs.CONTEXT_STEP,
+        EXPERIMENT,
+        [set_dir / config.QUESTIONS_FILE.name, set_dir / config.GROUND_TRUTH_FILE.name],
+        [results, set_dir / config.C3TOK_CONTEXT_FILE_NAME],
+    )
+    assert record["context"] == config.ROBUST_CONTEXT_C3TOK and record["k"] == {
+        "Q001": 3,
+        "Q002": 4,
+    }
+
+
+def test_prepare_c3tok_rows_beyond_the_top5(main_root, robust, monkeypatch):
+    """A k_q above TOP_K takes the further rows of the exact ranking, with the relevance rule."""
+    monkeypatch.setattr(explore_runs, "c3tok_k", lambda ranked, qids: dict.fromkeys(qids, 7))
+    rows_of = explore_runs.c3tok_rows
+    monkeypatch.setattr(
+        explore_runs,
+        "c3tok_rows",
+        lambda ranked, qids: [r | {"k": 7} for r in rows_of(ranked, qids)],
+    )
+    set_dir = explore_runs.prepare_run("c3tok-mini", main_root, robust)
+    rows = [r for r in _csv_rows(set_dir / config.RETRIEVED_RESULTS_FILE.name)
+            if r["question_id"] == "Q001"]  # fmt: skip
+    assert [r["rank"] for r in rows] == [str(n) for n in range(1, 8)]
+    # C3 chunk 7 spans tokens 910-1310, outside the relevant section 0-300
+    assert rows[6]["chunk_id"].endswith("_0007") and rows[6]["is_relevant"] == "0"
+    assert rows[0]["is_relevant"] == "1"
+
+
+def test_prepare_refuses(main_root, robust, tmp_path):
+    explore_runs.prepare_run("repeat-rate", main_root, robust)
+    before = _tree(robust / "repeat-rate")
+    with pytest.raises(FileExistsError):
+        explore_runs.prepare_run("repeat-rate", main_root, robust)
+    assert _tree(robust / "repeat-rate") == before
+    with pytest.raises(ValueError, match="unknown"):
+        explore_runs.prepare_run("repeat-k3", main_root, robust)
+    with pytest.raises(RuntimeError, match="runs-preflight"):
+        explore_runs.prepare_run("repeat-rate", main_root, tmp_path / "elsewhere")
+
+
+def test_prepare_refuses_a_dropped_run(main_root, tmp_path):
+    _, robust_dir = _pre(main_root, tmp_path, FakeClient(sol=SOL_CREATED + 1))
+    with pytest.raises(RuntimeError, match="Richter"):
+        explore_runs.prepare_run("repeat-rate", main_root, robust_dir)
+    assert not (robust_dir / "repeat-rate").exists()
+    explore_runs.prepare_run("judge2-main", main_root, robust_dir)
+
+
+def test_prepare_refuses_a_changed_main_ranking(main_root, robust):
+    results = at(main_root, config.RETRIEVED_RESULTS_FILE)
+    results.write_text(results.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="retrieve"):
+        explore_runs.prepare_run("repeat-gen", main_root, robust)

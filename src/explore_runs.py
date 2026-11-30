@@ -29,19 +29,26 @@ robustness folder; while it is over budget every paid step refuses (`require_run
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import openai
 
 import explore_sets
 import prompt
 import tokens
+from atomic_csv import write_csv
 from config import (
+    C3TOK_CONTEXT_FILE_NAME,
     C3TOK_MAX_K,
     C3TOK_REFERENCE,
     C3TOK_STRATEGY,
+    CATALOGUE_FREEZE_FILE,
     CHUNK_FILES,
     CONTROL_ANSWER_STRATEGIES,
     CONTROL_CHUNK_FILES,
@@ -52,9 +59,11 @@ from config import (
     GENERATED_ANSWERS_CONTROL_FILE,
     GENERATED_ANSWERS_FILE,
     GENERATION_RUNS_FILE,
+    GROUND_TRUTH_FILE,
     JUDGE2_MODEL,
     JUDGE2_PRICE_INPUT_PER_MTOK,
     JUDGE2_PRICE_OUTPUT_PER_MTOK,
+    KEY_POINTS_FILE,
     LLM_MAX_TOKENS,
     LLM_MODEL,
     LLM_RATER_EXCERPT_TEMPLATE,
@@ -64,6 +73,7 @@ from config import (
     QUESTIONS_FILE,
     RAGAS_JUDGE_PRICE_INPUT_PER_MTOK,
     RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK,
+    RELEVANCE_MIN_OVERLAP,
     RETRIEVED_RESULTS_FILE,
     ROBUST_BUDGET_USD,
     ROBUST_CONTEXT_C3TOK,
@@ -74,6 +84,7 @@ from config import (
     ROBUST_PREFLIGHT_FILE,
     ROBUST_RUNS,
     ROOT,
+    SECTIONS_FILE,
     STRATEGY_IDS,
     STRESS_COST_MARGIN,
     STRESS_DROPPED_NOTE,
@@ -81,11 +92,13 @@ from config import (
     TOP_K,
 )
 from embed import load_jsonl
-from explore_retrieval import Rankings, rankings
+from explore_retrieval import Rankings, load_wanted, rankings
 from explore_sets import _at
 from generate import ANSWERS_HEADER, created_iso
+from relevance import is_relevant
 from retrieve import HEADER, QUESTIONS_HEADER, QUESTIONS_REQUIRED, read_rows
-from run_log import latest_run, require_run, sha256_of
+from run_log import append_record, append_step_run, latest_run, require_run, sha256_of
+from vector_index import exact_top_k
 
 LABEL = "explorativ"
 # USD per 1M input and output tokens of each judge (LLM_RATER_MODEL is priced as the RAGAS judge)
@@ -97,6 +110,9 @@ RATER_STEPS = ("llm_rater", "llm_rater_control")
 EXPERIMENT = ",".join(STRATEGY_IDS)
 (K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, rated only by judge2-main
 KNOWN = (*ROBUST_RUNS, ROBUST_EMBED_RUN)
+CONTEXT_STEP = "explore_context"  # the set's retrieved_results.csv: the run's context
+MAIN_ANSWERS_STEP = explore_sets.MAIN_ANSWERS_STEP  # byte copies of the main answers
+C3TOK_HEADER = ["question_id", "k", "c3_tokens", "c1_tokens"]
 
 
 def _cost(prompt: float, completion: float, price: tuple[float, float]) -> float:
@@ -230,6 +246,11 @@ def _main_top(root: Path) -> dict[tuple[str, str], list[str]]:
     return {key: [cid for _, cid in sorted(v)] for key, v in out.items()}
 
 
+def _catalogue(root: Path) -> list[Path]:
+    """Questions, ground truth and sections below `root`: the relevance rule's inputs."""
+    return [_at(p, root) for p in (QUESTIONS_FILE, GROUND_TRUTH_FILE, SECTIONS_FILE)]
+
+
 def c3tok_ranking(root: Path) -> tuple[Rankings, list[str]]:
     """The exact cosine ranking of C3TOK_REFERENCE and C3TOK_STRATEGY over every chunk, to depth
     C3TOK_MAX_K (a prefix of `explore.rank_all`: the order is deterministic, ties by chunk ID),
@@ -243,7 +264,7 @@ def c3tok_ranking(root: Path) -> tuple[Rankings, list[str]]:
         _at(EMBEDDING_RUNS_FILE, root),
         "retrieve",
         EXPERIMENT,
-        [query_file, *chunk_files.values(), *vector_files.values()],
+        [*_catalogue(root), query_file, *chunk_files.values(), *vector_files.values()],
         [_at(RETRIEVED_RESULTS_FILE, root)],
     )
     qids = _qids(root)
@@ -272,6 +293,38 @@ def contexts(root: Path) -> dict:
         for r in rows
     }
     return {ROBUST_CONTEXT_MAIN: _main_top(root), ROBUST_CONTEXT_C3TOK: c3tok, "c3tok_rows": rows}
+
+
+def c3tok_results(root: Path, k: dict[str, int]) -> list[dict]:
+    """Result rows (retrieve.HEADER) of C3TOK_STRATEGY at rank 1..k[question] of the exact
+    ranking over every chunk, scored and judged relevant as `retrieve.py` does; ranks within
+    the main top TOP_K must equal the main rows field for field."""
+    qids = _qids(root)
+    _, wanted = load_wanted(*_catalogue(root))
+    chunks = {c["chunk_id"]: c for c in _chunks(root, C3TOK_STRATEGY)}
+    with np.load(_at(QUERY_EMBEDDINGS_FILE, root)) as data:
+        queries = {str(i): v for i, v in zip(data["ids"], data["vectors"], strict=True)}
+    with np.load(_at(EMBEDDING_FILES[C3TOK_STRATEGY], root)) as data:
+        ids = [str(i) for i in data["ids"]]
+        vectors = data["vectors"]
+    main_rows = read_rows(
+        _at(RETRIEVED_RESULTS_FILE, root), "retrieval results", HEADER, HEADER, unique_ids=False
+    )
+    main = {(r["question_id"], r["strategy"], r["rank"]): r for r in main_rows}
+    out = []
+    for qid in qids:
+        hits = exact_top_k(ids, vectors, queries[qid], k[qid])
+        for rank, (cid, score) in enumerate(hits, start=1):
+            hit = is_relevant(chunks[cid], wanted[qid], RELEVANCE_MIN_OVERLAP)
+            row = dict(zip(HEADER, [qid, C3TOK_STRATEGY, str(rank), cid, f"{score:.6f}",
+                                    str(int(hit))], strict=True))  # fmt: skip
+            if rank <= TOP_K and row != main.get((qid, C3TOK_STRATEGY, str(rank))):
+                raise RuntimeError(
+                    f"{qid}/{C3TOK_STRATEGY} rank {rank}: the exact ranking differs from "
+                    f"{RETRIEVED_RESULTS_FILE.name} of the main run"
+                )
+            out.append(row)
+    return out
 
 
 def _excerpts(ids: list[str], chunks: dict[str, dict]) -> int:
@@ -647,3 +700,135 @@ def summary(result: dict) -> str:
         )
     lines.append("  Es wurde nichts ausgegeben.")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Set folders
+# ---------------------------------------------------------------------------
+
+COPIED = (QUESTIONS_FILE, GROUND_TRUTH_FILE, KEY_POINTS_FILE, CATALOGUE_FREEZE_FILE)
+
+
+def prepare_run(name: str, root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> Path:
+    """Create the set folder `robust_dir/<name>` from the main run below `root`; return it.
+
+    Every set holds byte-identical copies of the frozen main catalogue and key points, the main
+    key-point freeze record (copied_from main) and an `explore_copy` record, like a stress-test
+    set. Then by run: a rated run (repeat-rate, judge2-main) the main answers C1-C3 (K0 too
+    where it rates them) and the main ranking, copied (`explore_main_answers`, as main-k5); a
+    generated run its context as `retrieved_results.csv` (`explore_context`): the main top
+    TOP_K (repeat-gen) or C3 only at k_q per question with `c3tok_context.csv` (c3tok-*).
+
+    Refuses an unknown run, a missing preflight, a run it dropped or any run while it is over
+    budget, and an existing folder. Built in a temporary folder next to it and renamed at the
+    end, so a stop leaves no half-built set."""
+    if name not in ROBUST_RUNS:
+        raise ValueError(f"unknown run {name!r}; known: {sorted(ROBUST_RUNS)}")
+    run = ROBUST_RUNS[name]
+    set_dir = robust_dir / name
+    if set_dir.exists():
+        raise FileExistsError(f"{set_dir} exists; a robustness set is prepared once (ADR 0053)")
+    require_runnable(stored_preflight(robust_dir), name)
+    explore_sets._require_frozen_main(root)
+    main_q, main_gt = _at(QUESTIONS_FILE, root), _at(GROUND_TRUTH_FILE, root)
+    chunk_files = [_at(CHUNK_FILES[key], root) for key in STRATEGY_IDS]
+    main_results = _at(RETRIEVED_RESULTS_FILE, root)
+    # the main ranking is the output of the latest retrieval over exactly these files
+    require_run(
+        _at(EMBEDDING_RUNS_FILE, root),
+        "retrieve",
+        EXPERIMENT,
+        [main_q, main_gt, *chunk_files],
+        [main_results],
+    )
+    main_answers = _at(GENERATED_ANSWERS_FILE, root)
+    main_control = _at(GENERATED_ANSWERS_CONTROL_FILE, root)
+    main_generate = {}
+    if run["kind"] == "rate":  # the main answers are the output of the latest main generation
+        main_generate = require_run(
+            _at(GENERATION_RUNS_FILE, root),
+            "generate",
+            EXPERIMENT,
+            [main_results, main_q, main_gt, *chunk_files],
+            [main_answers, main_control],
+        )
+    c3tok: dict = {}
+    if run["context"] == ROBUST_CONTEXT_C3TOK:  # local work before any file is written
+        c3tok["rows"] = contexts(root)["c3tok_rows"]
+        c3tok["k"] = {r["question_id"]: r["k"] for r in c3tok["rows"]}
+        c3tok["results"] = c3tok_results(root, c3tok["k"])
+
+    robust_dir.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=robust_dir, prefix=f".{name}."))
+    try:
+        copies = []
+        for path in COPIED:
+            shutil.copyfile(_at(path, root), tmp / path.name)
+            copies.append(tmp / path.name)
+        runs = tmp / PILOT_RUNS_FILE_NAME
+        # carried, not re-made: the freeze of the key points happened once, in the main run
+        freeze = latest_run(_at(GENERATION_RUNS_FILE, root), "key_points", EXPERIMENT)
+        append_record(freeze | {"copied_from": "main"}, runs)
+        append_step_run(
+            explore_sets.COPY_STEP, EXPERIMENT, [_at(p, root) for p in COPIED], copies, runs
+        )
+        # named like the inputs generate.py and evaluate_answers.scaffold check of a retrieval
+        inputs = [tmp / QUESTIONS_FILE.name, tmp / GROUND_TRUTH_FILE.name, *chunk_files]
+        results = tmp / RETRIEVED_RESULTS_FILE.name
+        if run["kind"] == "rate":
+            answers = tmp / GENERATED_ANSWERS_FILE.name
+            shutil.copyfile(main_results, results)
+            shutil.copyfile(main_answers, answers)
+            outputs, sources = [answers], {answers.name: sha256_of(main_answers)}
+            if run["with_control"]:
+                control = tmp / GENERATED_ANSWERS_CONTROL_FILE.name
+                shutil.copyfile(main_control, control)
+                outputs.append(control)
+                sources[control.name] = sha256_of(main_control)
+            sources[results.name] = sha256_of(main_results)
+            append_step_run(
+                MAIN_ANSWERS_STEP,
+                EXPERIMENT,
+                inputs,
+                [*outputs, results],
+                runs,
+                {
+                    "run": name,
+                    "k": TOP_K,
+                    "source_sha256": sources,
+                    "source_model_created": main_generate.get("model_created"),
+                },
+            )
+        elif run["context"] == ROBUST_CONTEXT_MAIN:
+            shutil.copyfile(main_results, results)
+            append_step_run(
+                CONTEXT_STEP,
+                EXPERIMENT,
+                inputs,
+                [results],
+                runs,
+                {"run": name, "context": run["context"], "source_sha256": sha256_of(main_results)},
+            )
+        else:
+            table = tmp / C3TOK_CONTEXT_FILE_NAME
+            write_csv(results, HEADER, c3tok["results"])
+            write_csv(table, C3TOK_HEADER, c3tok["rows"])
+            vectors = [_at(EMBEDDING_FILES[k], root) for k in (C3TOK_REFERENCE, C3TOK_STRATEGY)]
+            append_step_run(
+                CONTEXT_STEP,
+                EXPERIMENT,
+                [*inputs, _at(SECTIONS_FILE, root), _at(QUERY_EMBEDDINGS_FILE, root), *vectors],
+                [results, table],
+                runs,
+                {
+                    "run": name,
+                    "context": run["context"],
+                    "k": c3tok["k"],
+                    "source_sha256": sha256_of(main_results),
+                },
+            )
+        os.rename(tmp, set_dir)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return set_dir
