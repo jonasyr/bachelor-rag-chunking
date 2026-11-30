@@ -213,12 +213,17 @@ def ragas_settings() -> dict:
     }
 
 
-def llm_rater_settings(scope: str = LLM_RATER_SCOPE) -> dict:
+def llm_rater_settings(
+    scope: str = LLM_RATER_SCOPE,
+    model: str = LLM_RATER_MODEL,
+    reasoning_effort: str | None = LLM_RATER_REASONING_EFFORT,
+) -> dict:
     """The pinned settings of the LLM cross-check of the rubric checks (ADR 0046 fallback), its
-    scope and rules version, and the SDK that sent them."""
+    scope and rules version, and the SDK that sent them; another judge model and effort only
+    for the second judge of the robustness runs (ADR 0053)."""
     return {
-        "model": LLM_RATER_MODEL,
-        "reasoning_effort": LLM_RATER_REASONING_EFFORT,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
         "temperature": LLM_RATER_TEMPERATURE,
         "seed": LLM_RATER_SEED,
         "max_completion_tokens": LLM_RATER_MAX_TOKENS,
@@ -228,16 +233,13 @@ def llm_rater_settings(scope: str = LLM_RATER_SCOPE) -> dict:
     }
 
 
-def llm_rater_cost(prompt_tokens: int, completion_tokens: int) -> float:
-    """Cost of the LLM cross-check at the judge prices (its model is the RAGAS judge)."""
-    return round(
-        (
-            prompt_tokens * RAGAS_JUDGE_PRICE_INPUT_PER_MTOK
-            + completion_tokens * RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK
-        )
-        / 1_000_000,
-        10,
-    )
+def llm_rater_cost(
+    prompt_tokens: int, completion_tokens: int, price: tuple[float, float] | None = None
+) -> float:
+    """Cost of the LLM cross-check at the judge prices (its model is the RAGAS judge), or at
+    `price` (input, output USD per 1M tokens; the second judge, ADR 0053)."""
+    p_in, p_out = price or (RAGAS_JUDGE_PRICE_INPUT_PER_MTOK, RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK)
+    return round((prompt_tokens * p_in + completion_tokens * p_out) / 1_000_000, 10)
 
 
 def ragas_record(record: dict) -> dict:

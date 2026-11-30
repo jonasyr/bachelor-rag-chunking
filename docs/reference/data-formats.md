@@ -781,6 +781,20 @@ Strategiedifferenzen); `finer` je Satz (`hybrid`, `llm`): `strategies` (Strategi
 Ablehnungsquote, n) und `pairs` (Gewinne, Verluste, Gleichstände, `p` des exakten Vorzeichentests); `sources`,
 `notes`. Kein Eintrag enthält einen verblindeten Code.
 
+`robust_runs` im Einzelnen (`--mode runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): `label`, `p_values`, `ci_level`, `judge`;
+ein fehlender Lauf ist in seinem Block `null` und steht als Hinweis in `notes`; `noise` (je Vergleich
+in `config.ROBUST_NOISE_COMPARISONS`, je Strategiepaar die Änderung der gepaarten Differenz mit 90-%-Intervall, dazu
+Test-Retest je Antwort: Anteil gleicher Gesamtwerte, mittlere absolute Differenz, Gwets AC2), `c3tok` (je Lauf `c3tok-luna`/`c3tok-mini`: C3
+tokengleich gegen C1, C2 und C3 bei k = 5 derselben Zelle, Tokenkontrolle, je Fragegruppe), `judge2` (Übereinstimmung mit Richter 1 und mit
+dem Menschen wie `agreement_llm.tex`, Strategie-Differenzen je Richter, Fragegruppen, RAG gegen K0), `embedding`
+(Retrieval-Kurven und Budget mit `config.EMBED_SMALL_MODEL` neben dem großen Modell, Friedman mit Holm), `sources`,
+`notes`.
+
+**Tabellen der Robustheitsläufe** (`output/explore/tables/`, Modus `runs-analyse`): `explore_noise` (Rauschband je
+Vergleich und Paar, Test-Retest), `explore_c3tok` (C3 tokengleich gegen C1/C2), `explore_judge2` (Übereinstimmung
+Richter 2), `explore_judge2_strategy` (Strategie-Differenzen je Richter), `explore_embedding` (Retrieval mit dem kleinen
+Embedding).
+
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
 `mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`
 nur, wenn sie allein einen geänderten Richter meldet): je
@@ -964,3 +978,15 @@ und alles, was Jonas schreibt oder entscheidet.
 Die Vue-Verarbeitungsdateien, die nicht im Archivordner liegen (`documents.jsonl`, `sections.jsonl`), entstehen neu
 aus `vuejs/docs` auf Commit `40aa88a` mit dem Code vor ADR 0038
 ([Experiment-Protokoll Vue](experiment-record-vue.md#snapshot-vuejs-bis-18102026)).
+
+## Robustheitsläufe (`data/explore/robust/`)
+
+[ADR 0053](../adr/0053-explorative-robustheitslaeufe.md). Je Lauf ein Ordner im Aufbau eines [Pilot-Sets](#pilot-sets): `repeat-rate` und `judge2-main` (bytegleiche Kopien
+der Antworten des Hauptlaufs C1–C3, bei `judge2-main` auch K0, mit Kernpunkten und Einfrier-Eintrag), `repeat-gen`
+(Kontexte der Top-5 des Hauptlaufs), `c3tok-luna` und `c3tok-mini` (nur C3, `c3tok_context.csv`: `question_id`, `k`,
+`c3_tokens`, `c1_tokens`), `embed-small/` (Chunk- und Fragevektoren von `config.EMBED_SMALL_MODEL` mit Modellname,
+`embedding_journal.jsonl`, Laufeintrag `embed_small`). Daneben `preflight.json` (Modellstände, Schätzung je Lauf,
+erledigte Läufe, Urteil) und `spending.jsonl` (Ausgaben-Protokoll, nur angehängt: je bezahltem Schritt Lauf, Schritt,
+USD, Zeit, Hashes). Laufeinträge wie im Stresstest, mit `label` „explorativ“; Journale nach
+[ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md), große Journale und die Vektoren von `embed-small`
+sind vom Größen-Hook ausgenommen.

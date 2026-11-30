@@ -59,9 +59,16 @@ def _openai_client() -> Any:
 
 
 def embed_texts(
-    texts: list[str], client: Any = None, batch_size: int = EMBEDDING_BATCH_SIZE
+    texts: list[str],
+    client: Any = None,
+    batch_size: int = EMBEDDING_BATCH_SIZE,
+    *,
+    model: str = EMBEDDING_MODEL,
+    dimensions: int = EMBEDDING_DIMENSIONS,
 ) -> EmbeddingResult:
-    """Embed texts in order with config.EMBEDDING_MODEL; raise on empty text or wrong dimension."""
+    """Embed texts in order with `model` (default config.EMBEDDING_MODEL; the embedding check
+    of the robustness runs passes EMBED_SMALL_MODEL, ADR 0053) at its default dimensions, which
+    must be `dimensions`; raise on empty text or wrong dimension."""
     if any(not t.strip() for t in texts):
         raise ValueError("empty text cannot be embedded")
     client = client or _openai_client()
@@ -69,14 +76,13 @@ def embed_texts(
     input_tokens = 0
     for i in range(0, len(texts), batch_size):
         response = client.embeddings.create(
-            model=EMBEDDING_MODEL, input=texts[i : i + batch_size], encoding_format="float"
+            model=model, input=texts[i : i + batch_size], encoding_format="float"
         )
         rows.extend(d.embedding for d in sorted(response.data, key=lambda d: d.index))
         input_tokens += response.usage.prompt_tokens
     vectors = np.asarray(rows, dtype=np.float32).reshape(len(rows), -1)
-    if len(rows) != len(texts) or (rows and vectors.shape[1] != EMBEDDING_DIMENSIONS):
+    if len(rows) != len(texts) or (rows and vectors.shape[1] != dimensions):
         raise ValueError(
-            f"expected {len(texts)} vectors of {EMBEDDING_DIMENSIONS} dimensions, "
-            f"got shape {vectors.shape}"
+            f"expected {len(texts)} vectors of {dimensions} dimensions, got shape {vectors.shape}"
         )
     return EmbeddingResult(vectors, input_tokens)

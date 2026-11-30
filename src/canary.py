@@ -31,8 +31,12 @@ def _probes(path: Path) -> tuple[list[str], np.ndarray]:
     return [texts[i] for i in picks], vectors[picks]
 
 
-def check_vintage(embedder: Embedder, files: list[Path]) -> tuple[float | None, int]:
-    """Lowest cosine between fresh and stored probe vectors (None if nothing stored) and tokens."""
+def check_vintage(
+    embedder: Embedder, files: list[Path], model: str = EMBEDDING_MODEL
+) -> tuple[float | None, int]:
+    """Lowest cosine between fresh and stored probe vectors (None if nothing stored) and tokens;
+    `model` names the embedder's model (default config.EMBEDDING_MODEL; another one for the
+    embedding check of the robustness runs, whose own `files` are named then, ADR 0053)."""
     texts: list[str] = []
     stored: list[np.ndarray] = []
     for path in files:
@@ -47,14 +51,18 @@ def check_vintage(embedder: Embedder, files: list[Path]) -> tuple[float | None, 
     norms = np.linalg.norm(result.vectors, axis=1) * np.linalg.norm(reference, axis=1)
     lowest = float(((result.vectors * reference).sum(axis=1) / norms).min())
     if lowest < CANARY_MIN_COSINE:
-        stored_files = [
-            *EMBEDDING_FILES.values(),
-            *CONTROL_EMBEDDING_FILES.values(),
-            QUERY_EMBEDDINGS_FILE,
-        ]
+        if model == EMBEDDING_MODEL:
+            stored_files = [
+                *EMBEDDING_FILES.values(),
+                *CONTROL_EMBEDDING_FILES.values(),
+                QUERY_EMBEDDINGS_FILE,
+            ]
+            names = ", ".join(str(p.relative_to(ROOT)) for p in stored_files)
+        else:
+            names = ", ".join(str(p) for p in files)
         raise RuntimeError(
-            f"the model behind {EMBEDDING_MODEL} changed (canary cosine {lowest:.6f} < "
+            f"the model behind {model} changed (canary cosine {lowest:.6f} < "
             f"{CANARY_MIN_COSINE}); delete all embedding files deliberately "
-            f"({', '.join(str(p.relative_to(ROOT)) for p in stored_files)}) and embed again"
+            f"({names}) and embed again"
         )
     return lowest, result.input_tokens

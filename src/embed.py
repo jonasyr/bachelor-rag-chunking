@@ -47,15 +47,19 @@ def load_jsonl(path: Path, hint: str) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def load_vectors(path: Path, ids: list[str], texts: list[str]) -> np.ndarray | None:
-    """Stored vectors for exactly these IDs and texts, None if absent; raise if they differ."""
+def load_vectors(
+    path: Path, ids: list[str], texts: list[str], model: str | None = None
+) -> np.ndarray | None:
+    """Stored vectors of `model` (None: config.EMBEDDING_MODEL, read at call time) for exactly
+    these IDs and texts, None if absent; raise if they differ."""
+    model = model or EMBEDDING_MODEL
     if not path.exists():
         return None
     with np.load(path, allow_pickle=False) as data:
         stored_model = str(data["model"]) if "model" in data else "an unknown model"
-        if stored_model != EMBEDDING_MODEL:
+        if stored_model != model:
             raise ValueError(
-                f"{path} was embedded with {stored_model}, config says {EMBEDDING_MODEL}; "
+                f"{path} was embedded with {stored_model}, expected {model}; "
                 "delete it deliberately to embed again"
             )
         if data["ids"].tolist() != ids or data["texts"].tolist() != texts:
@@ -65,11 +69,18 @@ def load_vectors(path: Path, ids: list[str], texts: list[str]) -> np.ndarray | N
         return data["vectors"]
 
 
-def save_vectors(path: Path, ids: list[str], texts: list[str], vectors: np.ndarray) -> None:
+def save_vectors(
+    path: Path,
+    ids: list[str],
+    texts: list[str],
+    vectors: np.ndarray,
+    model: str | None = None,
+) -> None:
+    """Store the vectors with the `model` that made them (None: config.EMBEDDING_MODEL)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
         path,
-        model=np.array(EMBEDDING_MODEL),
+        model=np.array(model or EMBEDDING_MODEL),
         ids=np.array(ids),
         texts=np.array(texts),
         vectors=vectors.astype(np.float32),

@@ -22,6 +22,7 @@ Run record `llm_rater` in the run log (main: generation_runs.jsonl).
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -35,6 +36,9 @@ from atomic_csv import read_csv, write_csv
 from config import (
     GENERATION_RUNS_FILE,
     GROUND_TRUTH_FILE,
+    JUDGE2_MODEL,
+    JUDGE2_PRICE_INPUT_PER_MTOK,
+    JUDGE2_PRICE_OUTPUT_PER_MTOK,
     LLM_RATER_CONTROL_JOURNAL_FILE_NAME,
     LLM_RATER_CONTROL_SYSTEM_PROMPT,
     LLM_RATER_CONTROL_USER_TEMPLATE,
@@ -53,12 +57,14 @@ from config import (
     LLM_RATER_TEMPERATURE,
     LLM_RATER_USER_TEMPLATE,
     QUESTIONS_FILE,
+    REASK_LIMIT,
     SCORING_CHECKS_CONTROL_FILE,
     SCORING_CHECKS_FILE,
     SCORING_ITEMS_CONTROL_FILE,
     SCORING_SHEET_CONTROL_FILE,
     SCORING_SHEET_FILE,
     STRATEGY_IDS,
+    UNUSABLE_SHOWN_CHARS,
 )
 from control_k0 import CODE_SUFFIX, CONTROL_SHEET_HEADER
 from embedding_client import drain_http_errors
@@ -80,6 +86,22 @@ STEP = "llm_rater"
 CONTROL_STEP = "llm_rater_control"  # the closed-book control K0 (ADR 0041, 0051)
 STRATEGY = ",".join(STRATEGY_IDS)
 SCOPES = ("all", "sample")
+# judge model -> the settings it is asked with: the judge of the experiment (reasoning effort,
+# strict fingerprint, judge prices) and the second judge of the robustness runs (ADR 0053): no
+# reasoning model, so no reasoning_effort; changing fingerprints logged, not fatal (as the weak
+# generator, ADR 0052); its own prices
+JUDGES = {
+    LLM_RATER_MODEL: {
+        "reasoning_effort": LLM_RATER_REASONING_EFFORT,
+        "strict_fingerprint": True,
+        "price": None,
+    },
+    JUDGE2_MODEL: {
+        "reasoning_effort": None,
+        "strict_fingerprint": False,
+        "price": (JUDGE2_PRICE_INPUT_PER_MTOK, JUDGE2_PRICE_OUTPUT_PER_MTOK),
+    },
+}
 
 
 def paths(set_dir: Path | None) -> dict:
@@ -181,6 +203,20 @@ def to_checks(parsed: Any, n_points: int, control: bool = False) -> dict:
     return checks
 
 
+def unusable(entry: dict, n_points: int, control: bool = False) -> str | None:
+    """Why a journaled judge answer cannot be used (cut off, empty, not the schema), or None."""
+    text = entry.get("text") or ""
+    if entry.get("finish_reason") != "stop":
+        return f"finish_reason={entry.get('finish_reason')!r}, not 'stop'"
+    if not text.strip():
+        return "finish_reason='stop' but the answer is empty"
+    try:
+        to_checks(json.loads(text), n_points, control)
+    except ValueError as error:  # JSONDecodeError is a ValueError
+        return f"finish_reason='stop' but the answer is not the schema: {error}"
+    return None
+
+
 def prompts_sha256(control: bool = False) -> str:
     """Checksum of the prompt texts and the schema layout (with one key point)."""
     if control:
@@ -237,10 +273,29 @@ def _control_items(p: dict) -> list[dict]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def run(p: dict, client: Any = None, control: bool = False) -> dict:
+def run(
+    p: dict,
+    client: Any = None,
+    control: bool = False,
+    *,
+    judge: str = LLM_RATER_MODEL,
+    extra: dict | None = None,
+    reask_unusable: bool = False,
+) -> dict:
     """Ask the judge for every item of the scope (or take its answer from the journal), write
     the checks and the sheet and append the run record; return the record. With `control` the
-    judge rates the whole closed-book K0 set instead (no excerpts, no grounded)."""
+    judge rates the whole closed-book K0 set instead (no excerpts, no grounded).
+
+    `judge` (a model of JUDGES) and `extra` (fields added to the record) are for the robustness
+    runs (ADR 0053); with the defaults the request, journal and record are those of the
+    experiment's judge. With `reask_unusable` (robustness runs) an answer that cannot be used
+    (`unusable`) stops the run right after its call with a message naming the judge, the
+    finish_reason and the start of the output (the first call is thus a canary), and a rerun
+    asks a journaled unusable answer once more (a new journal entry, the last one counts;
+    `reasked` in the record) instead of stopping on it for good."""
+    if judge not in JUDGES:
+        raise ValueError(f"unknown judge {judge!r}; known: {sorted(JUDGES)}")
+    settings = JUDGES[judge]
     out = p["out_dir"]
     step, strategy = (CONTROL_STEP, CODE_SUFFIX) if control else (STEP, STRATEGY)
     if control:
@@ -280,8 +335,8 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         return llm_client.complete(
             msgs,
             client,
-            model=LLM_RATER_MODEL,
-            reasoning_effort=LLM_RATER_REASONING_EFFORT,
+            model=judge,
+            reasoning_effort=settings["reasoning_effort"],
             temperature=LLM_RATER_TEMPERATURE,
             max_tokens=LLM_RATER_MAX_TOKENS,
             seed=LLM_RATER_SEED,
@@ -289,7 +344,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         )
 
     def model_created() -> int:
-        return llm_client.model_created(client, model=LLM_RATER_MODEL)
+        return llm_client.model_created(client, model=judge)
 
     inputs_sha256 = {f.name: sha256_of(f) for f in inputs}
     created_before = model_created()  # free lookup, only after every local check
@@ -298,7 +353,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         {
             "step": step,
             "strategy": strategy,
-            **llm_rater_settings(scope),
+            **llm_rater_settings(scope, judge, settings["reasoning_effort"]),
             "prompts_sha256": prompts_sha256(control),
             "model_created": created_iso(created_before),
             "inputs_sha256": inputs_sha256,
@@ -306,6 +361,8 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         session=environment(),
     )
     done = {e["code"]: e for e in journal.of("item")}
+    # paid answers per code: an unusable one is asked once more, never a third time (ADR 0053)
+    asked = Counter(e["code"] for e in journal.of("item"))
     results: dict[str, dict] = {}
     models: set[str] = set()
     fingerprints: set[str] = set()
@@ -318,6 +375,18 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
             fmt = response_format(n_points, control)
             digest = request_sha256(msgs, fmt)
             entry = done.get(code)
+            if entry is not None and entry["request_sha256"] != digest:
+                raise RuntimeError(
+                    f"{code}: the journaled answer was asked with another request; nothing was "
+                    "written (ADR 0050)"
+                )
+            if entry is not None and reask_unusable and unusable(entry, n_points, control):
+                if asked[code] >= REASK_LIMIT:
+                    raise RuntimeError(
+                        f"{code}: unusable again after it was asked once more; a further paid "
+                        "call is refused (ADR 0053). Look at the journal before going on."
+                    )
+                entry = None  # paid, journaled and unusable: asked once more
             if entry is None:  # not yet paid for: ask the API and journal the answer at once
                 answer = completer(msgs, fmt)
                 entry = {
@@ -331,13 +400,21 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
                 }
                 journal.append(entry)
                 received += 1
-            elif entry["request_sha256"] != digest:
+            reason = unusable(entry, n_points, control) if reask_unusable else None
+            if reason:
+                shown = (entry.get("text") or "")[:UNUSABLE_SHOWN_CHARS]
                 raise RuntimeError(
-                    f"{code}: the journaled answer was asked with another request; nothing was "
-                    "written (ADR 0050)"
+                    f"{code}: unusable answer of the judge {judge} (reported "
+                    f"{entry.get('model')}): {reason}; output begins {shown!r}. The journal keeps "
+                    "it (paid); "
+                    "a rerun asks it once more (ADR 0050, 0053)"
                 )
             answer = checked(
-                Completion(**{f: entry[f] for f in COMPLETION_FIELDS}), code, models, fingerprints
+                Completion(**{f: entry[f] for f in COMPLETION_FIELDS}),
+                code,
+                models,
+                fingerprints,
+                settings["strict_fingerprint"],
             )
             try:
                 parsed = json.loads(answer.text)
@@ -347,7 +424,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         created_after = model_created()
         if created_after != created_before:
             raise RuntimeError(
-                f"the model behind {LLM_RATER_MODEL} changed during the run (created "
+                f"the model behind {judge} changed during the run (created "
                 f"{created_iso(created_before)}, now {created_iso(created_after)}); nothing was "
                 "written (ADR 0033)"
             )
@@ -370,7 +447,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
     completion_tokens = sum(e["completion_tokens"] for e in entries)
     record = {
         "date": date.today().isoformat(),
-        **llm_rater_settings(scope),
+        **llm_rater_settings(scope, judge, settings["reasoning_effort"]),
         **environment(),
         "step": step,
         "strategy": strategy,
@@ -389,10 +466,17 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         "completion_tokens": completion_tokens,
         "reasoning_tokens": sum(usage_detail(e["response"], "reasoning_tokens") for e in entries),
         "cached_tokens": sum(usage_detail(e["response"], "cached_tokens") for e in entries),
-        "cost_usd": llm_rater_cost(prompt_tokens, completion_tokens),
+        "cost_usd": llm_rater_cost(prompt_tokens, completion_tokens, settings["price"]),
     }
+    if not settings["strict_fingerprint"]:  # every reported configuration and its answers
+        counts = Counter(e["system_fingerprint"] for e in entries if e.get("system_fingerprint"))
+        record["system_fingerprint"] = next(iter(fingerprints)) if len(fingerprints) == 1 else None
+        record["system_fingerprints"] = dict(sorted(counts.items()))
     if control:
         record["control"] = True
+    if reask_unusable:  # journal entries beyond one per item: answers asked once more
+        record["reasked"] = len(entries) - len({e["code"] for e in entries})
+    record |= extra or {}
     append_record(record, p["runs_file"])
     return record
 

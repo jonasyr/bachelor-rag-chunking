@@ -35,6 +35,23 @@ Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode analyse [--out DIR] [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode classes [--out DIR] [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode robustness [--out DIR] [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode runs-preflight [--drop N] [--root DIR] [--robust DIR]
+       uv run python src/explore.py --mode runs-prepare [--run NAME] [--root DIR] [--robust DIR]
+       uv run python src/explore.py --mode runs-generate --run NAME [--root DIR] [--robust DIR]
+       uv run python src/explore.py --mode runs-rate --run NAME [--root DIR] [--robust DIR]
+       uv run python src/explore.py --mode runs-embed [--root DIR] [--robust DIR]
+       uv run python src/explore.py --mode runs-analyse [--out DIR] [--root DIR] [--robust DIR]
+
+Robustness runs (`explore_runs`, ADR 0053): `--mode runs-preflight` makes the free lookups and
+the cost estimate of every run and stores `preflight.json` below `config.ROBUST_DIR` (`--drop N`:
+without the first N runs of `config.ROBUST_DROP_ORDER`); `--mode runs-prepare` lays out the set
+of one run (`--run NAME`) or of every run that preflight plans; the paid modes `--mode
+runs-generate --run NAME`, `--mode runs-rate --run NAME` and `--mode runs-embed` (E) need a
+clean tree, run behind the budget gate and print what was spent so far and the budget;
+`--mode runs-analyse` analyses the finished sets
+below `config.ROBUST_DIR` (`--robust DIR` elsewhere) against the main run: noise of the repeated
+rating and generation, C3 token-matched, the second judge, the smaller embedding
+(`analyse_runs`, `explore_runs_report`); a missing run is a dash and a note, never an error.
 """
 
 from __future__ import annotations
@@ -47,6 +64,9 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
+import agreement
 import analysis_data
 import control_k0
 import evaluate_answers
@@ -55,6 +75,8 @@ import explore_classes_report
 import explore_report
 import explore_robust
 import explore_robust_report
+import explore_runs
+import explore_runs_report
 import explore_sets
 import generate
 import hybrid
@@ -63,6 +85,7 @@ import llm_rater
 import ragas_eval
 from atomic_csv import read_csv, write_csv
 from config import (
+    C3TOK_CONTEXT_FILE_NAME,
     CHUNK_FILES,
     CONTROL_ANSWER_STRATEGIES,
     CONTROL_CHUNK_FILES,
@@ -71,27 +94,38 @@ from config import (
     CONTROL_RETRIEVED_FILE,
     CONTROL_STRATEGIES,
     DOCUMENTS_FILE,
+    EMBED_SMALL_MODEL,
     EMBEDDING_FILES,
     EXPLORE_DIR,
     EXPLORE_FILE,
     EXPLORE_OUTPUT_DIR,
     FIGURES_DIR,
     GENERATION_RUNS_FILE,
+    KEY_POINTS_FILE,
     LLM_MODEL,
+    LLM_RATER_DIR,
     LLM_RATER_MODEL,
     OUTPUT_DIR,
     PILOT_RUNS_FILE_NAME,
     QUERY_EMBEDDINGS_FILE,
+    QUESTIONS_FILE,
     RAGAS_JOURNAL_SUFFIX,
     RAGAS_JUDGE_MODEL,
     RAGAS_SCORES_FILE,
     RETRIEVED_RESULTS_FILE,
+    ROBUST_BUDGET_USD,
+    ROBUST_CONTEXT_C3TOK,
+    ROBUST_DIR,
+    ROBUST_EMBED_RUN,
+    ROBUST_PREFLIGHT_FILE,
+    ROBUST_RUNS,
     ROOT,
     RUBRIC_CRITERIA,
     SCORES_CONTROL_FILE,
     SCORES_FILE,
     SCORING_CHECKS_FILE,
     SCORING_ITEMS_FILE,
+    SCORING_SHEET_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
     STRESS_DROP_ORDER,
@@ -100,18 +134,22 @@ from config import (
     STRESS_RAGAS_ANSWER_METRICS,
     STRESS_RAGAS_CONTEXT_METRICS,
     STRESS_TOP_KS,
+    STRESS_WEAK_MODEL,
     TABLES_DIR,
     TOP_K,
 )
 from embed import load_jsonl
-from evaluate_answers import SCORES_HEADER
+from evaluate_answers import SCORES_HEADER, SHEET_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
 from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
+from scoring_rules import CHECKS_HEADER, KEY_POINTS_HEADER
 
 MODES = (
     "reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse", "classes",
-    "robustness",
+    "robustness", "runs-preflight", "runs-prepare", "runs-generate", "runs-rate", "runs-embed",
+    "runs-analyse",
 )  # fmt: skip
+RUNS_NAMED_MODES = ("runs-prepare", "runs-generate", "runs-rate")  # the modes --run belongs to
 EXPERIMENT = ",".join(STRATEGY_IDS)
 (K1,) = CONTROL_STRATEGIES  # "K1"
 (K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
@@ -859,6 +897,317 @@ def analyse_robustness(
     return block
 
 
+# ---------------------------------------------------------------- robustness runs (ADR 0053)
+
+RUNS_CRITERIA = [*RUBRIC_CRITERIA, "total_score"]
+RUNS_DROPPED_NOTE = "von der Vorabprüfung weggelassen, Werte leer"
+RUNS_MINI_NOTE = "mini-k5 (Stresstest) fehlt: c3tok-mini ohne Vergleichszelle"  # its C1-C3 at TOP_K
+RUNS_UNWRITTEN_NOTE = (
+    "Richter aufgezeichnet, Werte-Datei fehlt: `--mode runs-rate --run {run}` erneut ausführen "
+    "(zahlt nichts mehr), Werte leer"
+)
+
+
+def load_small_ranking(robust_dir: Path, root: Path, qids: list[str]) -> Rankings | None:
+    """E's ranking (C1-C3 and K1, every chunk, as `rank_all` ranks the main vectors) from the
+    vectors of EMBED_SMALL_MODEL below `robust_dir`/ROBUST_EMBED_RUN; None until E finished.
+    Refused unless its record covers the chunk, question and vector files as they are now and
+    the query vectors name EMBED_SMALL_MODEL; `rankings` refuses chunk vectors of another
+    model (ADR 0053)."""
+    if not explore_runs.finished(robust_dir, ROBUST_EMBED_RUN):
+        return None
+    out = robust_dir / ROBUST_EMBED_RUN
+    chunk_files = rebase({**CHUNK_FILES, **CONTROL_CHUNK_FILES}, root)
+    vector_files = {
+        k: out / p.name for k, p in {**EMBEDDING_FILES, **CONTROL_EMBEDDING_FILES}.items()
+    }
+    query_file = out / QUERY_EMBEDDINGS_FILE.name
+    require_run(
+        out / PILOT_RUNS_FILE_NAME,
+        explore_runs.EMBED_STEP,
+        EXPERIMENT,
+        [*chunk_files.values(), rebase(QUESTIONS_FILE, root)],
+        [*vector_files.values(), query_file],
+    )
+    with np.load(query_file) as data:
+        model = str(data["model"]) if "model" in data.files else None
+    if model != EMBED_SMALL_MODEL:
+        raise RuntimeError(f"{query_file} holds vectors of {model}, not {EMBED_SMALL_MODEL}")
+    ranked, _ = rank_all(chunk_files, vector_files, query_file, qids)
+    return ranked
+
+
+def _last_record(runs: Path, step: str) -> dict | None:
+    """The latest record of `step` over any strategy (a C3-only set records C3)."""
+    if not runs.exists():
+        return None
+    records = [json.loads(line) for line in runs.read_text(encoding="utf-8").splitlines() if line]
+    matching = [r for r in records if r.get("step") == step]
+    return matching[-1] if matching else None
+
+
+def _recorded(runs: Path, path: Path) -> Path:
+    """`path`, refused unless the latest record of its set that hashed it has its bytes now."""
+    records = [json.loads(line) for line in runs.read_text(encoding="utf-8").splitlines() if line]
+    hashed = [r for r in records if path.name in r.get("outputs_sha256", {})]
+    if not hashed or hashed[-1]["outputs_sha256"][path.name] != sha256_of(path):
+        raise RuntimeError(
+            f"{path.parent.name}/{path.name} differs from the record that wrote it (or none did); "
+            "a robustness set is analysed only as its run recorded it (ADR 0053)"
+        )
+    return path
+
+
+def _same_snapshot(record: dict | None, model: str, created: str | None, what: str) -> None:
+    if record is None or record.get("model") != model or record.get("model_created") != created:
+        got = None if record is None else (record.get("model"), record.get("model_created"))
+        raise RuntimeError(
+            f"{what}: snapshot {got} is not {model} of {created}; a comparison never spans two "
+            "snapshots (ADR 0052, 0053)"
+        )
+
+
+def _robust_run(name: str, set_dir: Path, ref: dict) -> dict:
+    """One finished robustness set: its LLM-only scores (and K0, context), each file as its
+    record hashed it, the judge (and generator) the snapshot its comparison needs."""
+    run = ROBUST_RUNS[name]
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    judge = _last_record(runs, llm_rater.STEP)
+    if run["judge"] == LLM_RATER_MODEL:  # compared with the main run's judge-1 values
+        _same_snapshot(judge, LLM_RATER_MODEL, ref["judge_created"], f"{name} judge")
+    elif judge is None or judge.get("model") != run["judge"]:
+        raise RuntimeError(f"{name}: judged by {(judge or {}).get('model')}, not {run['judge']}")
+    # without its comparison cell (no stress test for the weak model) nothing is compared, so
+    # there is no snapshot to match: the run is read, its reference stays None (noted)
+    if run["kind"] == "generate" and ref["cells"].get(run["generator"]) is not None:
+        created = ref["generated"].get(run["generator"])
+        _same_snapshot(_last_record(runs, "generate"), run["generator"], created,
+                       f"{name} generator")  # fmt: skip
+    rows = read_csv(_recorded(runs, set_dir / SCORES_FILE.name), SCORES_HEADER)
+    out: dict[str, Any] = {
+        "scores": _per_question(rows, run["strategies"], RUNS_CRITERIA),
+        "control": None,
+        "context": None,
+        "generator": run["generator"],
+        "reference": None,
+        "model": judge.get("model"),
+    }
+    if run["with_control"]:
+        control = _recorded(runs, set_dir / SCORES_CONTROL_FILE.name)
+        rows = read_csv(control, control_k0.CONTROL_SCORES_HEADER)
+        out["control"] = _per_question(rows, (K0,), [*CONTROL_CRITERIA, "total_score"])[K0]
+    if run["context"] == ROBUST_CONTEXT_C3TOK:
+        context = _recorded(runs, set_dir / C3TOK_CONTEXT_FILE_NAME)
+        out["context"] = read_csv(context, explore_runs.C3TOK_HEADER)
+        out["reference"] = ref["cells"].get(run["generator"])
+    return out
+
+
+def _judge2_pairings(set_dir: Path, paths: dict, human: list[str] | None) -> dict:
+    """Judge 2's checks and sheet paired with judge 1's (every answer) and the human's (his
+    questions), by code: refused unless judge 2 rated the main run's items against its key
+    points (`agreement.require_same_inputs`), so a code names the same answer in both."""
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    folder = set_dir / LLM_RATER_DIR.name
+    checks = read_csv(_recorded(runs, folder / SCORING_CHECKS_FILE.name), CHECKS_HEADER)
+    sheet = read_csv(_recorded(runs, folder / SCORING_SHEET_FILE.name), SHEET_HEADER)
+    agreement.require_same_inputs(
+        analysis_data._read_items(paths["scoring_items_file"]),
+        analysis_data._read_items(set_dir / SCORING_ITEMS_FILE.name),
+        read_csv(paths["key_points_file"], KEY_POINTS_HEADER),
+        read_csv(set_dir / KEY_POINTS_FILE.name, KEY_POINTS_HEADER),
+    )
+    llm_dir = paths["llm_rater_dir"]
+    judge1 = [
+        read_csv(llm_dir / SCORING_CHECKS_FILE.name, CHECKS_HEADER),
+        read_csv(llm_dir / SCORING_SHEET_FILE.name, SHEET_HEADER),
+    ]
+    out = {"judge2_judge1": agreement.pair(*judge1, checks, sheet), "judge2_human": None}
+    if human:
+        mine = [r for r in checks if r["code"].rsplit("-", 1)[0] in human]
+        out["judge2_human"] = agreement.pair(
+            read_csv(paths["scoring_checks_file"], CHECKS_HEADER),
+            read_csv(paths["scoring_sheet_file"], SHEET_HEADER),
+            mine,
+            [r for r in sheet if r["question_id"] in human],
+        )
+    return out
+
+
+def _mini_reference(sets_dir: Path, root: Path, notes: list[str]) -> tuple[dict | None, str | None]:
+    """The weak model's stress cell at TOP_K (C1-C3, LLM-only, checked by `load_stress`) and
+    its generation snapshot; (None, None) with a note when no stress test is there."""
+    name = explore_runs.weak_reference_condition()
+    if not (sets_dir / STRESS_PREFLIGHT_FILE.name).exists():
+        notes.append(RUNS_MINI_NOTE)
+        return None, None
+    cell = load_stress(sets_dir, root)["answers"].get(name)
+    if cell is None:
+        notes.append(RUNS_MINI_NOTE)
+    record = latest_run(sets_dir / name / PILOT_RUNS_FILE_NAME, "generate", EXPERIMENT)
+    return cell, (record or {}).get("model_created")
+
+
+def load_runs(
+    robust_dir: Path = ROBUST_DIR, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> dict:
+    """The inputs of `explore_runs_report.build_runs`: the main run's checked inputs
+    (`load_inputs`, `analysis_data.load`: LLM-only, human and K0 values, ranking, groups), every
+    finished robustness set below ``robust_dir`` (`explore_runs.finished`; a dropped or
+    unfinished run is None), judge 2's pairings, the top-TOP_K context tokens per strategy and
+    question, and the weak model's stress cell for c3tok-mini. E's small-model ranking comes from
+    `load_small_ranking` (``embedding["small"]`` is None until E finished, noted by the
+    analysis)."""
+    main = load_inputs(root)
+    paths = rebase(analysis_data.main_paths(), root)
+    data = analysis_data.load(paths, main=True)
+    notes: list[str] = []
+    llm = (
+        None
+        if data.scores_llm is None
+        else _per_question(data.scores_llm.to_dict("records"), STRATEGY_IDS, RUNS_CRITERIA)
+    )
+    rows = [r for r in data.scores.to_dict("records") if r.get("rater") == hybrid.RATER_HUMAN]
+    human = _per_question(rows, STRATEGY_IDS, RUNS_CRITERIA) if rows else None
+    k0 = (
+        None
+        if data.scores_control is None
+        else _per_question(
+            data.scores_control.to_dict("records"), (K0,), [*CONTROL_CRITERIA, "total_score"]
+        )[K0]
+    )
+    main_runs = paths["generation_runs_file"]
+    mini, mini_created = _mini_reference(sets_dir, root, notes)
+    ref = {
+        "judge_created": (latest_run(main_runs, llm_rater.STEP, EXPERIMENT) or {}).get(
+            "model_created"
+        ),
+        "generated": {
+            LLM_MODEL: (latest_run(main_runs, "generate", EXPERIMENT) or {}).get("model_created"),
+            STRESS_WEAK_MODEL: mini_created,
+        },
+        "cells": {LLM_MODEL: llm, STRESS_WEAK_MODEL: mini},
+    }
+    pre_file = robust_dir / ROBUST_PREFLIGHT_FILE.name
+    dropped = (
+        set(json.loads(pre_file.read_text(encoding="utf-8")).get("dropped", []))
+        if pre_file.exists()
+        else set()
+    )
+    runs: dict[str, dict | None] = {}
+    for name in ROBUST_RUNS:
+        if name in dropped:
+            notes.append(f"{name}: {RUNS_DROPPED_NOTE}")
+            runs[name] = None
+        elif explore_runs.finished(robust_dir, name):
+            runs[name] = _robust_run(name, robust_dir / name, ref)
+        else:
+            if explore_runs.paid_done(robust_dir, name):  # judged, its values not written yet
+                notes.append(f"{name}: {RUNS_UNWRITTEN_NOTE.format(run=name)}")
+            runs[name] = None
+    paired = {"judge2_judge1": None, "judge2_human": None}
+    if runs.get("judge2-main") is not None:
+        paired = _judge2_pairings(robust_dir / "judge2-main", paths, data.human_questions)
+    paired["judge1_human"] = None if data.llm_rating is None else data.llm_rating["paired"]
+    ranked = main["ranked"]
+    qids = sorted({q for q, _ in ranked})
+    tokens = {
+        s: {q: sum(c["end_token"] - c["start_token"] for c in ranked[(q, s)][:TOP_K]) for q in qids}
+        for s in STRATEGY_IDS
+    }
+    return {
+        "main": {"llm": llm, "human": human, "k0": k0},
+        "runs": runs,
+        "paired": paired,
+        "groups": main["groups"],
+        "tokens": tokens,
+        "embedding": {
+            "small": load_small_ranking(robust_dir, root, sorted(main["wanted"])),
+            "large": ranked,
+            "wanted": main["wanted"],
+            "total": main["total"],
+        },
+        "sources": {"main": _shown_all(main["files"], root, sets_dir)}
+        | {
+            "runs": {
+                n: _shown(robust_dir / n, root, sets_dir) for n, r in runs.items() if r is not None
+            }
+        },
+        "notes": notes,
+    }
+
+
+def analyse_runs(
+    out_dir: Path = EXPLORE_OUTPUT_DIR,
+    robust_dir: Path = ROBUST_DIR,
+    sets_dir: Path = EXPLORE_DIR,
+    root: Path = ROOT,
+) -> dict:
+    """The robustness-run analysis (`explore_runs_report.build_runs` on `load_runs`): tables
+    below ``out_dir`` and the ``robust_runs`` key of explore.json (other keys stay)."""
+    block = explore_runs_report.build_runs(load_runs(robust_dir, sets_dir, root))
+    explore_runs_report.write_runs_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
+    explore_report.write_json(
+        block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR), key="robust_runs"
+    )
+    return block
+
+
+def robust_client():
+    """The OpenAI client of the robustness modes (reads the API key; tests replace it)."""
+    from embedding_client import _openai_client
+
+    return _openai_client()
+
+
+def _spent(robust_dir: Path) -> str:
+    return (
+        f"bisher {explore_runs.spent_usd(robust_dir):.2f} USD, Budget {ROBUST_BUDGET_USD:.2f} USD"
+    )
+
+
+def runs_mode(args, p: argparse.ArgumentParser) -> int:
+    """The modes of the robustness runs except runs-analyse (ADR 0053)."""
+    if args.mode == "runs-preflight":
+        explore_runs.runs_preflight(robust_client(), args.root, args.robust, drop=args.drop)
+        print(f"{ROBUST_PREFLIGHT_FILE.name} -> {args.robust}")
+        return 0
+    if args.mode == "runs-prepare":
+        names = [args.run] if args.run else explore_runs.stored_preflight(args.robust)["runs"]
+        for name in names:
+            if not args.run and (args.robust / name).exists():
+                print(f"{name}: prepared already ({args.robust / name})")
+                continue
+            print(f"{name} -> {explore_runs.prepare_run(name, args.root, args.robust)}")
+        return 0
+    if args.mode in ("runs-generate", "runs-rate") and not args.run:
+        p.error(f"--mode {args.mode} needs --run NAME")
+    require_clean_tree()  # the record names exactly the code that ran (ADR 0050)
+    import logging
+
+    logging.basicConfig(format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("openai").setLevel(logging.INFO)  # shows each SDK retry (ADR 0050)
+    client = robust_client()
+    if args.mode == "runs-generate":
+        count = explore_runs.generate_run(args.run, client, args.robust, args.root)
+        print(f"{args.run}: {count} answers -> {args.robust / args.run} ({_spent(args.robust)})")
+    elif args.mode == "runs-rate":
+        done = explore_runs.rate_run(args.run, client, args.robust, args.root)
+        print(
+            f"{args.run}: {done['answers']} LLM-only scores -> "
+            f"{args.robust / args.run / SCORES_FILE.name}"
+            + (f", K0 {done['control_answers']}" if "control_answers" in done else "")
+            + f" ({_spent(args.robust)})"
+        )
+    else:
+        record = explore_runs.embed_run(client, args.root, args.robust)
+        print(
+            f"{ROBUST_EMBED_RUN}: {record['input_tokens']} tokens, {record['cost_usd']:.4f} USD -> "
+            f"{args.robust / ROBUST_EMBED_RUN} ({_spent(args.robust)})"
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -878,11 +1227,22 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=0,
         help="preflight: leave out the first N conditions of config.STRESS_DROP_ORDER "
-        f"({', '.join(STRESS_DROP_ORDER)}) when the budget is short; recorded in preflight.json",
+        f"({', '.join(STRESS_DROP_ORDER)}) when the budget is short; runs-preflight: the first N "
+        "runs of config.ROBUST_DROP_ORDER; recorded in preflight.json",
+    )
+    p.add_argument("--robust", type=Path, default=ROBUST_DIR, help="folder of the robustness sets")
+    p.add_argument(
+        "--run",
+        choices=sorted(ROBUST_RUNS),
+        help=f"robustness run of the modes {', '.join(RUNS_NAMED_MODES)} (config.ROBUST_RUNS)",
     )
     args = p.parse_args(argv)
-    if args.drop and args.mode != "preflight":
-        p.error("--drop belongs to --mode preflight")
+    if args.run and args.mode not in RUNS_NAMED_MODES:
+        p.error(f"--run belongs to the modes {', '.join(RUNS_NAMED_MODES)}")
+    if args.drop and args.mode not in ("preflight", "runs-preflight"):
+        p.error("--drop belongs to --mode preflight and --mode runs-preflight")
+    if args.mode.startswith("runs-") and args.mode != "runs-analyse":
+        return runs_mode(args, p)
     if args.mode == "preflight":
         explore_sets.preflight(
             root=args.root, out_file=args.sets / STRESS_PREFLIGHT_FILE.name, drop=args.drop
@@ -944,6 +1304,12 @@ def main(argv: list[str] | None = None) -> int:
         for note in block["notes"]:
             print(f"note: {note}")
         print(f"exploratory robustness tables and {EXPLORE_FILE.name} -> {args.out}")
+        return 0
+    if args.mode == "runs-analyse":
+        block = analyse_runs(args.out, args.robust, args.sets, args.root)
+        for note in block["notes"]:
+            print(f"note: {note}")
+        print(f"exploratory robustness-run tables and {EXPLORE_FILE.name} -> {args.out}")
         return 0
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:

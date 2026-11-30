@@ -47,6 +47,7 @@ from config import (
     SCORING_KEY_FILE,
     SCORING_SHEET_CONTROL_FILE,
     SCORING_SHEET_FILE,
+    STRATEGY_IDS,
 )
 from evaluate_answers import (
     HYBRID_SCORES_HEADER,
@@ -219,19 +220,29 @@ def _qids(p: dict[str, Path]) -> list[str]:
 
 
 def llm_only_rows(
-    p: dict[str, Path], llm_sheet: list[dict], key: list[dict], qids: list[str]
+    p: dict[str, Path],
+    llm_sheet: list[dict],
+    key: list[dict],
+    qids: list[str],
+    strategies: tuple[str, ...] = tuple(STRATEGY_IDS),
 ) -> list[dict]:
     """The LLM's values of every answer, unblinded with the key (rows of SCORES_HEADER): the
-    content of llm_rater/scores.csv."""
-    return unblind_rows(llm_sheet, key, qids, p["llm_sheet_file"], p["key_file"])
+    content of llm_rater/scores.csv (`strategies`: a C3-only robustness set, ADR 0053)."""
+    return unblind_rows(llm_sheet, key, qids, p["llm_sheet_file"], p["key_file"], strategies)
 
 
-def llm_scores(p: dict[str, Path], freeze_items_file: Path | None = None) -> list[dict]:
+def llm_scores(
+    p: dict[str, Path],
+    freeze_items_file: Path | None = None,
+    strategies: tuple[str, ...] = tuple(STRATEGY_IDS),
+) -> list[dict]:
     """The rows of llm_rater/scores.csv exactly as `run_summarise` derives them, without Jonas'
-    files (exploratory sets, ADR 0052: the LLM is the only rater there)."""
+    files (exploratory sets, ADR 0052: the LLM is the only rater there; `strategies` for a
+    C3-only robustness set, ADR 0053)."""
     require_llm_run(p)
     llm_sheet = checked_llm_sheet(p, freeze_items_file)
-    return llm_only_rows(p, llm_sheet, read_csv(p["key_file"], KEY_HEADER), _qids(p))
+    key = read_csv(p["key_file"], KEY_HEADER)
+    return llm_only_rows(p, llm_sheet, key, _qids(p), strategies)
 
 
 def run_summarise(p: dict[str, Path]) -> dict[str, int]:
