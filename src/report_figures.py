@@ -23,12 +23,15 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap, to_rgb  # noqa: E402
 from matplotlib.ticker import FuncFormatter, MultipleLocator  # noqa: E402
 
 from analysis_data import AnalysisData  # noqa: E402
 from config import (  # noqa: E402
+    ANALYSIS_BOOTSTRAP_REPS,
+    ANALYSIS_CI_LEVEL,
     ANALYSIS_RULE,
+    ANALYSIS_SEED,
     CONTROL_ANSWER_STRATEGIES,
     CONTROL_CRITERIA,
     CONTROL_STRATEGIES,
@@ -40,24 +43,39 @@ from config import (  # noqa: E402
     FIGURE_HATCHES,
     FIGURE_HEIGHT_CM,
     FIGURE_HISTOGRAM_BINS,
+    FIGURE_HISTOGRAM_HEADROOM,
     FIGURE_INK,
+    FIGURE_INTERVAL_CAP,
     FIGURE_MARKERS,
+    FIGURE_MEDIAN_HALF_WIDTH,
+    FIGURE_MEDIAN_WIDTH,
     FIGURE_MUTED,
+    FIGURE_RETRIEVAL_LINE,
+    FIGURE_RETRIEVAL_MARKER,
+    FIGURE_RETRIEVAL_METRICS,
+    FIGURE_RETRIEVAL_VALUE_OFFSET,
+    FIGURE_RETRIEVAL_X,
+    FIGURE_RETRIEVAL_X_PAD,
+    FIGURE_SCATTER_AREA,
     FIGURE_SEQUENTIAL,
+    FIGURE_TOP_LABEL_PAD,
     FIGURE_WIDTH_CM,
     ROOT,
     RUBRIC_MAX_SCORE,
     STRATEGY_IDS,
 )
 from report_tables import fmt_de  # noqa: E402
+from stats import mean_diff_ci  # noqa: E402
 
 (K1,) = CONTROL_STRATEGIES  # "K1"
 (K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
 
 FIGURE_NAMES = [
-    "recall.pdf", "mrr.pdf", "answers_distribution.pdf", "heatmap.pdf",
+    "retrieval.pdf", "answers_distribution.pdf", "heatmap.pdf",
     "scatter_retrieval_answer.pdf", "catalogue_composition.pdf", "chunk_lengths.pdf", "cost.pdf",
 ]  # fmt: skip
+# replaced figures (ADR 0054): removed from an output folder on every run, never left stale
+SUPERSEDED_FIGURES = ["recall.pdf", "mrr.pdf"]
 PDF_METADATA = {"CreationDate": None, "ModDate": None, "Producer": None, "Creator": None}
 STRATEGIES = [*STRATEGY_IDS, K1]
 LABEL_TOTAL = "Gesamtwert (0 bis 2)"
@@ -124,6 +142,24 @@ def _style(notes: list[str]) -> None:
     )
 
 
+def _luminance(color) -> float:
+    """WCAG relative luminance of a colour."""
+    channels = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def contrast(a, b) -> float:
+    """WCAG contrast ratio of two colours."""
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def digit_color(fill) -> str:
+    """Ink or white, whichever contrasts more with ``fill`` (a digit on a coloured cell): never
+    below about 4.4:1, the point where both are equal, so every digit stays readable."""
+    return max((FIGURE_INK, "white"), key=lambda ink: contrast(ink, fill))
+
+
 def _de_axis(axis, decimals: int = 2) -> None:
     axis.set_major_formatter(FuncFormatter(lambda v, _pos: fmt_de(v, decimals)))
 
@@ -188,20 +224,62 @@ def _cells(ax, matrix: np.ndarray, vmax: float):
     return mesh
 
 
-def _bars(results: dict, key: str, ylabel: str, path: Path) -> Path:
-    """Mean of a retrieval metric per strategy (main rule), value on each bar."""
-    means = results["retrieval"][ANALYSIS_RULE]
-    fig, ax = plt.subplots()
-    for x, s in enumerate(STRATEGIES):
-        value = means[s][key]
-        _bar(ax, x, value, s)
-        _label(ax, x, value, fmt_de(value, 2))
-    ax.set_xticks(range(len(STRATEGIES)), [*STRATEGY_IDS, "K1 (Kontrolle)"])
-    ax.set_ylim(0, 1.08)
-    ax.yaxis.set_major_locator(MultipleLocator(0.2))
-    _de_axis(ax.yaxis, 1)
-    ax.set_ylabel(ylabel)
-    _ygrid(ax)
+def retrieval_intervals(data: AnalysisData) -> dict:
+    """metric -> strategy -> {mean, low, high}: the mean of a retrieval metric over the questions
+    (main rule) with its percentile bootstrap interval (the analysis' reps, level and seed)."""
+    ret = data.retrieval[data.retrieval["rule"] == ANALYSIS_RULE]
+    qids = sorted(ret["question_id"].unique())
+    out = {}
+    for metric in FIGURE_RETRIEVAL_METRICS:
+        values = _wide(ret, metric, STRATEGIES, qids)
+        out[metric] = {}
+        for s in STRATEGIES:
+            ci = mean_diff_ci(values[s], [0.0] * len(qids), ANALYSIS_BOOTSTRAP_REPS,
+                              ANALYSIS_CI_LEVEL, ANALYSIS_SEED)  # fmt: skip
+            out[metric][s] = {"mean": ci["mean_diff"], "low": ci["low"], "high": ci["high"]}
+    return out
+
+
+def _retrieval(data: AnalysisData, path: Path) -> Path:
+    """Recall@5 and MRR side by side: the mean per strategy as a dot with its 95 % interval
+    (capped line), the value beside it; the control K1 grey and hollow, set apart by a gap. An
+    interval shows what the means leave open, which bars of the means hid. The marks are not
+    clipped: a mean or interval end at 1.0 sits on the axis edge and stays whole."""
+    intervals = retrieval_intervals(data)
+    level = fmt_de(100 * ANALYSIS_CI_LEVEL, 0)
+    xs = list(FIGURE_RETRIEVAL_X)
+    left, right = FIGURE_RETRIEVAL_X_PAD
+    fig, axes = plt.subplots(1, len(FIGURE_RETRIEVAL_METRICS), sharey=True)
+    for ax, (metric, name) in zip(axes, FIGURE_RETRIEVAL_METRICS.items(), strict=True):
+        for x, s in zip(xs, STRATEGIES, strict=True):
+            v = intervals[metric][s]
+            color = FIGURE_COLORS[s]
+            bars = ax.errorbar(
+                x, v["mean"], yerr=[[v["mean"] - v["low"]], [v["high"] - v["mean"]]], fmt="none",
+                ecolor=color, elinewidth=FIGURE_RETRIEVAL_LINE, capsize=FIGURE_INTERVAL_CAP,
+                capthick=FIGURE_RETRIEVAL_LINE, zorder=2,
+            )  # fmt: skip
+            for artist in bars.get_children():
+                artist.set_clip_on(False)
+            ax.plot(
+                [x], [v["mean"]], marker=FIGURE_MARKERS[s], markersize=FIGURE_RETRIEVAL_MARKER,
+                linestyle="none", color=color, markerfacecolor="white" if s == K1 else color,
+                markeredgecolor=color if s == K1 else "white",
+                markeredgewidth=FIGURE_RETRIEVAL_LINE, zorder=5, clip_on=False,
+            )  # fmt: skip
+            ax.annotate(fmt_de(v["mean"], 2), (x, v["mean"]), xytext=FIGURE_RETRIEVAL_VALUE_OFFSET,
+                        textcoords="offset points", ha="left", va="center")  # fmt: skip
+        ax.set_xticks(xs, [*STRATEGY_IDS, "K1 (Kontrolle)"])  # one line: IU gap to the source
+        ax.set_xlim(xs[0] - left, xs[-1] + right)
+        ax.set_ylim(0, 1)
+        ax.yaxis.set_major_locator(MultipleLocator(0.2))
+        _de_axis(ax.yaxis, 1)
+        ax.set_title(name, loc="left", fontsize=plt.rcParams["font.size"])
+        _ygrid(ax)
+    axes[0].set_ylabel(f"Mittelwert mit {level}-%-Intervall")
+    for ax in axes[1:]:  # shared scale: no second axis line, the grid carries the values
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
     return _save(fig, path)
 
 
@@ -247,7 +325,10 @@ def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Pa
             color=FIGURE_COLORS[key], edgecolors="white", linewidths=0.3, zorder=3,
         )  # fmt: skip
         median, mean = float(np.median(values)), float(np.mean(values))
-        ax.plot([x - 0.4, x + 0.4], [median, median], color=FIGURE_INK, linewidth=1.2, zorder=4)
+        # median behind the dots and wider than their row: never hides a dot at the median
+        ax.plot([x - FIGURE_MEDIAN_HALF_WIDTH, x + FIGURE_MEDIAN_HALF_WIDTH], [median, median],
+                color=FIGURE_INK, linewidth=FIGURE_MEDIAN_WIDTH, zorder=2,
+                solid_capstyle="butt")  # fmt: skip
         ax.scatter(
             [x + 0.45], [mean], marker="D", s=28, color="white", edgecolors=FIGURE_INK,
             linewidths=0.9, zorder=5,
@@ -259,7 +340,7 @@ def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Pa
     ax.set_xlabel(LABEL_STRATEGY)  # also closes the descent gap under C1-C3 (PaperLab check)
     ax.set_ylabel(LABEL_TOTAL)
     _ygrid(ax)
-    ax.plot([], [], color=FIGURE_INK, linewidth=1.2, label="Median")
+    ax.plot([], [], color=FIGURE_INK, linewidth=FIGURE_MEDIAN_WIDTH, label="Median")
     ax.scatter([], [], marker="D", s=28, color="white", edgecolors=FIGURE_INK, label="Mittelwert")
     ax.legend(loc="lower left", ncols=2)
     return _save(fig, path)
@@ -276,7 +357,7 @@ def _heatmap(data: AnalysisData, qids: list[str], path: Path) -> Path:
     image = _cells(ax, matrix, RUBRIC_MAX_SCORE)
     for (i, j), v in np.ndenumerate(matrix):  # the value in each cell: colour is never alone
         ax.text(j + 0.5, i + 0.5, fmt_de(v, 1), ha="center", va="center",
-                color="white" if v / RUBRIC_MAX_SCORE > 0.6 else FIGURE_INK)  # fmt: skip
+                color=digit_color(SEQUENTIAL(v / RUBRIC_MAX_SCORE)))  # fmt: skip
     ax.set_xticks(np.arange(len(STRATEGY_IDS)) + 0.5, list(STRATEGY_IDS))
     ax.set_yticks(np.arange(len(qids)) + 0.5, qids)
     ax.set_xlabel(LABEL_STRATEGY)
@@ -288,9 +369,25 @@ def _heatmap(data: AnalysisData, qids: list[str], path: Path) -> Path:
     return _save(fig, path)
 
 
+def _fit_markers(fig, axes, x_range: tuple, y_range: tuple, radius_pt: float) -> None:
+    """Axis limits that keep a marker of ``radius_pt`` (points) at the data range's edge whole:
+    lay the figure out once, convert the radius to data units per axis, set the limits; the
+    second layout no longer changes the axes' size enough to matter (labels stay the same)."""
+    fig.canvas.draw()
+    for ax in axes:
+        box = ax.get_window_extent()  # pixels
+        px = radius_pt * fig.dpi / 72
+        for (lo, hi), size, setter in ((x_range, box.width, ax.set_xlim),
+                                       (y_range, box.height, ax.set_ylim)):  # fmt: skip
+            span = hi - lo
+            pad = px * span / (size - 2 * px)
+            setter(lo - pad, hi + pad)
+
+
 def _scatter(data: AnalysisData, qids: list[str], results: dict, path: Path) -> Path:
     """R@5 against the answer total per question, one panel per strategy; marker area = number
-    of questions at the point; Spearman rho (H2) in each panel."""
+    of questions at the point (legend: 1, 5 and the largest count); Spearman rho (H2) in each
+    panel; the axes reach just far enough that the largest marker is never cut."""
     scores = data.scores.copy()
     scores["total_score"] = pd.to_numeric(scores["total_score"])
     ret = data.retrieval[data.retrieval["rule"] == ANALYSIS_RULE]
@@ -298,27 +395,34 @@ def _scatter(data: AnalysisData, qids: list[str], results: dict, path: Path) -> 
     total = _wide(scores, "total_score", list(STRATEGY_IDS), qids)
     fig, axes = plt.subplots(1, len(STRATEGY_IDS), sharey=True, figsize=(WIDTH, 6.5 * CM))
     corr = results.get("correlation", {}).get("recall", {})
+    largest = 1
     for ax, s in zip(axes, STRATEGY_IDS, strict=True):
         points = sorted(Counter(zip(recall[s], total[s], strict=True)).items())
+        largest = max([largest, *(n for _, n in points)])
         ax.scatter(
             [x for (x, _), _ in points], [y for (_, y), _ in points],
-            s=[14 * n for _, n in points], marker=FIGURE_MARKERS[s], color=FIGURE_COLORS[s],
-            alpha=0.85, edgecolors="white", linewidths=0.5, zorder=3,
+            s=[FIGURE_SCATTER_AREA * n for _, n in points], marker=FIGURE_MARKERS[s],
+            color=FIGURE_COLORS[s], alpha=0.85, edgecolors="white", linewidths=0.5, zorder=3,
         )  # fmt: skip
         rho = corr.get(s, {}).get("rho")
         label = f"{s}: ρ = {fmt_de(rho, 2)}" if rho is not None else f"{s}: ρ nicht bestimmbar"
         ax.text(0.03, 0.04, label, transform=ax.transAxes, ha="left", va="bottom")
-        ax.set_xlim(-0.08, 1.08)
-        ax.set_ylim(-0.1, RUBRIC_MAX_SCORE + 0.1)
         ax.xaxis.set_major_locator(MultipleLocator(0.5))
         _de_axis(ax.xaxis, 1)
         ax.set_xlabel("Recall@5")
         _ygrid(ax)
     _score_axis(axes[0].yaxis)
     axes[0].set_ylabel(LABEL_TOTAL)
-    for n in (1, 5):
-        axes[-1].scatter([], [], s=14 * n, color=FIGURE_MUTED, label=f"{n} Frage{'n' * (n > 1)}")
-    axes[-1].legend(loc="lower right", handletextpad=0.3)
+    for ax in axes[1:]:  # shared scale: the grid carries the values
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    for n in sorted({1, 5, largest}):
+        axes[-1].scatter([], [], s=FIGURE_SCATTER_AREA * n, color=FIGURE_MUTED,
+                         label=f"{n} Frage{'n' * (n > 1)}")  # fmt: skip
+    axes[-1].legend(loc="lower right", handletextpad=0.3, labelspacing=0.9)
+    # a diamond reaches further than a circle of the same area: its half diagonal
+    radius = math.sqrt(FIGURE_SCATTER_AREA * largest / 2)
+    _fit_markers(fig, axes, (0.0, 1.0), (0.0, float(RUBRIC_MAX_SCORE)), radius)
     return _save(fig, path)
 
 
@@ -333,14 +437,13 @@ def _composition(data: AnalysisData, path: Path) -> Path:
     ax.set_facecolor(FIGURE_GRID)
     _cells(ax, shown, top)
     for (i, j), n in np.ndenumerate(matrix):
-        dark = n / top > 0.6
-        ax.text(j + 0.5, i + 0.5, str(int(n)), ha="center", va="center",
-                color="white" if dark else (FIGURE_MUTED if n == 0 else FIGURE_INK))  # fmt: skip
+        ink = FIGURE_MUTED if n == 0 else digit_color(SEQUENTIAL(n / top))
+        ax.text(j + 0.5, i + 0.5, str(int(n)), ha="center", va="center", color=ink)
     ax.set_xticks(np.arange(len(table.columns)) + 0.5, list(table.columns))
     ax.set_yticks(np.arange(len(table.index)) + 0.5, list(table.index))
     ax.xaxis.tick_top()  # column header on top, as in a table; the cells end the object
     ax.xaxis.set_label_position("top")
-    ax.set_xlabel("Konstruktionsklasse")
+    ax.set_xlabel("Konstruktionsklasse", labelpad=FIGURE_TOP_LABEL_PAD)  # clear of the column names
     ax.set_ylabel("Fragetyp")
     return _save(fig, path)
 
@@ -354,10 +457,11 @@ def _chunk_lengths(chunks: dict[str, list[int]], path: Path) -> Path:
     top = max(max(chunks[k]) for k in keys)
     edges = np.linspace(0, top, FIGURE_HISTOGRAM_BINS + 1)
     for ax, k in zip(np.atleast_1d(axes), keys, strict=True):
-        ax.hist(
+        counts, _, _ = ax.hist(
             chunks[k], bins=edges, color=FIGURE_COLORS[k], hatch=FIGURE_HATCHES[k],
             edgecolor="white", linewidth=0.5,
         )  # fmt: skip
+        ax.set_ylim(0, max(counts) * FIGURE_HISTOGRAM_HEADROOM)  # the title never sits on a bar
         median = float(np.median(chunks[k]))
         ax.axvline(median, color=FIGURE_INK, linewidth=0.9, linestyle=(0, (3, 2)))
         ax.text(
@@ -405,10 +509,11 @@ def _cost(data: AnalysisData, path: Path) -> Path:
 def write_figures(data: AnalysisData, results: dict, out_dir: Path) -> list[Path]:
     _style(results["notes"])
     out_dir.mkdir(parents=True, exist_ok=True)
+    for name in SUPERSEDED_FIGURES:
+        (out_dir / name).unlink(missing_ok=True)
     qids = sorted(data.questions["question_id"])
     paths = [
-        _bars(results, "recall", "Recall@5 (Mittelwert)", out_dir / "recall.pdf"),
-        _bars(results, "reciprocal_rank", "MRR (Mittelwert)", out_dir / "mrr.pdf"),
+        _retrieval(data, out_dir / "retrieval.pdf"),
         _answers_distribution(data, qids, out_dir / "answers_distribution.pdf"),
         _heatmap(data, qids, out_dir / "heatmap.pdf"),
         _scatter(data, qids, results, out_dir / "scatter_retrieval_answer.pdf"),

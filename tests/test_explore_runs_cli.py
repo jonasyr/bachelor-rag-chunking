@@ -39,7 +39,7 @@ from config import (
 )
 from control_k0 import CONTROL_SCORES_HEADER
 from evaluate_answers import SCORES_HEADER, SHEET_HEADER
-from explore_runs_report import RUNS_TABLE_NAMES
+from explore_runs_report import RUNS_FIGURE_NAMES, RUNS_TABLE_NAMES
 from run_log import append_record, append_step_run
 from scoring_rules import CHECKS, CHECKS_HEADER, KEY_POINTS_HEADER
 
@@ -323,12 +323,16 @@ def test_cli_runs_analyse_writes_only_into_its_out_dir(runs_loaded, tmp_path, ca
     assert _snapshot(OUTPUT_DIR) == before
     written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
     assert written == sorted(
-        [Path("explore.json"), *(Path("tables") / n for n in RUNS_TABLE_NAMES)]
+        [
+            Path("explore.json"),
+            *(Path("tables") / n for n in RUNS_TABLE_NAMES),
+            *(Path("figures") / n for n in RUNS_FIGURE_NAMES),
+        ]
     )
     data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
     assert list(data) == ["robust_runs"] and data["robust_runs"]["label"] == "explorativ"
     printed = capsys.readouterr().out
-    assert f"exploratory robustness-run tables and explore.json -> {out}" in printed
+    assert f"exploratory robustness-run figures, tables and explore.json -> {out}" in printed
     assert all(f"note: {n}" in printed for n in data["robust_runs"]["notes"])
 
 

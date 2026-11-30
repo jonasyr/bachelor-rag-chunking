@@ -95,3 +95,4 @@ Spalte „Titel“ = Überschrift der Datei; „Status“ = Status und Beziehung
 | [0051](0051-hybride-bewertung.md) | Hybride Bewertung: Jonas 24 Fragen, Sprachmodell alle Antworten | Angenommen; ändert 0007, 0035, 0041, 0044, 0046 |
 | [0052](0052-explorative-auswertung-und-stresstest.md) | Explorative Auswertung und Stresstest | Angenommen; ergänzt 0033 (Fingerabdruck des schwachen Modells), 0044, 0047, 0050, 0051 |
 | [0053](0053-explorative-robustheitslaeufe.md) | Explorative Robustheitsläufe | Angenommen; ergänzt 0033 (zweiter Richter), 0048, 0050, 0052 |
+| [0054](0054-abbildungen-mit-unsicherheit.md) | Abbildungen zeigen Unterschiede mit Unsicherheit | Angenommen; ändert 0044 (`retrieval.pdf`), 0052 (Stresstest-Effekt, Mechanismus); ergänzt 0053 |
