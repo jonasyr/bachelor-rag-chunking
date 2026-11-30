@@ -1876,6 +1876,85 @@
       }
     ],
     "cases_source": "hybrid",
+    "efficiency": {
+      "pairs": {
+        "C1-C2": {
+          "fewer": 0.291667,
+          "mean_tokens": {
+            "C1": 2361.75,
+            "C2": 2406.333333
+          },
+          "quality": {
+            "high": 0.008333,
+            "low": -0.075,
+            "mean_diff": -0.029167,
+            "n": 48
+          },
+          "relative": {
+            "high": 0.002055,
+            "low": -0.040338,
+            "mean": -0.018527
+          },
+          "tokens": {
+            "high": 4.878646,
+            "low": -96.898958,
+            "mean_diff": -44.583333,
+            "n": 48
+          }
+        },
+        "C3-C1": {
+          "fewer": 0.75,
+          "mean_tokens": {
+            "C1": 2361.75,
+            "C3": 1986.708333
+          },
+          "quality": {
+            "high": 0.133333,
+            "low": -0.045833,
+            "mean_diff": 0.041667,
+            "n": 48
+          },
+          "relative": {
+            "high": -0.086906,
+            "low": -0.229349,
+            "mean": -0.158798
+          },
+          "tokens": {
+            "high": -206.399479,
+            "low": -543.418229,
+            "mean_diff": -375.041667,
+            "n": 48
+          }
+        },
+        "C3-C2": {
+          "fewer": 0.770833,
+          "mean_tokens": {
+            "C2": 2406.333333,
+            "C3": 1986.708333
+          },
+          "quality": {
+            "high": 0.108333,
+            "low": -0.083333,
+            "mean_diff": 0.0125,
+            "n": 48
+          },
+          "relative": {
+            "high": -0.104407,
+            "low": -0.244738,
+            "mean": -0.174384
+          },
+          "tokens": {
+            "high": -251.110938,
+            "low": -584.502083,
+            "mean_diff": -419.625,
+            "n": 48
+          }
+        }
+      },
+      "quality_level": 0.9,
+      "score_set": "hybrid",
+      "token_level": 0.95
+    },
     "first_rank": {
       "C1": {
         "Q001": 1,
