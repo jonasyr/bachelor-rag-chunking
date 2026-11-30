@@ -648,11 +648,9 @@ EXPLORE_CLASS_PERMUTATIONS = 10000  # label permutations, global test (ADR 0052,
 EXPLORE_CLASS_SEED = 20261130  # seed of the permutations, never tuned (ADR 0052, add. 30.11.2026)
 EXPLORE_CLASS_RECALL_KS = (1, 3, 5)  # Recall@k, prefixes of the top 5 (ADR 0052, add. 30.11.2026)
 EXPLORE_CLASS_TOKEN_KS = (1, 5)  # tokens of the first k chunks (ADR 0052, add. 30.11.2026)
-# judge effect named in the source line of explore_classes.tex (ADR 0052, add. 30.11.2026): on the
-# author's 24 hand-rated questions the LLM judge rates C3 against C1 this much more favourably
-# than the author (mean of the paired differences, bootstrap CI at `level`; pre-review 30.11.2026)
-EXPLORE_CLASS_JUDGE_EFFECT = {"n": 24, "mean": 0.075, "low": 0.025, "high": 0.133, "level": 0.90}
-EXPLORE_CLASS_JUDGE_DECIMALS = 3  # decimals of that judge effect in the source line
+# decimals of the judge effect (explore_classes.judge_effect, LLM minus author on the author's
+# questions) in the source line of explore_classes.tex (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_JUDGE_DECIMALS = 3
 
 # ---------------------------------------------------------------------------
 # Corpus selection probe (D38): a diagnostic run once to choose the corpus, not part of the

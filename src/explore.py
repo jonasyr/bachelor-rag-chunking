@@ -173,7 +173,8 @@ def _score_map(rows: list[dict]) -> dict[str, dict[str, float]]:
 def load_inputs(root: Path) -> dict:
     """The checked main-run inputs below ``root``: rankings, relevant sections, chunk counts,
     and the answer scores (mixed set and, where present, the LLM's values of every answer),
-    and the question groups (type, construction class) of the checked questions frame."""
+    and the question groups (type, construction class) of the checked questions frame, the
+    author's totals (rows of the mixed set rated by him) and the files read."""
     paths = rebase(analysis_data.main_paths(), root)
     data = analysis_data.load(paths, main=True)
     qids, wanted = load_wanted(
@@ -193,19 +194,34 @@ def load_inputs(root: Path) -> dict:
         catalogue,
     )
     ranked, total = rank_all(chunk_files, vector_files, query_file, qids)
+    rows = data.scores.to_dict("records")
+    human = [r for r in rows if r.get("rater") == hybrid.RATER_HUMAN]
+    llm = llm_score_map(data)
     return {
         "ranked": ranked,
         "wanted": wanted,
         "total": total,
         "scores": {
-            "hybrid": _score_map(data.scores.to_dict("records")),
-            "llm": llm_score_map(data),
+            "hybrid": _score_map(rows),
+            "llm": llm,
         },
         # data.notes name the skipped parts of analyse.py (agreement tables, ...), not ours
         "notes": [],
         "groups": {
             column: dict(zip(data.questions["question_id"], data.questions[column], strict=True))
             for column in ("type", "difficulty")
+        },
+        "human": _score_map(human) if human else None,
+        "files": {
+            "questions": paths["questions_file"],
+            "ground_truth": paths["ground_truth_file"],
+            "sections": paths["sections_file"],
+            "retrieval_runs": paths["retrieval_runs_file"],
+            "chunks": chunk_files,
+            "vectors": vector_files,
+            "query": query_file,
+            "scores": paths["scores_file"],
+            "llm_scores": None if llm is None else paths["llm_scores_file"],
         },
     }
 
@@ -739,10 +755,18 @@ def analyse_stress(
     return block
 
 
+def _shown_all(obj, root: Path, sets_dir: Path):
+    """`_shown` over the paths of a nested dict (``None`` stays)."""
+    if isinstance(obj, dict):
+        return {k: _shown_all(v, root, sets_dir) for k, v in obj.items()}
+    return None if obj is None else _shown(obj, root, sets_dir)
+
+
 def load_classes(sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
     """The inputs of `explore_classes.build_classes`, composed of the checked loaders: answers,
     generators, sources and notes of the stress cells (`load_stress`), ranking, ground truth,
-    question groups and the mixed set of the main run (`load_inputs`)."""
+    question groups, the mixed set, the author's and the LLM's totals of the main run
+    (`load_inputs`); the main-run files join the sources under ``main``."""
     stress = load_stress(sets_dir, root)
     main = load_inputs(root)
     return {
@@ -751,9 +775,11 @@ def load_classes(sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
         "generators": stress["generators"],
         "groups": main["groups"],
         "mixed": main["scores"]["hybrid"],
+        "human": main["human"],
+        "llm": main["scores"]["llm"],
         "ranked": main["ranked"],
         "wanted": main["wanted"],
-        "sources": stress["sources"],
+        "sources": stress["sources"] | {"main": _shown_all(main["files"], root, sets_dir)},
         "notes": stress["notes"],
         "main_cell": f"luna-k{TOP_K}",  # the answer model's main-run cell, as load_stress names it
     }

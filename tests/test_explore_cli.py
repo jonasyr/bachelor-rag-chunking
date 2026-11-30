@@ -190,14 +190,37 @@ def test_load_inputs_has_groups(monkeypatch, tmp_path):
             {"question_id": "Q1", "type": "detail", "difficulty": "multi-section"},
         ]
     )
-    scores = pd.DataFrame([{"question_id": "Q1", "strategy": "C1", "total_score": "2"}])
+    scores = pd.DataFrame(
+        [
+            {"question_id": "Q1", "strategy": "C1", "total_score": "2", "rater": "human"},
+            {"question_id": "Q2", "strategy": "C1", "total_score": "1", "rater": "llm"},
+        ]
+    )
     data = types.SimpleNamespace(questions=questions, scores=scores, scores_llm=None)
     monkeypatch.setattr(explore.analysis_data, "load", lambda paths, main: data)
     monkeypatch.setattr(explore, "load_wanted", lambda *a: (["Q1", "Q2"], {}))
     monkeypatch.setattr(explore, "require_retrieved", lambda *a: None)
     monkeypatch.setattr(explore, "rank_all", lambda *a: ({}, {}))
     inputs = explore.load_inputs(tmp_path)
-    assert list(inputs) == ["ranked", "wanted", "total", "scores", "notes", "groups"]
+    assert list(inputs)[:5] == ["ranked", "wanted", "total", "scores", "notes"]
+    assert set(inputs) == {
+        "ranked",
+        "wanted",
+        "total",
+        "scores",
+        "notes",
+        "groups",
+        "human",
+        "files",
+    }
+    assert inputs["scores"]["hybrid"]["C1"] == {"Q1": 2.0, "Q2": 1.0}
+    assert inputs["human"] == {"C1": {"Q1": 2.0}, "C2": {}, "C3": {}}
+    read = inputs["files"]
+    assert read["questions"] == tmp_path / config.QUESTIONS_FILE.relative_to(ROOT)
+    assert read["ground_truth"] == tmp_path / config.GROUND_TRUTH_FILE.relative_to(ROOT)
+    assert read["scores"] == tmp_path / config.SCORES_FILE.relative_to(ROOT)
+    assert read["llm_scores"] is None  # scores_llm absent: nothing read
+    assert read["chunks"]["C1"] == tmp_path / config.CHUNK_FILES["C1"].relative_to(ROOT)
     assert inputs["groups"] == {
         "type": {"Q2": "factual", "Q1": "detail"},
         "difficulty": {"Q2": "single", "Q1": "multi-section"},

@@ -33,6 +33,10 @@ COMPARISON_KEYS = [pair_key(a, b) for a, b in EXPLORE_CLASS_COMPARISONS]
 LABEL = "explorativ"
 P_VALUES = "unkorrigiert; Holm über die vier globalen Tests"
 MISSING_NOTE = "fehlt, in der Klassenanalyse leer"
+JUDGE_NOTE = (
+    "Richter-Abgleich: keine vom Autor und vom Sprachmodell bewerteten Fragen, der Satz zum "
+    "Richtereffekt entfällt"
+)
 
 # relative slack when a permuted H equals the observed one up to float rounding (the permuted H
 # comes from rank sums, the observed one from scipy): such ties count as "at least as large"
@@ -298,6 +302,35 @@ def route(scores: dict[str, dict[str, float]], labels: dict[str, str]) -> dict |
     }
 
 
+# ---------------------------------------------------------------- judge effect
+
+
+def judge_effect(
+    human: dict[str, dict[str, float]] | None,
+    llm: dict[str, dict[str, float]] | None,
+    comparisons,
+) -> dict | None:
+    """Per comparison a - b: how much more favourably the LLM judge rates a against b than the
+    author, on the questions both rated (mean of LLM (a - b) minus author (a - b), paired over
+    those questions, bootstrap CI as everywhere in this analysis, with ``n``). ``None`` without
+    a human or an LLM set, or when no question was rated by both."""
+    if human is None or llm is None:
+        return None
+    out = {}
+    for a, b in comparisons:
+        qids = sorted(set(human[a]) & set(human[b]) & set(llm[a]) & set(llm[b]))
+        if not qids:
+            return None
+        out[pair_key(a, b)] = mean_diff_ci(
+            [llm[a][q] - llm[b][q] for q in qids],
+            [human[a][q] - human[b][q] for q in qids],
+            ANALYSIS_BOOTSTRAP_REPS,
+            EXPLORE_TOST_LEVEL,
+            ANALYSIS_SEED,
+        )
+    return out
+
+
 # ---------------------------------------------------------------- the classes block
 
 
@@ -335,13 +368,17 @@ def build_classes(inputs: dict) -> dict:
     """The ``classes`` block of ``explore.json`` (`explore.load_classes`): per question type and
     construction class the C3 differences per stress cell, their CI in the main cell and in the
     mixed set (reference), the four global interaction tests (Holm over the four), retrieval,
-    context and criteria levels, and the router per cell by type and by class. A missing cell
-    stays empty (``None``) and is noted, never estimated."""
+    context and criteria levels, the router per cell by type and by class, and the judge effect
+    on the author's questions (`judge_effect`). A missing cell stays empty (``None``) and is
+    noted, never estimated."""
     cells = list(inputs["cells"])
     answers = inputs["answers"]
     groups = {d: inputs["groups"][d] for d in EXPLORE_CLASS_DIMENSIONS}
     notes = list(inputs["notes"])
     notes += [f"{c}: {MISSING_NOTE}" for c in cells if answers.get(c) is None]
+    judge = judge_effect(inputs["human"], inputs["llm"], EXPLORE_CLASS_COMPARISONS)
+    if judge is None:
+        notes.append(JUDGE_NOTE)
     cell_totals = {c: None if answers.get(c) is None else totals(answers[c]) for c in cells}
     interaction = {
         f"{d}/{pair_key(a, b)}": interaction_test(
@@ -380,6 +417,7 @@ def build_classes(inputs: dict) -> dict:
         "criteria": criteria_by_group(answers, groups, cells),
         "router": routers("type"),
         "router_by_class": routers("difficulty"),
+        "judge_effect": judge,
         "sources": inputs["sources"],
         "notes": notes,
     }

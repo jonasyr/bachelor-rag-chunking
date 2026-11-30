@@ -28,6 +28,7 @@ from explore_classes import (
     group_differences,
     holm_four,
     interaction_test,
+    judge_effect,
     level_ci,
     retrieval_by_group,
     route,
@@ -309,6 +310,10 @@ CLASS_GROUPS = {
 }  # fmt: skip
 
 
+HUMAN_QIDS = ("Q1", "Q2", "Q3")
+JUDGE_SHIFT = 0.2
+
+
 def classes_inputs(tmp_path: Path) -> tuple[dict, dict]:
     """The ``inputs`` of `build_classes` on the stress fixture (cells as `explore.load_stress`
     resolves them), synthetic groups over its questions, rankings in the style of
@@ -326,12 +331,20 @@ def classes_inputs(tmp_path: Path) -> tuple[dict, dict]:
         s: {q: ((si + 1) * (qi + 2) % 11) / 5 for qi, q in enumerate(STRESS_QIDS)}
         for si, s in enumerate(STRATEGY_IDS)
     }
+    # the author rated Q1-Q3; the LLM rates C3 exactly JUDGE_SHIFT more favourably on every one
+    human = {s: {q: v for q, v in by_q.items() if q in HUMAN_QIDS} for s, by_q in mixed.items()}
+    llm = {
+        s: {q: v + (JUDGE_SHIFT if s == "C3" else 0.0) for q, v in by_q.items()}
+        for s, by_q in mixed.items()
+    }
     inputs = {
         "answers": stress["answers"],
         "cells": CELLS,
         "generators": stress["generators"],
         "groups": CLASS_GROUPS,
         "mixed": mixed,
+        "human": human,
+        "llm": llm,
         "ranked": ranked,
         "wanted": wanted,
         "sources": stress["sources"],
@@ -350,7 +363,7 @@ def test_block_label_and_keys(tmp_path):
     assert set(block) == {
         "label", "p_values", "ci_level", "cells", "generators", "groups", "differences",
         "main_ci", "mixed_ci", "interaction", "retrieval", "criteria", "router",
-        "router_by_class", "sources", "notes",
+        "router_by_class", "judge_effect", "sources", "notes",
     }  # fmt: skip
     assert block["cells"] == CELLS
     assert block["groups"] == {
@@ -580,12 +593,19 @@ def test_heat_digits_keep_their_contrast():
 
 def test_load_classes_composes_the_checked_loaders(tmp_path, monkeypatch):
     _, stress = classes_inputs(tmp_path)
+    root = tmp_path / "root"
     main = {
         "ranked": {("Q1", "C1"): ["c"]},
         "wanted": {"Q1": {"s"}},
         "total": {"C1": 1},
         "groups": CLASS_GROUPS,
-        "scores": {"hybrid": {"C1": {"Q1": 1.0}}, "llm": None},
+        "scores": {"hybrid": {"C1": {"Q1": 1.0}}, "llm": {"C1": {"Q1": 2.0}}},
+        "human": {"C1": {"Q1": 1.0}},
+        "files": {
+            "questions": root / "data" / "questions.csv",
+            "chunks": {"C1": root / "data" / "chunks.jsonl"},
+            "llm_scores": None,
+        },
         "notes": [],
     }
     seen = {}
@@ -600,7 +620,7 @@ def test_load_classes_composes_the_checked_loaders(tmp_path, monkeypatch):
 
     monkeypatch.setattr(explore, "load_stress", fake_stress)
     monkeypatch.setattr(explore, "load_inputs", fake_inputs)
-    sets, root = tmp_path / "sets", tmp_path / "root"
+    sets = tmp_path / "sets"
     inputs = explore.load_classes(sets, root)
     assert seen == {"stress": (sets, root), "main": root}
     assert inputs == {
@@ -609,9 +629,18 @@ def test_load_classes_composes_the_checked_loaders(tmp_path, monkeypatch):
         "generators": stress["generators"],
         "groups": CLASS_GROUPS,
         "mixed": main["scores"]["hybrid"],
+        "human": main["human"],
+        "llm": main["scores"]["llm"],
         "ranked": main["ranked"],
         "wanted": main["wanted"],
-        "sources": stress["sources"],
+        "sources": stress["sources"]
+        | {
+            "main": {
+                "questions": "data/questions.csv",
+                "chunks": {"C1": "data/chunks.jsonl"},
+                "llm_scores": None,
+            }
+        },
         "notes": stress["notes"],
         "main_cell": "luna-k5",
     }
@@ -663,3 +692,71 @@ def test_classes_keeps_other_json_blocks(classes_loaded, tmp_path):
     assert data["reanalysis"] == other["reanalysis"] and data["stress"] == other["stress"]
     assert data["classes"]["label"] == block["label"] == "explorativ"
     assert data["classes"]["notes"] == block["notes"]
+
+
+# ---------------------------------------------------------------- judge effect
+
+
+def test_judge_effect_known_answer():
+    human = {
+        "C1": {"Q1": 2.0, "Q2": 2.0, "Q3": 1.0},
+        "C2": {"Q1": 1.0, "Q2": 2.0, "Q3": 3.0},
+        "C3": {"Q1": 2.0, "Q2": 1.0, "Q3": 3.0},
+    }
+    llm = {  # Q4: the LLM only, never paired
+        "C1": {"Q1": 2.0, "Q2": 2.0, "Q3": 1.0, "Q4": 0.0},
+        "C2": {"Q1": 2.0, "Q2": 1.0, "Q3": 3.0, "Q4": 0.0},
+        "C3": {"Q1": 3.0, "Q2": 1.0, "Q3": 3.0, "Q4": 4.0},
+    }
+    effect = judge_effect(human, llm, (("C3", "C1"), ("C3", "C2")))
+    assert list(effect) == ["C3-C1", "C3-C2"]
+    for key, (a, b) in zip(effect, (("C3", "C1"), ("C3", "C2")), strict=True):
+        assert effect[key]["n"] == 3
+        assert effect[key]["mean_diff"] == pytest.approx(1 / 3)
+        qs = ["Q1", "Q2", "Q3"]
+        expected = stats.mean_diff_ci(
+            [llm[a][q] - llm[b][q] for q in qs],
+            [human[a][q] - human[b][q] for q in qs],
+            ANALYSIS_BOOTSTRAP_REPS,
+            EXPLORE_TOST_LEVEL,
+            ANALYSIS_SEED,
+        )
+        assert effect[key] == expected
+
+
+def test_judge_effect_without_a_rater_is_none():
+    llm = {s: {"Q1": 1.0} for s in STRATEGY_IDS}
+    assert judge_effect(None, llm, (("C3", "C1"),)) is None
+    assert judge_effect(llm, None, (("C3", "C1"),)) is None
+    assert judge_effect({s: {} for s in STRATEGY_IDS}, llm, (("C3", "C1"),)) is None
+
+
+def test_block_carries_the_judge_effect(class_block):
+    for key in COMPARISON_KEYS:
+        e = class_block["judge_effect"][key]
+        assert e["n"] == len(HUMAN_QIDS)
+        assert e["mean_diff"] == pytest.approx(JUDGE_SHIFT)
+        assert e["low"] == pytest.approx(JUDGE_SHIFT) and e["high"] == pytest.approx(JUDGE_SHIFT)
+
+
+def _classes_source(block: dict, folder: Path) -> str:
+    write_classes_tables(block, folder)
+    text = (folder / "explore_classes.tex").read_text(encoding="utf-8")
+    return re.search(r"\\source\{(.*)\}", text).group(1)
+
+
+def test_classes_source_line_shows_the_computed_judge_effect(class_block, tmp_path):
+    source = _classes_source(class_block, tmp_path)
+    assert "vom Autor bewerteten Fragen" in source
+    assert source.count("+0,200 Punkte") == 2 and "[0,200; 0,200]" in source
+    assert f"n = {len(HUMAN_QIDS)}" in source
+    assert "Bootstrap-Intervall" in source and "KI" not in source
+
+
+def test_missing_human_set_drops_the_judge_effect(tmp_path):
+    inputs, _ = classes_inputs(tmp_path / "fixture")
+    inputs["human"] = None
+    block = build_classes(inputs)
+    assert block["judge_effect"] is None
+    assert any(n.startswith("Richter-Abgleich") for n in block["notes"])
+    assert "vom Autor bewerteten Fragen" not in _classes_source(block, tmp_path / "tables")

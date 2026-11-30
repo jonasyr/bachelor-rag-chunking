@@ -28,7 +28,6 @@ from config import (  # noqa: E402
     ANALYSIS_BOOTSTRAP_REPS,
     EXPLORE_CLASS_COMPARISONS,
     EXPLORE_CLASS_JUDGE_DECIMALS,
-    EXPLORE_CLASS_JUDGE_EFFECT,
     EXPLORE_CLASS_PERMUTATIONS,
     EXPLORE_CLASS_RECALL_KS,
     EXPLORE_CLASS_TOKEN_KS,
@@ -162,18 +161,32 @@ def _global_tests(block: dict) -> str:
     return "; ".join(parts)
 
 
-def _judge_effect() -> str:
-    e = EXPLORE_CLASS_JUDGE_EFFECT
+def _judge_effect(block: dict) -> str:
+    """The judge effect of the block as a sentence of the source line (empty without it)."""
+    effect = block["judge_effect"]
+    if effect is None:
+        return ""
 
     def num(x: float) -> str:
+        text = fmt_de(x, EXPLORE_CLASS_JUDGE_DECIMALS)
+        return f"+{text}" if round(x, EXPLORE_CLASS_JUDGE_DECIMALS) > 0 else text
+
+    def bound(x: float) -> str:
         return fmt_de(x, EXPLORE_CLASS_JUDGE_DECIMALS)
 
-    level = fmt_de(100 * e["level"], EXPLORE_LEVEL_DECIMALS)
+    level = _level(block)
+    parts = []
+    for a, b in EXPLORE_CLASS_COMPARISONS:
+        e = effect[pair_key(a, b)]
+        parts.append(
+            f"{_comparison(a, b)} {num(e['mean_diff'])} Punkte ({level}-%-Bootstrap-Intervall "
+            f"[{bound(e['low'])}; {bound(e['high'])}], n = {e['n']})"
+        )
     return (
-        f"Auf den {e['n']} vom Autor bewerteten Fragen bewertet das Sprachmodell C3 gegenüber C1 "
-        f"um {num(e['mean'])} Punkte günstiger als der Autor ({level}-%-KI [{num(e['low'])}; "
-        f"{num(e['high'])}]); ein Teil eines Vorsprungs von C3 in den Zellen des Sprachmodells "
-        "kann also vom Richter kommen, daher der gemischte Satz als Referenz."
+        "Richtereffekt auf den vom Autor bewerteten Fragen (Differenz laut Sprachmodell minus "
+        f"laut Autor): {'; '.join(parts)}; ein positiver Wert heißt, ein Teil eines Vorsprungs "
+        "von C3 in den Zellen des Sprachmodells kann vom Richter kommen, daher der gemischte "
+        "Satz als Referenz. "
     )
 
 
@@ -212,7 +225,7 @@ def _classes_table(block: dict) -> str:
         f"({_main_cell()}); Gemischt: gemischter Satz des Hauptlaufs, nur als Referenz. "
         f"vorn/hinten: in wie vielen der {cells} Zellen des Stresstests (zwei Generatoren, "
         "drei k, nur Werte des Sprachmodells) C3 im Mittel vorn bzw. hinten liegt, von den "
-        f"verfügbaren Zellen. Keine p-Werte je Gruppe. {_judge_effect()} Globaler Test je "
+        f"verfügbaren Zellen. Keine p-Werte je Gruppe. {_judge_effect(block)}Globaler Test je "
         "Gliederung und Vergleich (Kruskal-Wallis über die Gruppen, Einheit Frage: Mittel ihrer "
         f"Differenz über die Zellen; p aus {_int_de(EXPLORE_CLASS_PERMUTATIONS)} Permutationen, "
         f"unkorrigiert und nach Holm über die vier Tests): {_global_tests(block)}.",
