@@ -715,7 +715,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25; gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
 | `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator, Werte beschriftet, eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
-| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator (Schwarz und Grau, eigene Marker, Name am Linienende); voller Marker: p < 0,05 unkorrigiert | `analyse` |
+| `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator (Schwarz und Grau, eigene Marker, Name in der Legende); voller Marker: p < 0,05 unkorrigiert | `analyse` |
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,

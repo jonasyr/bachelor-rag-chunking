@@ -79,7 +79,6 @@ from config import (  # noqa: E402
     FIGURE_STRESS_CELL_GAP,
     FIGURE_STRESS_COLORBAR,
     FIGURE_STRESS_DODGE,
-    FIGURE_STRESS_END_LABEL_OFFSET,
     FIGURE_STRESS_GENERATOR_STYLE,
     FIGURE_STRESS_HEAT_HEIGHT_CM,
     FIGURE_STRESS_HEAT_KNOCKOUT,
@@ -1035,14 +1034,15 @@ def _stress_heatmap(block: dict, path: Path) -> Path:
 
 def _stress_effect(block: dict, path: Path) -> Path:
     """Kendall's W over C1-C3 per condition against k, one line per generator (ink and grey with
-    their own dash and marker, labelled at the line's end); a filled marker: p below
+    their own dash and marker, named in the legend only: end labels collided where both lines
+    meet); a filled marker: p below
     ANALYSIS_ALPHA (uncorrected), hollow: not. A missing cell breaks the line. Each generator
     is shifted by its FIGURE_STRESS_DODGE (in k) so markers at one k never overlap; the ticks
     stay at the k themselves."""
     ks = block["ks"]
     fig, ax = plt.subplots()
     top = 0.0
-    for g, model in block["generators"].items():
+    for g in block["generators"]:
         style = FIGURE_STRESS_GENERATOR_STYLE[g]
         ws = [block["effect"][g][k] for k in ks]
         xs = [k + FIGURE_STRESS_DODGE[g] for k in ks]
@@ -1066,13 +1066,6 @@ def _stress_effect(block: dict, path: Path) -> Path:
                 zorder=3,
                 clip_on=False,  # a W of 0 sits on the axis: drawn whole
             )
-        last = next(
-            ((x, w) for x, w in reversed(list(zip(xs, ws, strict=True))) if w is not None), None
-        )
-        if last is not None:
-            ax.annotate(model, last, xytext=FIGURE_STRESS_END_LABEL_OFFSET,
-                        textcoords="offset points", ha="left", va="center",
-                        color=FIGURE_INK)  # fmt: skip
     ax.axvline(TOP_K, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
                linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1)  # fmt: skip
     step = FIGURE_STRESS_W_TICK
