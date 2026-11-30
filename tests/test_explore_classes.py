@@ -1,5 +1,6 @@
 """Exploratory H3 analysis by question type and construction class (ADR 0052 addendum); no API."""
 
+import json
 import re
 from pathlib import Path
 
@@ -572,3 +573,93 @@ def test_heat_digits_keep_their_contrast():
         for t in np.linspace(0, 1, 101):
             rgba = cmap(t)
             assert _contrast(_digit_color(rgba), rgba) >= 4.4
+
+
+# ---------------------------------------------------------------- the classes mode
+
+
+def test_load_classes_composes_the_checked_loaders(tmp_path, monkeypatch):
+    _, stress = classes_inputs(tmp_path)
+    main = {
+        "ranked": {("Q1", "C1"): ["c"]},
+        "wanted": {"Q1": {"s"}},
+        "total": {"C1": 1},
+        "groups": CLASS_GROUPS,
+        "scores": {"hybrid": {"C1": {"Q1": 1.0}}, "llm": None},
+        "notes": [],
+    }
+    seen = {}
+
+    def fake_stress(sets_dir, root):
+        seen["stress"] = (sets_dir, root)
+        return stress
+
+    def fake_inputs(root):
+        seen["main"] = root
+        return main
+
+    monkeypatch.setattr(explore, "load_stress", fake_stress)
+    monkeypatch.setattr(explore, "load_inputs", fake_inputs)
+    sets, root = tmp_path / "sets", tmp_path / "root"
+    inputs = explore.load_classes(sets, root)
+    assert seen == {"stress": (sets, root), "main": root}
+    assert inputs == {
+        "answers": stress["answers"],
+        "cells": CELLS,
+        "generators": stress["generators"],
+        "groups": CLASS_GROUPS,
+        "mixed": main["scores"]["hybrid"],
+        "ranked": main["ranked"],
+        "wanted": main["wanted"],
+        "sources": stress["sources"],
+        "notes": stress["notes"],
+        "main_cell": "luna-k5",
+    }
+
+
+@pytest.fixture
+def classes_loaded(tmp_path, monkeypatch):
+    inputs, _ = classes_inputs(tmp_path / "fixture")
+    monkeypatch.setattr(explore, "load_classes", lambda sets_dir, root: inputs)
+    return inputs
+
+
+def test_cli_classes_writes_only_into_explore_dir(classes_loaded, tmp_path, capsys):
+    from test_explore_cli import _snapshot
+
+    from config import OUTPUT_DIR
+    from explore_classes_report import CLASSES_FIGURE_NAMES
+
+    before = _snapshot(OUTPUT_DIR)
+    out = tmp_path / "explore"
+    assert explore.main(["--mode", "classes", "--out", str(out)]) == 0
+    assert _snapshot(OUTPUT_DIR) == before
+    assert {p.relative_to(tmp_path).parts[0] for p in tmp_path.rglob("*")} == {"fixture", "explore"}
+    written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
+    assert written == sorted(
+        [
+            Path("explore.json"),
+            *(Path("tables") / n for n in CLASSES_TABLE_NAMES),
+            *(Path("figures") / n for n in CLASSES_FIGURE_NAMES),
+        ]
+    )
+    data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
+    assert list(data) == ["classes"] and data["classes"]["label"] == "explorativ"
+    printed = capsys.readouterr().out
+    assert f"exploratory question-class tables, figures and explore.json -> {out}" in printed
+    assert all(f"note: {n}" in printed for n in data["classes"]["notes"])
+
+
+def test_classes_keeps_other_json_blocks(classes_loaded, tmp_path):
+    out = tmp_path / "explore"
+    out.mkdir()
+    other = {
+        "reanalysis": {"label": "explorativ", "x": [1, 2]},
+        "stress": {"label": "explorativ", "y": {"a": 1}},
+    }
+    (out / "explore.json").write_text(json.dumps(other), encoding="utf-8")
+    block = explore.analyse_classes(out)
+    data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
+    assert data["reanalysis"] == other["reanalysis"] and data["stress"] == other["stress"]
+    assert data["classes"]["label"] == block["label"] == "explorativ"
+    assert data["classes"]["notes"] == block["notes"]

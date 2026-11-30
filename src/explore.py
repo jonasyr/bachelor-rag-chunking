@@ -20,6 +20,8 @@ from the set's own answers); `--mode ragas --condition NAME` scores them with RA
 metrics the condition measures (`ragas_condition`, after rate, behind the same gate);
 `--mode analyse` analyses every cell (generator x k) with the LLM's values only, RAGAS and RAG
 against K0 per generator (`analyse_stress`); a missing condition is noted, not fatal.
+`--mode classes` analyses H3 per question type and construction class (`analyse_classes`,
+`explore_classes`, ADR 0052 addendum 30.11.2026) from the same checked inputs, without API.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode preflight [--drop N] [--root DIR] [--sets DIR]
@@ -28,6 +30,7 @@ Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode rate --condition NAME [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode ragas --condition NAME [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode analyse [--out DIR] [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode classes [--out DIR] [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
@@ -43,6 +46,8 @@ from typing import Any
 import analysis_data
 import control_k0
 import evaluate_answers
+import explore_classes
+import explore_classes_report
 import explore_report
 import explore_sets
 import generate
@@ -96,7 +101,7 @@ from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
 from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
 
-MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse")
+MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse", "classes")
 EXPERIMENT = ",".join(STRATEGY_IDS)
 (K1,) = CONTROL_STRATEGIES  # "K1"
 (K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
@@ -167,7 +172,8 @@ def _score_map(rows: list[dict]) -> dict[str, dict[str, float]]:
 
 def load_inputs(root: Path) -> dict:
     """The checked main-run inputs below ``root``: rankings, relevant sections, chunk counts,
-    and the answer scores (mixed set and, where present, the LLM's values of every answer)."""
+    and the answer scores (mixed set and, where present, the LLM's values of every answer),
+    and the question groups (type, construction class) of the checked questions frame."""
     paths = rebase(analysis_data.main_paths(), root)
     data = analysis_data.load(paths, main=True)
     qids, wanted = load_wanted(
@@ -197,6 +203,10 @@ def load_inputs(root: Path) -> dict:
         },
         # data.notes name the skipped parts of analyse.py (agreement tables, ...), not ours
         "notes": [],
+        "groups": {
+            column: dict(zip(data.questions["question_id"], data.questions[column], strict=True))
+            for column in ("type", "difficulty")
+        },
     }
 
 
@@ -729,6 +739,43 @@ def analyse_stress(
     return block
 
 
+def load_classes(sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
+    """The inputs of `explore_classes.build_classes`, composed of the checked loaders: answers,
+    generators, sources and notes of the stress cells (`load_stress`), ranking, ground truth,
+    question groups and the mixed set of the main run (`load_inputs`)."""
+    stress = load_stress(sets_dir, root)
+    main = load_inputs(root)
+    return {
+        "answers": stress["answers"],
+        "cells": [f"{g}-k{k}" for g in STRESS_GENERATORS for k in stress["ks"]],
+        "generators": stress["generators"],
+        "groups": main["groups"],
+        "mixed": main["scores"]["hybrid"],
+        "ranked": main["ranked"],
+        "wanted": main["wanted"],
+        "sources": stress["sources"],
+        "notes": stress["notes"],
+        "main_cell": f"luna-k{TOP_K}",  # the answer model's main-run cell, as load_stress names it
+    }
+
+
+def analyse_classes(
+    out_dir: Path = EXPLORE_OUTPUT_DIR, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> dict:
+    """The question-class analysis (`explore_classes.build_classes` on `load_classes`): tables
+    and figures below ``out_dir`` and the ``classes`` key of explore.json (other keys stay);
+    return the block."""
+    block = explore_classes.build_classes(load_classes(sets_dir, root))
+    explore_classes_report.write_classes_figures(
+        block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]
+    )
+    explore_classes_report.write_classes_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
+    explore_report.write_json(
+        block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR), key="classes"
+    )
+    return block
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -802,6 +849,12 @@ def main(argv: list[str] | None = None) -> int:
         for note in block["notes"]:
             print(f"note: {note}")
         print(f"exploratory stress-test tables, figures and {EXPLORE_FILE.name} -> {args.out}")
+        return 0
+    if args.mode == "classes":
+        block = analyse_classes(args.out, args.sets, args.root)
+        for note in block["notes"]:
+            print(f"note: {note}")
+        print(f"exploratory question-class tables, figures and {EXPLORE_FILE.name} -> {args.out}")
         return 0
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:

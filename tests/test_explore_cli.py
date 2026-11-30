@@ -176,3 +176,29 @@ def test_llm_scores_come_only_from_the_checked_frame(tmp_path):
     frame = pd.DataFrame([{"question_id": "Q001", "strategy": "C1", "total_score": "2"}])
     checked = types.SimpleNamespace(scores_llm=frame)
     assert explore.llm_score_map(checked) == explore._score_map(frame.to_dict("records"))
+
+
+def test_load_inputs_has_groups(monkeypatch, tmp_path):
+    """load_inputs gains only the question groups of the checked questions frame."""
+    import types
+
+    import pandas as pd
+
+    questions = pd.DataFrame(
+        [
+            {"question_id": "Q2", "type": "factual", "difficulty": "single"},
+            {"question_id": "Q1", "type": "detail", "difficulty": "multi-section"},
+        ]
+    )
+    scores = pd.DataFrame([{"question_id": "Q1", "strategy": "C1", "total_score": "2"}])
+    data = types.SimpleNamespace(questions=questions, scores=scores, scores_llm=None)
+    monkeypatch.setattr(explore.analysis_data, "load", lambda paths, main: data)
+    monkeypatch.setattr(explore, "load_wanted", lambda *a: (["Q1", "Q2"], {}))
+    monkeypatch.setattr(explore, "require_retrieved", lambda *a: None)
+    monkeypatch.setattr(explore, "rank_all", lambda *a: ({}, {}))
+    inputs = explore.load_inputs(tmp_path)
+    assert list(inputs) == ["ranked", "wanted", "total", "scores", "notes", "groups"]
+    assert inputs["groups"] == {
+        "type": {"Q2": "factual", "Q1": "detail"},
+        "difficulty": {"Q2": "single", "Q1": "multi-section"},
+    }
