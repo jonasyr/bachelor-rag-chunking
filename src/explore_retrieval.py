@@ -52,20 +52,29 @@ def load_wanted(
     return sorted(wanted), wanted
 
 
+def _model(data) -> str | None:
+    """The embedding model a vector file names (array ``model``), None if it names none."""
+    return str(data["model"]) if "model" in data.files else None
+
+
 def rankings(
     strategies: dict[str, Path],
     vector_files: dict[str, Path],
     query_file: Path,
     qids: list[str],
     depth: int,
+    model_check: bool = True,
 ) -> Rankings:
     """The first ``depth`` chunks per (question, strategy) by exact cosine similarity.
 
     ``strategies`` maps a strategy key to its chunk file, ``vector_files`` to its ``.npz``
-    (arrays ``ids``, ``vectors``); the vector IDs must be exactly the chunk IDs.
+    (arrays ``ids``, ``vectors``); the vector IDs must be exactly the chunk IDs. With
+    ``model_check`` the query and chunk vectors must name the same embedding model (array
+    ``model``; a file without it names none): vectors of two models are refused (ADR 0053).
     """
     with np.load(query_file) as data:
         queries = {str(i): v for i, v in zip(data["ids"], data["vectors"], strict=True)}
+        query_model = _model(data)
     missing = [q for q in qids if q not in queries]
     if missing:
         raise ValueError(f"{query_file}: no query vector for {missing}; run src/retrieve.py")
@@ -75,6 +84,12 @@ def rankings(
         with np.load(vector_files[key]) as data:
             ids = [str(i) for i in data["ids"]]
             vectors = data["vectors"]
+            chunk_model = _model(data)
+        if model_check and chunk_model != query_model:
+            raise ValueError(
+                f"different embedding models: {query_file} holds query vectors of {query_model}, "
+                f"{vector_files[key]} chunk vectors of {chunk_model}; refused (ADR 0053)"
+            )
         if sorted(ids) != sorted(chunks):
             raise ValueError(f"{vector_files[key]}: vector IDs do not match {chunk_file}")
         for qid in qids:

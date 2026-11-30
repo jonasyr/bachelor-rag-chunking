@@ -363,6 +363,49 @@ git commit -m "chore(output): exploratory robustness analysis"
 - **Ergebnisse festhalten:** Werte je Schritt im
   [Experiment-Protokoll](../reference/experiment-record.md#explorativer-stresstest) eintragen.
 
+## Explorative Robustheitsläufe
+
+Nach Stresstest, Klassen- und Robustheitsauswertung, explorativ ([ADR 0053](../adr/0053-explorative-robustheitslaeufe.md); Dateien:
+[Datenformate](../reference/data-formats.md#robustheitsläufe-dataexplorerobust)). Läuft auf `run/hauptlauf`,
+nachdem der Code über `main` dort angekommen ist. Budget `config.ROBUST_BUDGET_USD` = 9,0 USD mit Aufschlag 1,25; es
+zählen nur die Läufe unter `data/explore/robust/` und das Ausgaben-Protokoll `spending.jsonl`. Jeder bezahlte Schritt
+verlangt einen sauberen Arbeitsbaum, prüft Budget und Modellstand vor dem ersten Aufruf und vor jedem weiteren, setzt
+aus seinem Journal fort und überschreibt nie. Nach **jedem** Schritt committen. Einen kaputten Set-Ordner nie löschen,
+sondern unter `robust/` beiseiteschieben (das Protokoll zählt seine Ausgaben weiter).
+
+```bash
+# 0. Preise der beiden neuen Modelle am Tag des Laufs prüfen (config.JUDGE2_PRICE_*, EMBED_SMALL_PRICE_PER_MTOK)
+# 1. Vorabprüfung, kostenlos: Modellstände, Schätzung je Lauf, Urteil; Ausgabe Jonas zeigen, auf sein Ja warten
+uv run python src/explore.py --mode runs-preflight
+git add data/explore/robust/ && git commit -m "chore(data): robustness runs preflight"
+# 2. Sets anlegen (ohne API)
+uv run python src/explore.py --mode runs-prepare
+git add data/explore/robust/ && git commit -m "chore(data): robustness sets prepared"
+# 3. bezahlte Schritte in dieser Reihenfolge, nach jedem committen
+uv run python src/explore.py --mode runs-embed                        # E
+uv run python src/explore.py --mode runs-rate --run repeat-rate       # A2
+uv run python src/explore.py --mode runs-generate --run repeat-gen    # A1
+uv run python src/explore.py --mode runs-rate --run repeat-gen
+uv run python src/explore.py --mode runs-generate --run c3tok-luna    # B
+uv run python src/explore.py --mode runs-rate --run c3tok-luna
+uv run python src/explore.py --mode runs-generate --run c3tok-mini
+uv run python src/explore.py --mode runs-rate --run c3tok-mini
+uv run python src/explore.py --mode runs-rate --run judge2-main       # C
+# 4. Auswertung ohne API: explore_noise, explore_c3tok, explore_judge2*, explore_embedding, Schlüssel robust_runs
+uv run python src/explore.py --mode runs-analyse
+git add output/explore/ && git commit -m "chore(output): robustness runs analysis"
+```
+
+- **Unbrauchbare Antwort** (der Schritt bricht mit Modell, `finish_reason` und den ersten Zeichen ab): erst das
+  teilweise Journal des Sets committen (der Schritt verlangt einen sauberen Arbeitsbaum), dann den Befehl erneut
+  ausführen; die unbrauchbare Antwort wird genau einmal neu angefragt, alles andere kommt aus dem Journal; ist auch die
+  Neu-Anfrage unbrauchbar, verweigert der nächste Start weitere Aufrufe (`config.REASK_LIMIT`).
+  Scheitert schon der erste Aufruf eines Laufs, kostet das etwa 0,01 USD; dann anhalten und Jonas fragen.
+- **Budget verweigert:** nichts ausgegeben; anhalten und Jonas fragen (Lauf weglassen mit `--drop N` in einer neuen
+  Vorabprüfung, oder Budget per Pull Request mit Nachtrag in ADR 0053 erhöhen).
+- Eintragen ins [Experiment-Protokoll](../reference/experiment-record.md) je Lauf: Modell, Erstellzeit, Tokens, USD,
+  Commit.
+
 ## Vor jedem Evaluationslauf prüfen
 
 Erzwungen durch den Freeze-Datensatz und die Laufeinträge: `questions.csv`, `ground_truth.csv`, `sections.jsonl` und
