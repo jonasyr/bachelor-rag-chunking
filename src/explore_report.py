@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from itertools import combinations
 from pathlib import Path
 
@@ -22,12 +23,12 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib import patheffects  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.ticker import FixedLocator, MultipleLocator, NullLocator  # noqa: E402
 
 import report_tables  # noqa: E402
-from config import (  # noqa: E402
+from config import (  # noqa: E402  # noqa: E402
     ANALYSIS_ALPHA,
     ANALYSIS_BOOTSTRAP_REPS,
     ANALYSIS_CI_LEVEL,
@@ -47,11 +48,16 @@ from config import (  # noqa: E402
     EXPLORE_TOST_MARGINS,
     FIGURE_COLORS,
     FIGURE_CONTROL_DASH,
+    FIGURE_DIFF_BASE_CM,
+    FIGURE_DIFF_GROUP_GAP,
+    FIGURE_DIFF_LABEL_ROOM,
+    FIGURE_DIFF_LIMIT,
+    FIGURE_DIFF_ROW_CM,
+    FIGURE_DIFF_VALUE_HALO,
     FIGURE_EXPLORE_AXIS_DECIMALS,
     FIGURE_EXPLORE_BAR_EDGE_WIDTH,
     FIGURE_EXPLORE_BAR_HEIGHT,
     FIGURE_EXPLORE_DIFF_MARKER,
-    FIGURE_EXPLORE_DIFF_PAD,
     FIGURE_EXPLORE_DIFF_TICK,
     FIGURE_EXPLORE_FOREST_TOP_PAD,
     FIGURE_EXPLORE_KNOCKOUT,
@@ -67,33 +73,26 @@ from config import (  # noqa: E402
     FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET,
     FIGURE_EXPLORE_REFERENCE_WIDTH,
     FIGURE_EXPLORE_ROW_PAD,
+    FIGURE_EXPLORE_TOP_LEGEND_GAP,
     FIGURE_EXPLORE_TOP_LEGEND_LOC,
     FIGURE_EXPLORE_TOP_LEGEND_PAD,
     FIGURE_EXPLORE_UNIT_TICK,
     FIGURE_EXPLORE_VALUE_LABEL_OFFSET,
-    FIGURE_EXPLORE_VALUE_LABEL_PAD,
     FIGURE_EXPLORE_ZERO_WIDTH,
     FIGURE_GRID,
     FIGURE_INK,
     FIGURE_LINE_WIDTH,
     FIGURE_MARKER_SIZE,
     FIGURE_MARKERS,
+    FIGURE_MODEL_DATE,
     FIGURE_MUTED,
     FIGURE_STRESS_CELL_DECIMALS,
     FIGURE_STRESS_CELL_GAP,
     FIGURE_STRESS_COLORBAR,
-    FIGURE_STRESS_DODGE,
-    FIGURE_STRESS_GENERATOR_STYLE,
     FIGURE_STRESS_HEAT_HEIGHT_CM,
-    FIGURE_STRESS_HEAT_KNOCKOUT,
     FIGURE_STRESS_HEAT_STEP,
-    FIGURE_STRESS_K_PAD,
-    FIGURE_STRESS_LEGEND_COLUMNS,
+    FIGURE_STRESS_HEAT_TICK,
     FIGURE_STRESS_MARKER_EDGE,
-    FIGURE_STRESS_NO_LINE,
-    FIGURE_STRESS_W_DECIMALS,
-    FIGURE_STRESS_W_HEADROOM,
-    FIGURE_STRESS_W_TICK,
     JSON_DECIMALS,
     LLM_RATER_MODEL,
     RELEVANCE_MIN_OVERLAP,
@@ -121,7 +120,16 @@ from explore_stats import (  # noqa: E402
     win_loss,
 )
 from relevance import is_relevant  # noqa: E402
-from report_figures import CM, SEQUENTIAL, WIDTH, _de_axis, _save, _style, _ygrid  # noqa: E402
+from report_figures import (  # noqa: E402
+    CM,
+    SEQUENTIAL,
+    WIDTH,
+    _de_axis,
+    _save,
+    _style,
+    _ygrid,
+    digit_color,
+)
 from report_tables import DASH, MINUS, fmt_de, fmt_p, latex_table  # noqa: E402
 from stats import friedman, holm, mean_diff_ci  # noqa: E402
 
@@ -621,57 +629,81 @@ def _pair_label(a: str, b: str) -> str:
     return f"{a} {MINUS} {b}"
 
 
-def _equivalence(block: dict, path: Path) -> Path:
-    """Forest plot: mean paired difference with its TOST interval per pair, inner margin as a
-    band, outer margin dotted, both labelled directly; one panel per score set, side by side."""
-    sets = list(block["answers"])
+def short_model(name: str) -> str:
+    """A model name without its snapshot date (``gpt-4o-mini-2024-07-18`` -> ``gpt-4o-mini``):
+    figures name the model, captions and tables keep the snapshot."""
+    return re.sub(FIGURE_MODEL_DATE, "", name)
+
+
+def diff_frame(ax, top: float, bottom: float, level: str, margins: bool = True) -> None:
+    """The common frame of the paired-difference figures: x from -FIGURE_DIFF_LIMIT to +limit
+    (one range for all, so they compare by eye), the inner equivalence margin as a grey band and
+    the outer one dotted, each labelled at the bottom, a zero line, rows from ``top`` down to
+    ``bottom`` (data units), the interval level on the x label."""
     inner, outer = min(EXPLORE_TOST_MARGINS), max(EXPLORE_TOST_MARGINS)
-    level = fmt_de(100 * EXPLORE_TOST_LEVEL, EXPLORE_LEVEL_DECIMALS)
-    height = FIGURE_EXPLORE_PANEL_HEIGHT_CM * CM
-    fig, axes = plt.subplots(1, len(sets), sharey=True, figsize=(WIDTH, height), squeeze=False)
-    limit = outer + FIGURE_EXPLORE_DIFF_PAD
-    bottom = len(PAIRS) - FIGURE_EXPLORE_MARGIN_LABEL_ROOM  # room for the margin labels
-    gap, rise = FIGURE_EXPLORE_MARGIN_LABEL_GAP
-    for ax, name in zip(axes[0], sets, strict=True):
+    if margins:
         ax.axvspan(-inner, inner, color=FIGURE_GRID, linewidth=0, zorder=0)
         for m in (-outer, outer):
             ax.axvline(m, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
                        linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1)  # fmt: skip
-        ax.axvline(0, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_ZERO_WIDTH, zorder=1)
-        ax.text(inner - gap, bottom - rise, f"Grenze {_margin(inner)}", ha="right",
-                va="bottom", color=FIGURE_MUTED)  # fmt: skip
+        gap, rise = FIGURE_EXPLORE_MARGIN_LABEL_GAP
+        ax.text(inner - gap, bottom - rise, f"Grenze {_margin(inner)}", ha="right", va="bottom",
+                color=FIGURE_MUTED)  # fmt: skip
         ax.text(outer + gap, bottom - rise, _margin(outer), ha="left", va="bottom",
                 color=FIGURE_MUTED)  # fmt: skip
+    ax.axvline(0, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_ZERO_WIDTH, zorder=1)
+    ax.set_xlim(-FIGURE_DIFF_LIMIT, FIGURE_DIFF_LIMIT)
+    ax.xaxis.set_major_locator(MultipleLocator(FIGURE_EXPLORE_DIFF_TICK))
+    _de_axis(ax.xaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
+    ax.set_ylim(bottom, top)
+    ax.set_xlabel(f"Differenz mit {level}-%-Intervall (Punkte)")
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)  # the rows are categories, the zero line anchors
+
+
+def diff_row(ax, y: float, entry: dict | None, style: dict | None = None,
+             label: bool = True) -> None:  # fmt: skip
+    """One paired difference at row ``y``: its interval as a line, the mean as a marker (ink and
+    filled unless ``style`` says otherwise: color, marker, fill), the mean's value above it with
+    a halo in the background colour, so the zero line or the band edge never crosses a digit. A
+    missing entry (or interval) draws a dash at zero."""
+    if entry is None or entry.get("low") is None or entry.get("mean_diff") is None:
+        ax.text(0, y, MISSING_MARK, ha="center", va="center", color=FIGURE_MUTED)
+        return
+    base = {"color": FIGURE_INK, "marker": FIGURE_EXPLORE_DIFF_MARKER, "fill": None}
+    style = base | (style or {})
+    color = style["color"]
+    edge = FIGURE_STRESS_MARKER_EDGE if style["fill"] else FIGURE_EXPLORE_MARKER_EDGE_WIDTH
+    ax.plot([entry["low"], entry["high"]], [y, y], color=color, linewidth=FIGURE_LINE_WIDTH,
+            solid_capstyle="butt", zorder=3)  # fmt: skip
+    ax.plot([entry["mean_diff"]], [y], marker=style["marker"], markersize=FIGURE_MARKER_SIZE,
+            color=color, markerfacecolor=style["fill"] or color,
+            markeredgecolor=color if style["fill"] else FIGURE_EXPLORE_KNOCKOUT,
+            markeredgewidth=edge,
+            zorder=4)  # fmt: skip
+    if label:
+        inside = abs(entry["mean_diff"]) < min(EXPLORE_TOST_MARGINS)
+        halo = FIGURE_GRID if inside else "white"
+        ax.annotate(_f(entry["mean_diff"]), (entry["mean_diff"], y),
+                    xytext=FIGURE_EXPLORE_VALUE_LABEL_OFFSET, textcoords="offset points",
+                    ha="center", va="bottom", zorder=5,
+                    path_effects=[patheffects.withStroke(linewidth=FIGURE_DIFF_VALUE_HALO,
+                                                         foreground=halo)])  # fmt: skip
+
+
+def _equivalence(block: dict, path: Path) -> Path:
+    """Forest plot: mean paired difference with its TOST interval per pair, in the common frame
+    of the difference figures (`diff_frame`); one panel per score set, side by side."""
+    sets = list(block["answers"])
+    level = fmt_de(100 * EXPLORE_TOST_LEVEL, EXPLORE_LEVEL_DECIMALS)
+    height = FIGURE_EXPLORE_PANEL_HEIGHT_CM * CM
+    fig, axes = plt.subplots(1, len(sets), sharey=True, figsize=(WIDTH, height), squeeze=False)
+    bottom = len(PAIRS) - FIGURE_EXPLORE_MARGIN_LABEL_ROOM  # room for the margin labels
+    for ax, name in zip(axes[0], sets, strict=True):
+        diff_frame(ax, -FIGURE_EXPLORE_FOREST_TOP_PAD, bottom, level)
         for y, (a, b) in enumerate(PAIRS):
-            t = block["answers"][name]["pairs"][pair_key(a, b)]["tost"]
-            ax.plot([t["low"], t["high"]], [y, y], color=FIGURE_INK, linewidth=FIGURE_LINE_WIDTH,
-                    solid_capstyle="butt", zorder=3)  # fmt: skip
-            ax.plot([t["mean_diff"]], [y], marker=FIGURE_EXPLORE_DIFF_MARKER,
-                    markersize=FIGURE_MARKER_SIZE, color=FIGURE_INK,
-                    markeredgecolor=FIGURE_EXPLORE_KNOCKOUT,
-                    markeredgewidth=FIGURE_EXPLORE_MARKER_EDGE_WIDTH, zorder=4)  # fmt: skip
-            # the label box in the band's colour keeps the zero line from crossing the digits
-            ax.annotate(
-                f"{_f(t['mean_diff'])} [{_f(t['low'])}; {_f(t['high'])}]",
-                (t["mean_diff"], y),
-                xytext=FIGURE_EXPLORE_VALUE_LABEL_OFFSET,
-                textcoords="offset points",
-                ha="center",
-                va="bottom",
-                bbox={
-                    "boxstyle": f"square,pad={FIGURE_EXPLORE_VALUE_LABEL_PAD}",
-                    "facecolor": FIGURE_GRID,
-                    "edgecolor": "none",
-                },
-            )
-        ax.set_xlim(-limit, limit)
-        ax.xaxis.set_major_locator(MultipleLocator(FIGURE_EXPLORE_DIFF_TICK))
-        _de_axis(ax.xaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
-        ax.set_ylim(bottom, -FIGURE_EXPLORE_FOREST_TOP_PAD)
+            diff_row(ax, y, block["answers"][name]["pairs"][pair_key(a, b)]["tost"])
         ax.set_title(SCORE_SET_SHORT[name], loc="left", fontsize=plt.rcParams["font.size"])
-        ax.set_xlabel(f"Differenz mit {level}-%-Intervall (Punkte)")
-        ax.tick_params(axis="y", length=0)
-        ax.spines["left"].set_visible(False)  # the pairs are categories, the zero line anchors
     axes[0][0].set_yticks(range(len(PAIRS)), [_pair_label(a, b) for a, b in PAIRS])
     _mark_explorative(axes[0][-1])
     return _save(fig, path)
@@ -718,7 +750,7 @@ def _winloss(block: dict, path: Path) -> Path:
     handles = [Patch(color=FIGURE_COLORS[s], label=f"{s} besser") for s in STRATEGY_IDS]
     handles.append(Patch(color=FIGURE_GRID, label="Gleichstand"))
     fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
-               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
+               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_GAP,
                borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
     return _save(fig, path)
 
@@ -1137,92 +1169,96 @@ def _stress_heatmap(block: dict, path: Path) -> Path:
                 ax.text(j + 0.5, i + 0.5, MISSING_MARK, ha="center", va="center",
                         color=FIGURE_MUTED)  # fmt: skip
                 continue
-            share = (v - low) / (high - low)
-            ink = FIGURE_EXPLORE_KNOCKOUT if share > FIGURE_STRESS_HEAT_KNOCKOUT else FIGURE_INK
+            ink = digit_color(SEQUENTIAL((v - low) / (high - low)))  # WCAG, never a fixed cut
             ax.text(j + 0.5, i + 0.5, fmt_de(v, FIGURE_STRESS_CELL_DECIMALS), ha="center",
                     va="center", color=ink)  # fmt: skip
         ax.set_xticks(np.arange(cols) + 0.5, [_k_label(block, g, k) for k in ks])
-        ax.set_title(block["generators"][g], loc="left", fontsize=plt.rcParams["font.size"])
+        ax.set_title(short_model(block["generators"][g]), loc="left",
+                     fontsize=plt.rcParams["font.size"])  # fmt: skip
     axes[0].set_yticks(np.arange(len(STRATEGY_IDS)) + 0.5, list(STRATEGY_IDS))
     _mark_explorative(axes[-1])
     assert mesh is not None  # one panel per generator, at least one
     bar = fig.colorbar(mesh, ax=axes, **FIGURE_STRESS_COLORBAR)
-    bar.set_label(f"Gesamtwert (Mittel, Skala 0 bis {RUBRIC_MAX_SCORE})")
+    bar.set_label("Gesamtwert (Mittel)")  # the scale 0-2 is in the caption: 5 cm are short
     bar.outline.set_visible(False)
-    bar.ax.yaxis.set_major_locator(MultipleLocator(FIGURE_STRESS_HEAT_STEP))
+    bar.ax.yaxis.set_major_locator(MultipleLocator(FIGURE_STRESS_HEAT_TICK))
     _de_axis(bar.ax.yaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
     return _save(fig, path)
 
 
-def _stress_effect(block: dict, path: Path) -> Path:
-    """Kendall's W over C1-C3 per condition against k, one line per generator (ink and grey with
-    their own dash and marker, named in the legend only: end labels collided where both lines
-    meet); a filled marker: p below
-    ANALYSIS_ALPHA (uncorrected), hollow: not. A missing cell breaks the line. Each generator
-    is shifted by its FIGURE_STRESS_DODGE (in k) so markers at one k never overlap; the ticks
-    stay at the k themselves."""
-    ks = block["ks"]
-    fig, ax = plt.subplots()
-    top = 0.0
+def stress_effect_rows(block: dict) -> dict[str, list[tuple[str, int, dict | None]]]:
+    """generator -> [(pair key, k, the condition's stored interval or None)], pairs in PAIRS
+    order, k ascending: the rows of the stress effect figure."""
+    out = {}
     for g in block["generators"]:
-        style = FIGURE_STRESS_GENERATOR_STYLE[g]
-        ws = [block["effect"][g][k] for k in ks]
-        xs = [k + FIGURE_STRESS_DODGE[g] for k in ks]
-        ax.plot(xs, [np.nan if w is None else w for w in ws], color=style["color"],
-                linestyle=style["linestyle"], linewidth=FIGURE_LINE_WIDTH, zorder=2)  # fmt: skip
-        for k, x, w in zip(ks, xs, ws, strict=True):
-            if w is None:
-                continue
-            top = max(top, w)
-            p = block["conditions"][_cell_name(g, k)]["friedman"].get("p")
-            filled = p is not None and p < ANALYSIS_ALPHA
-            ax.plot(
-                [x],
-                [w],
-                marker=style["marker"],
-                markersize=FIGURE_MARKER_SIZE,
-                color=style["color"],
-                markerfacecolor=style["color"] if filled else FIGURE_EXPLORE_KNOCKOUT,
-                markeredgecolor=style["color"],
-                markeredgewidth=FIGURE_STRESS_MARKER_EDGE,
-                zorder=3,
-                clip_on=False,  # a W of 0 sits on the axis: drawn whole
-            )
-    ax.axvline(TOP_K, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
-               linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1)  # fmt: skip
-    step = FIGURE_STRESS_W_TICK
-    ax.set_ylim(0, (math.floor(top / step + FIGURE_STRESS_W_HEADROOM) + 1) * step)
-    ax.yaxis.set_major_locator(MultipleLocator(step))
-    _de_axis(ax.yaxis, FIGURE_STRESS_W_DECIMALS)
-    _ygrid(ax)
-    left, right = FIGURE_STRESS_K_PAD
-    ax.set_xlim(ks[0] - left, ks[-1] + right)
-    ax.set_xticks(ks, [str(k) for k in ks])
-    ax.set_xlabel(f"k (Zahl der Chunks im Kontext; k = {TOP_K}: Hauptlauf)")
-    ax.set_ylabel("Kendalls W über C1 bis C3")
-    _mark_explorative(ax)
-    alpha = fmt_de(ANALYSIS_ALPHA, EXPLORE_PARAM_DECIMALS)
-    handles = [
-        Line2D([], [], color=s["color"], linestyle=s["linestyle"], marker=s["marker"],
-               linewidth=FIGURE_LINE_WIDTH, markersize=FIGURE_MARKER_SIZE, label=model)
-        for s, model in ((FIGURE_STRESS_GENERATOR_STYLE[g], m)
-                         for g, m in block["generators"].items())
-    ]  # fmt: skip
-    point = FIGURE_STRESS_GENERATOR_STYLE["luna"]
-    for face, label in (
-        (FIGURE_INK, f"p < {alpha} (unkorrigiert)"),
-        (FIGURE_EXPLORE_KNOCKOUT, f"p ≥ {alpha}"),
-    ):
-        handles.append(Line2D([], [], color=FIGURE_INK, linestyle=FIGURE_STRESS_NO_LINE,
-                              marker=point["marker"], markersize=FIGURE_MARKER_SIZE,
-                              markerfacecolor=face, markeredgewidth=FIGURE_STRESS_MARKER_EDGE,
-                              label=label))  # fmt: skip
-    # above the panel, flush with the top edge (as the win/loss figure): never over a point; in
-    # two rows (generators | marker fill) so it stays narrower than the panel
-    fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC,
-               ncols=FIGURE_STRESS_LEGEND_COLUMNS,
-               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
-               borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
+        rows = []
+        for a, b in PAIRS:
+            for k in block["ks"]:
+                c = block["conditions"].get(_cell_name(g, k)) or {"missing": True}
+                key = pair_key(a, b)
+                rows.append((key, k, None if c.get("missing") else c["pairs"][key]))
+        out[g] = rows
+    return out
+
+
+def forest_layout(groups: list[tuple[str, list[str]]]) -> tuple[list[float], list, float]:
+    """Rows of a grouped forest plot: per group a heading row, then its rows, groups apart by
+    FIGURE_DIFF_GROUP_GAP. Returns the y of every row in order (headings included), their
+    labels as (text, is_heading) and the bottom edge, FIGURE_DIFF_LABEL_ROOM below the last row
+    (the margin labels get a row of their own). Rows sit one unit apart: too close for a value
+    above each mean, so grouped forests leave the values to their tables."""
+    ys, labels, y = [], [], 0.0
+    for i, (heading, rows) in enumerate(groups):
+        if i:
+            y += FIGURE_DIFF_GROUP_GAP
+        ys.append(y)
+        labels.append((heading, True))
+        for row in rows:
+            y += 1
+            ys.append(y)
+            labels.append((row, False))
+        y += 1
+    return ys, labels, y - 1 + FIGURE_DIFF_LABEL_ROOM
+
+
+def forest_ticks(ax, ys: list[float], labels: list) -> None:
+    """The row labels of `forest_layout`: headings in italics (as the class figures)."""
+    ax.set_yticks(ys, [text for text, _ in labels])
+    for tick, (_, heading) in zip(ax.get_yticklabels(), labels, strict=True):
+        if heading:
+            tick.set_fontstyle("italic")
+
+
+def forest_height(rows: int, groups: int) -> float:
+    """Figure height (inches) of a grouped forest plot with this many rows (headings included):
+    every row, the gaps between groups and the room of the margin labels at the same row height."""
+    units = rows + (groups - 1) * FIGURE_DIFF_GROUP_GAP + FIGURE_DIFF_LABEL_ROOM
+    return (FIGURE_DIFF_BASE_CM + units * FIGURE_DIFF_ROW_CM) * CM
+
+
+def _stress_effect(block: dict, path: Path) -> Path:
+    """Paired differences of the answer total per strategy pair and k with the stored interval,
+    one panel per generator, in the common frame of the difference figures (equivalence margins
+    for orientation; the stress test has no equivalence test of its own). A missing cell is a
+    dash. Replaces Kendall's W (30.11.2026): differences in points read on the scale of the
+    thesis, W near zero said nothing a reader could place."""
+    rows = stress_effect_rows(block)
+    level = fmt_de(100 * block["ci_level"], EXPLORE_LEVEL_DECIMALS)
+    # "k = 5" alone: only one generator's k = 5 is the main run, the rows are shared (caption)
+    groups = [(_pair_label(a, b), [f"k = {k}" for k in block["ks"]]) for a, b in PAIRS]
+    ys, labels, bottom = forest_layout(groups)
+    fig, grid = plt.subplots(1, len(rows), sharey=True, squeeze=False,
+                             figsize=(WIDTH, forest_height(len(ys), len(groups))))  # fmt: skip
+    axes = list(grid[0])
+    value_ys = [y for y, (_, heading) in zip(ys, labels, strict=True) if not heading]
+    for ax, (g, entries) in zip(axes, rows.items(), strict=True):
+        diff_frame(ax, -FIGURE_EXPLORE_ROW_PAD, bottom, level)
+        for y, (_, _, entry) in zip(value_ys, entries, strict=True):
+            diff_row(ax, y, entry, label=False)
+        ax.set_title(short_model(block["generators"][g]), loc="left",
+                     fontsize=plt.rcParams["font.size"])  # fmt: skip
+    forest_ticks(axes[0], ys, labels)
+    _mark_explorative(axes[-1])
     return _save(fig, path)
 
 

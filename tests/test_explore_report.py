@@ -846,3 +846,21 @@ def test_smallest_margin_shown_agrees_with_every_verdict(smallest):
     for m in (0.2, 0.25, 0.11, 0.18):
         assert (value < m) == (smallest < m), (smallest, shown, m)
     assert abs(value - smallest) < 0.001
+
+
+def test_stress_effect_rows_are_the_stored_pair_differences(tmp_path):
+    """The stress effect figure draws, per generator, each pair at every k (ascending) with the
+    interval stored in the condition; a missing cell is a row without a value."""
+    block, *_ = _analyse(tmp_path)
+    block["conditions"]["mini-k3"] = {"missing": True}
+    rows = explore_report.stress_effect_rows(block)
+    assert list(rows) == list(block["generators"])
+    expected_keys = [(f"{a}-{b}", k) for a, b in explore_report.PAIRS for k in block["ks"]]
+    for g, entries in rows.items():
+        assert [(p, k) for p, k, _ in entries] == expected_keys
+        for pair, k, value in entries:
+            if g == "mini" and k == 3:
+                assert value is None
+            else:
+                assert value == block["conditions"][f"{g}-k{k}"]["pairs"][pair]
+    write_stress_figures(block, tmp_path / "fig", [])  # a missing cell never crashes the figure

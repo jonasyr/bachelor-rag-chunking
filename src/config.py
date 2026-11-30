@@ -533,42 +533,35 @@ FIGURE_EXPLORE_AXIS_DECIMALS = 1  # decimals of the tick labels of the explorato
 FIGURE_EXPLORE_LEGEND_LOC = "lower right"  # legend of the line figures (Recall@k, budget)
 FIGURE_EXPLORE_LEGEND_COLUMNS = 2  # columns of that legend
 FIGURE_EXPLORE_DIFF_TICK = 0.1  # x tick step of the equivalence figure (points)
-FIGURE_EXPLORE_DIFF_PAD = 0.1  # x axis reaches this far beyond the outer margin (points)
 FIGURE_EXPLORE_MARGIN_LABEL_ROOM = 0.15  # rows of room below the last pair for the margin labels
 FIGURE_EXPLORE_MARGIN_LABEL_GAP = (0.005, 0.05)  # margin labels: x gap to the margin (points), rise
 FIGURE_EXPLORE_FOREST_TOP_PAD = 0.6  # rows of room above the first pair of the equivalence figure
 FIGURE_EXPLORE_DIFF_MARKER = "o"  # marker of the mean difference
 FIGURE_EXPLORE_VALUE_LABEL_OFFSET = (0, 5)  # difference and interval label above its marker
-FIGURE_EXPLORE_VALUE_LABEL_PAD = 0.1  # padding of that label's box (fraction of the font size)
 FIGURE_EXPLORE_BAR_HEIGHT = 0.62  # bar height of the win/loss figure (rows)
 FIGURE_EXPLORE_BAR_EDGE_WIDTH = 1.0  # white separator between its segments
 FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last bar
 FIGURE_EXPLORE_MIN_LABELLED_COUNT = 2  # narrower segments (fewer questions) get no digit
 FIGURE_EXPLORE_TOP_LEGEND_LOC = "outside upper center"  # win/loss legend above the panels
-FIGURE_EXPLORE_TOP_LEGEND_PAD = 0  # its border and axes padding: flush with the top edge (IU 6 pt)
+FIGURE_EXPLORE_TOP_LEGEND_PAD = 0.5  # its border padding (font sizes): patches whole, titles clear
+FIGURE_EXPLORE_TOP_LEGEND_GAP = 0  # legend -> axes padding of the outside layout (font sizes)
 # Layout of the stress-test figures (D52, explore_report.write_stress_figures)
 FIGURE_STRESS_HEAT_HEIGHT_CM = 5.0  # heatmap: one panel per generator, rows C1-C3, columns k
 FIGURE_STRESS_HEAT_STEP = 0.1  # its colour range: data range rounded outward to this (points)
-FIGURE_STRESS_HEAT_KNOCKOUT = 0.6  # share of that range above which a cell's digits are white
+FIGURE_STRESS_HEAT_TICK = 0.2  # tick step of its colour bar (points)
 FIGURE_STRESS_CELL_GAP = 1.5  # white gap between heatmap cells (points)
 FIGURE_STRESS_CELL_DECIMALS = 2  # decimals of the value in each cell
 FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour bar of the heatmap
-FIGURE_STRESS_W_TICK = 0.05  # y tick step of the effect figure (Kendall's W)
-FIGURE_STRESS_W_DECIMALS = 2  # decimals of its tick labels
-FIGURE_STRESS_W_HEADROOM = 0.5  # at least this share of a tick step stays free above the largest W
-FIGURE_STRESS_K_PAD = (0.4, 0.4)  # effect figure: x room left of the first and right of the last k
 FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
 FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
-# effect figure: horizontal offset of each generator's line and points (in k), so the two
-# generators' markers at one k never cover each other
-FIGURE_STRESS_DODGE = {"luna": -0.1, "mini": 0.1}
-FIGURE_STRESS_LEGEND_COLUMNS = 2  # its legend above the panel: generators | filled/hollow marker
-# one line per generator: the strategy hues stay reserved for C1-C3, so ink and grey with their own
-# dash and marker carry the generator, plus a direct label at the line's end
-FIGURE_STRESS_GENERATOR_STYLE = {
-    "luna": {"color": FIGURE_INK, "linestyle": "-", "marker": "o"},
-    "mini": {"color": FIGURE_MUTED, "linestyle": (0, (6, 2)), "marker": "s"},
-}
+# paired-difference (forest) figures: equivalence, stress effect, noise, judges, C3tok (30.11.2026)
+FIGURE_DIFF_LIMIT = 0.35  # one x range +-this for all of them (points), so they compare by eye
+FIGURE_DIFF_VALUE_HALO = 2.5  # stroke (points) in the background colour behind a mean's label
+FIGURE_DIFF_ROW_CM = 0.42  # height per row of the grouped forest figures (stress, noise, judges)
+FIGURE_DIFF_BASE_CM = 2.0  # their height beyond the rows: titles, x axis, margin labels
+FIGURE_DIFF_GROUP_GAP = 0.5  # rows of white between two groups (strategy pairs)
+FIGURE_DIFF_LABEL_ROOM = 1.5  # rows below the last row of a grouped forest: the margin labels
+FIGURE_MODEL_DATE = r"-\d{4}-\d{2}-\d{2}$"  # snapshot date dropped from model names in figures
 # Layout of the question-class figures (ADR 0052, add. 30.11.2026, explore_classes_report)
 # heatmap: diverging per panel, compared strategy's colour (C3 behind) - neutral middle (0) - C3's
 # colour (C3 ahead), symmetric; beyond +-limit the colour clips (the digits stay exact). 0.4
