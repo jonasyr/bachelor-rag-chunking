@@ -745,3 +745,89 @@ def test_load_non_hybrid_unchanged(llm):
     data = load(llm, main=False)
     assert data.scores_llm is None and data.human_questions is None
     assert "rater" not in data.scores.columns
+
+
+# ---------------------------------------------------------------- check rows per answer
+
+
+def _key(paths, tmp_path):
+    from evaluate_answers import KEY_HEADER
+
+    key_file = tmp_path / "scoring_key.csv"
+    write_csv(
+        key_file, KEY_HEADER,
+        [{"code": c, "question_id": c[:4], "strategy": STRATEGIES["ABC".index(c[-1])]}
+         for c in R2_CODES],
+    )  # fmt: skip
+    return paths | {"scoring_key_file": key_file}
+
+
+def test_checks_are_unblinded_with_all_fields(paths, tmp_path):
+    answers = {(q, s): "yes" for q in QIDS for s in STRATEGIES}
+    answers[("Q002", "C3")] = "no"
+    _blinded(paths, tmp_path, answers)
+    data = load(paths, main=False)
+    assert set(data.checks) == set(answers)
+    row = data.checks[("Q002", "C3")]
+    assert row["answers_question"] == "no" and row["points"] == ["covered"]
+    assert row["direct"] == "no" and row["rules_version"] == "1"
+    assert data.checks_llm is None  # no LLM rating in this set
+
+
+def test_checks_keep_empty_points_empty(paths, tmp_path):
+    _blinded(paths, tmp_path, {(q, s): "yes" for q in QIDS for s in STRATEGIES})
+    from scoring_rules import CHECKS_HEADER
+
+    rows = read_csv(paths["scoring_checks_file"], CHECKS_HEADER)
+    write_csv(paths["scoring_checks_file"], CHECKS_HEADER, [r | {"points": ""} for r in rows])
+    assert {r["points"] == [] for r in load(paths, main=False).checks.values()} == {True}
+
+
+def test_checks_absent_add_no_second_note(paths, tmp_path):
+    paths["scoring_checks_file"] = tmp_path / "scoring_checks.csv"
+    paths["scoring_key_file"] = tmp_path / "scoring_key.csv"
+    data = load(paths, main=False)
+    assert data.checks is None and data.checks_llm is None
+    assert len([n for n in data.notes if "scoring_checks.csv" in n]) == 1
+
+
+def test_checks_of_a_hybrid_run_mix_both_raters(hybrid):
+    data = load(hybrid, main=False)
+    assert len(data.checks) == 6
+    assert {data.checks[("Q001", s)]["direct"] for s in STRATEGIES} == {"yes"}  # Jonas
+    assert {data.checks[("Q002", s)]["direct"] for s in STRATEGIES} == {"no"}  # the LLM
+    assert data.checks[("Q002", "C2")]["code"] == "Q002-B"
+    assert data.checks[("Q001", "C1")]["points"] == ["covered", "missing"]
+
+
+def test_checks_llm_cover_every_answer_of_a_hybrid_run(hybrid):
+    data = load(hybrid, main=False)
+    assert set(data.checks_llm) == {(q, s) for q in QIDS for s in STRATEGIES}
+    assert {r["direct"] for r in data.checks_llm.values()} == {"no"}
+    assert data.checks_llm[("Q001", "C3")]["code"] == "Q001-C"
+
+
+def test_answers_question_derives_from_the_mixed_checks(hybrid):
+    data = load(hybrid, main=False)
+    assert data.answers_question == {
+        k: {"yes": 1, "no": 0}[r["answers_question"]] for k, r in data.checks.items()
+    }
+
+
+def test_checks_llm_of_a_cross_check_use_the_same_key(llm, tmp_path):
+    data = load(_key(llm, tmp_path), main=False)
+    assert len(data.checks_llm) == 6 and len(data.checks) == 6
+    assert {r["direct"] for r in data.checks_llm.values()} == {"no"}
+    assert {r["direct"] for r in data.checks.values()} == {"yes"}
+
+
+def test_checks_llm_need_the_llm_rater_record(llm, tmp_path):
+    """Unchecked LLM files are not read: without its run record checks_llm stays None."""
+    runs = llm["generation_runs_file"]
+    lines = runs.read_text(encoding="utf-8").splitlines()
+    runs.write_text(
+        "".join(line + "\n" for line in lines if json.loads(line).get("step") != "llm_rater"),
+        encoding="utf-8",
+    )
+    data = load(_key(llm, tmp_path), main=False)
+    assert data.checks is not None and data.checks_llm is None
