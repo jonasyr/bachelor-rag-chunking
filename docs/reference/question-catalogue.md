@@ -2,7 +2,9 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Fragenkatalog erstellen](../how-to/build-the-question-catalogue.md), [Datenformate](data-formats.md#fragen-und-ground-truth), [ADR 0029](../adr/0029-fragetypen-und-konstruktionsklassen.md)*
 
-Stand: 22.10.2026.
+Stand: 30.11.2026. **Eingefroren am 16.11.2026** (`data/evaluation/catalogue_freeze.json`): 48 Fragen, Quoten wie
+unten erfüllt, Closed-Book-Prüfung 35 retrieval-abhängig, 13 bekannt
+([ADR 0030](../adr/0030-einfrieren-des-fragenkatalogs.md)).
 
 Praktischer Schreibleitfaden mit Checkliste (englisch): [Question writing guide](question-writing-guide.md).
 
@@ -18,7 +20,7 @@ Praktischer Schreibleitfaden mit Checkliste (englisch): [Question writing guide]
 | Vergleichend | `comparative` | 6 | What is the difference between … and …? |
 | Einschränkung/Fehler | `limitation` | 6 | What happens if …? |
 
-Die Platzhalter zeigen nur die Form (echte Beispiele: [Backlog](../plan.md#backlog), Punkt 5).
+Die Platzhalter zeigen nur die Form (echte Beispiele: [Backlog](../plan.md#backlog), Punkt 4).
 
 **Konstruktionsklassen (`difficulty`, je 12 Fragen):**
 

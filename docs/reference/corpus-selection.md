@@ -224,15 +224,15 @@ sind bei 20 Fragen nicht unterscheidbar.
 
 ### Entscheidungsweg
 
-1. Pilot `data/pilot/hard` (Vue): Antwortqualität an der Obergrenze; ohne Retrieval 14 von 16 Pilotfragen
-   vollständig beantwortet (Beobachtung im Pilot, kein abgelegtes Artefakt; [ADR 0038](../adr/0038-korpus-e2e.md),
-   Kontext).
-2. Lückentext-Probe über 24 Dokumentationen: Vue und Angular bekannt, die neuen Projekte 20,2–50,4 % Lücke; die Wertung
-   wählte Enroute (Bericht an Jonas, 18.10.2026).
-3. Einwand: Enroute hat einen Maintainer und drei Commits; gesucht war ein ähnlich geeignetes, real genutztes Projekt.
-4. [Closed-Book-Fragen](#closed-book-fragen) für die Spitzengruppe und Vue, auf Wunsch für die Mail an den Betreuer
-   auch Angular: Vue 15/20, Angular 10/20, die neuen Projekte 0–3/20.
-5. Gewählt: e2e, Enroute bleibt Reserve; Begründung: [ADR 0038](../adr/0038-korpus-e2e.md).
+Erklärung: [Forschungsdesign](../explanation/research-design.md#korpus-begründung-der-wahl); Entscheidung:
+[ADR 0038](../adr/0038-korpus-e2e.md).
+
+| Schritt | Befund |
+|---|---|
+| Pilot `data/pilot/hard` (Vue) | ohne Retrieval 14 von 16 Pilotfragen vollständig beantwortet (Beobachtung im Pilot, kein abgelegtes Artefakt) |
+| Lückentext-Probe, 24 Dokumentationen (Bericht 18.10.2026) | Vue und Angular bekannt, neue Projekte 20,2–50,4 % Lücke; Rang 1 der Wertung: Enroute |
+| [Closed-Book-Fragen](#closed-book-fragen) (Spitzengruppe, Vue, Angular) | Vue 15/20, Angular 10/20 ohne Doku richtig, neue Projekte 0–3/20 |
+| Wahl | e2e, Enroute als Reserve |
 
 ### MDX-Probe (e2e)
 
@@ -349,12 +349,14 @@ Skripte in `scripts/corpus_probe/`, Daten in `config.CORPUS_PROBE_DIR` = `data/c
 
 `docs/`, `probes/`, `sources/` und `questions/*-sections.json` sind Zwischenstände (ganze Seiten oder Abschnitte) und
 nicht versioniert; die Dateien des Urteilslaufs (`questions/judge-input.json`, `judge-key.json`, `judge-output.json`)
-sind nicht abgelegt. Die Vue-Zeile liest `data/processed/documents.jsonl`; dort liegt seit
-[ADR 0038](../adr/0038-korpus-e2e.md) der e2e-Korpus, und ein Lauf unter dem Namen `vue` würde still e2e messen. Für
-die Vue-Zeile zuerst den Vue-Korpus neu erzeugen: Code-Stand `4115ffc` (pinnt `vuejs/docs` auf `40aa88a`), dort
-`snapshot.py`, `ingest.py`, `preprocess.py`. Ein Korpus neu messen:
-`scripts/corpus_probe/probe_corpus.sh <name>` (ruft die OpenAI-API; `--recorded` wiederholt die aufgezeichneten
-Proben statt eine neue Stichprobe zu ziehen), dann klassifizieren (ein Agent trägt mit dem Prompt oben `category` in
-`misses/<name>.json` ein) und
-`uv run python scripts/corpus_probe/summarise.py`. Closed-Book-Fragen: `question_probe.py sample NAME…`, Fragen
-schreiben lassen, `answer NAME…` (API), `blind BATCH NAME…`, urteilen lassen, `unblind`, `summary`.
+sind nicht abgelegt.
+
+| Skript | Zweck |
+|---|---|
+| `probe_corpus.sh NAME [--recorded]` | ein Korpus: Klon am gepinnten Commit, `to_docs.py`, `build_probes.py`, `run_probes.py` (ruft die OpenAI-API); `--recorded` baut die aufgezeichneten Proben statt einer neuen Stichprobe |
+| `summarise.py` | Stufen, Wertung und Rangfolgen der Gewichtungen → `summary.json` (nach der Klassifikation mit dem Prompt oben, eingetragen in `misses/<name>.json`) |
+| `question_probe.py sample\|answer\|blind\|unblind\|summary` | Closed-Book-Fragen: Abschnitte ziehen, beantworten (API), verblinden, entblinden, auswerten |
+
+Die Vue-Zeile liest `data/processed/documents.jsonl`; dort liegt seit [ADR 0038](../adr/0038-korpus-e2e.md) der
+e2e-Korpus, ein Lauf unter dem Namen `vue` misst daher e2e. Der Vue-Korpus entsteht nur auf dem Code-Stand `4115ffc`
+(pinnt `vuejs/docs` auf `40aa88a`) mit `snapshot.py`, `ingest.py` und `preprocess.py`.

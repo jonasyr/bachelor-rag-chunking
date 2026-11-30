@@ -9,6 +9,10 @@ ihnen läuft. Regeln, Werte und Quoten: [Fragenkatalog](../reference/question-ca
 [ADR 0027](../adr/0027-blinde-annotation.md); Einfrieren: [ADR 0030](../adr/0030-einfrieren-des-fragenkatalogs.md).
 Formate: [Datenartefakte und Formate](../reference/data-formats.md#fragen-und-ground-truth).
 
+Der Katalog des Hauptlaufs ist seit 16.11.2026 eingefroren
+([Experiment-Protokoll](../reference/experiment-record.md#fragenkatalog-eingefroren-16112026)); diese Anleitung gilt
+für einen neuen Katalog (nur nach neuem ADR).
+
 Voraussetzung: Snapshot, Ingest und Preprocessing sind gelaufen ([Korpus-Snapshot erstellen](create-corpus-snapshot.md)).
 
 ## Schritte
@@ -25,12 +29,9 @@ Voraussetzung: Snapshot, Ingest und Preprocessing sind gelaufen ([Korpus-Snapsho
    git commit -m "chore(data): Stichprobenplan des Fragenkatalogs gezogen"
    ```
 
-   Der Plan legt je Slot einen Ausgangsabschnitt und eine Konstruktionsklasse fest (je Bereich nach Tokenanteil,
-   [Korpus](../reference/corpus.md#bereiche)) und wird nie neu gezogen; der Editor ändert darin nur `status`,
-   `skip_reason` und `question_id` sowie bei einem Sprung `slot_id` und `class` der nachrückenden Reservezeile
-   ([Datenformate](../reference/data-formats.md#fragen-und-ground-truth)). Der Zug ist deterministisch: Ein neuer Plan unterscheidet sich nur bei geänderten
-   Parametern des Zugs ([Konfiguration](../reference/configuration.md#fragenkatalog)) oder geändertem Korpus, und
-   `catalogue.py check` meldet einen Plan, der nicht zu einem frischen Zug passt, als `ERROR`.
+   Was der Plan festlegt und was der Editor darin ändert:
+   [Datenformate](../reference/data-formats.md#fragen-und-ground-truth),
+   [ADR 0031](../adr/0031-stichprobenplan-und-ki-durchsicht.md).
 
 2. Den Editor starten (bindet an `localhost`; vom Handy über Tailscale Serve im eigenen Tailnet,
    `tailscale serve --bg --https=8501 http://127.0.0.1:8501`, ADR 0049):
@@ -111,9 +112,6 @@ Voraussetzung: Snapshot, Ingest und Preprocessing sind gelaufen ([Korpus-Snapsho
    git commit -m "chore(data): Fragenkatalog eingefroren"
    ```
 
-   Danach läuft `src/retrieve.py` auf dem Katalog; vorher bricht es ab. Ein späteres Ändern von `questions.csv` oder
-   `ground_truth.csv` oder ein inhaltlich geändertes `sections.jsonl` bzw. `documents.jsonl` lässt `retrieve.py` wieder
-   abbrechen; der Editor ist nach dem Einfrieren schreibgeschützt; ein erneutes Einfrieren braucht ein neues ADR.
-   Der Freeze-Datensatz hält auch die Regelversion der Bewertung (`config.RUBRIC_RULES_VERSION`); ändert sie sich
-   danach, brechen Scaffold und Summarise des Hauptlaufs ab, denn er wird nach den eingefrorenen Regeln bewertet
-   ([ADR 0035](../adr/0035-regelbasierte-bewertung.md), [ADR 0043](../adr/0043-praezisierung-direct-und-teilantworten.md)).
+   Weiter mit dem [Hauptlauf](run-the-experiment.md#hauptlauf-auf-einen-blick). Was der Freeze-Datensatz festhält und
+   welche Änderungen danach einen Abbruch auslösen: [ADR 0030](../adr/0030-einfrieren-des-fragenkatalogs.md),
+   [Datenformate](../reference/data-formats.md#fragen-und-ground-truth).

@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Korpus](corpus.md), [Datenformate](data-formats.md), [Vue-Historie](experiment-record-vue.md)*
 
-Stand: 29.11.2026. Gemessene Werte aller Läufe auf dem e2e-Korpus mit Datum; wird mit jedem Lauf fortgeschrieben und
+Stand: 30.11.2026. Gemessene Werte aller Läufe auf dem e2e-Korpus mit Datum; wird mit jedem Lauf fortgeschrieben und
 ist die Quelle für das Methodik- und Implementierungskapitel. Ausschnitt und Umfang des Korpus: [Korpus](corpus.md)
 ([ADR 0038](../adr/0038-korpus-e2e.md)); Parameter: [Konfiguration](configuration.md). Die abgeschlossenen Werte des
 Vue.js-Korpus (bis 18.10.2026) stehen in [Experiment-Protokoll: Vue.js](experiment-record-vue.md). Dateigrößen in
@@ -29,6 +29,9 @@ MB = 10⁶ Byte.
 | ChromaDB | 1.5.9 | 13.10.2026 |
 | tiktoken | 0.13.0 | 13.10.2026 |
 | `ragas` / `langchain-community` | 0.4.3 / 0.4.1 ([Pins](tooling.md#ragas-pins)) | 21.10.2026 |
+| Schwacher Generator (explorativ, [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) | `gpt-4o-mini-2024-07-18` (Modellobjekt erstellt 16.07.2024, 23:31:57 UTC), Temperatur 0, `seed` 20261129 | 30.11.2026 ([Stresstest](#explorativer-stresstest)) |
+| Zweiter Richter (explorativ, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)) | `gpt-4.1-2025-04-14` (Modellobjekt erstellt 10.04.2025, 20:09:06 UTC) | 30.11.2026 ([Robustheitsläufe](#robustheitsläufe-30112026)) |
+| Kleines Embedding-Modell (explorativ, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)) | `text-embedding-3-small` (Modellobjekt erstellt 22.01.2024, 18:43:17 UTC) | 30.11.2026 ([Robustheitsläufe](#robustheitsläufe-30112026)) |
 
 Die Pakete dieser Tabelle und `scipy` sind in `pyproject.toml` exakt gepinnt (`==`); die übrigen haben dort nur
 Untergrenzen (`>=`). Alle installierten Stände hält `uv.lock` fest.
@@ -208,6 +211,7 @@ wie bei `luna-*` (ADR 0052).
 |---|---|
 | Ausgaben gesamt | 17,28 USD (Generierung 0,17, Bewertung 3,64, RAGAS 13,48), unter dem Budget von 30 USD und unter der Schätzung |
 | Auswertung | 30.11.2026, Commit `e04d177` (`explore.py --mode analyse`); `stress.notes` leer |
+| Gesamtwert C1–C3, Friedman je Bedingung | p 0,871 (`luna-k1`), 0,815 (`luna-k3`), 0,736 (`mini-k1`), 0,187 (`mini-k3`), 0,215 (`mini-k5`); Holm über sechs Zellen mit `luna-k5` (p 0,220) überall 1,0. RAGAS: kleinstes p 0,030 (Response Relevancy, `mini-k1`, Holm 0,179) |
 
 Abweichungen vom Ablauf:
 
@@ -267,7 +271,33 @@ nach unbrauchbarer Antwort.
 | Zweiter Richter `gpt-4.1-2025-04-14`, Mittel C1/C2/C3 | 1,754 / 1,771 / 1,738 (Richter 1: 1,700 / 1,742 / 1,779); C3 − C1 −0,017 [−0,100; 0,063] (Richter 1 +0,079, Mensch +0,050) |
 | Zweiter Richter, Übereinstimmung | Korrektheit AC 0,93 mit Richter 1 und mit Jonas; Kernpunkte AC 0,80 mit Richter 1, 0,87 mit Jonas; Halluzination PÜ 0,21 mit Richter 1, 0,00 mit Jonas |
 | RAG minus K0 je Richter | Richter 1: C1/C2/C3 +0,62 / +0,66 / +0,69; Richter 2: +0,64 / +0,65 / +0,59 (alle Intervalle über 0,41) |
-| Embedding `text-embedding-3-small`, Recall@1/@5/@10 (C1/C2/C3) | 0,393/0,383/0,407; 0,711/0,664/0,717; 0,806/0,700/0,772 (groß: 0,376/0,474/0,313; 0,713/0,690/0,691; 0,784/0,787/0,787); kleinstes Holm-p 0,43 |
+| Embedding `text-embedding-3-small`, Recall@1/@5/@10 (C1/C2/C3) | 0,393/0,383/0,407; 0,711/0,664/0,717; 0,806/0,700/0,772 (groß: 0,376/0,474/0,313; 0,713/0,690/0,691; 0,784/0,787/0,787); kleinstes Holm-p über Retrieval@k 0,43, über die vier Budgets 0,068 (4.000 Tokens) |
+
+## Abbildungen und Effizienz, 30.11.2026
+
+Explorativ, ohne API. **Abbildungen** ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md), PR #87, Merge
+`6e58784`): Unterschiede als Punkt mit Intervall auf gemeinsamer Skala; `retrieval.pdf` ersetzt `recall.pdf` und
+`mrr.pdf`; neu gezeichnet `explore_equivalence`, `explore_stress_effect` (Paardifferenzen statt Kendalls W) und
+`explore_stress_heatmap`. Die Tabellen in `main` sind byte-gleich mit dem Stand der Robustheitsauswertung (`9ee7dd9`,
+[oben](#robustheit-der-explorativen-auswertung-30112026)). Auf
+`run/hauptlauf` kamen danach die Abbildungen der Robustheitsläufe (`explore_noise`, `explore_judge2`, `explore_c3tok`,
+`explore_embedding`) und die neu gezeichneten Klassenabbildungen hinzu (Commit `dc073ef`); mit allen Ergebnisdaten
+seit dem Hauptlauf in `main` gemergt als PR #86 (`7de7ea7`).
+
+**Effizienz** ([ADR 0054, Nachtrag](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz), PR #88,
+Merge `60875c6`; Ausgaben `explore_efficiency` als Tabelle und Abbildung, Werte in `explore.json`
+`reanalysis.efficiency`). Kontext-Tokens der Top 5 je Frage (Hauptregel), Differenz a − b gepaart mit
+95-%-Bootstrap-Intervall; Qualität: Differenz des Gesamtwerts im gemischten Satz mit dem 90-%-Intervall des
+Gleichwertigkeitstests.
+
+| Paar | Tokens je Frage | relativ | a kürzer | Gesamtwert (90-%-Intervall) |
+|---|---|---|---:|---|
+| C3 − C1 | −375 [−543; −206] | −16 % [−23; −9 %] | 75 % | +0,042 [−0,046; 0,133] |
+| C3 − C2 | −420 [−585; −251] | −17 % [−24; −10 %] | 77 % | +0,013 [−0,083; 0,108] |
+| C1 − C2 | −45 [−97; 5] | −2 % [−4; 0 %] | 29 % | −0,029 [−0,075; 0,008] |
+
+Mittel je Frage: C1 2.362, C2 2.406, C3 1.987 Tokens. Alle drei Qualitätsintervalle liegen innerhalb ±0,2
+(nachträglich gewählte Grenze, explorativ).
 
 ## Pilot e2e (19./20.10.2026)
 
@@ -411,7 +441,9 @@ Verfahren: [ADR 0046](../adr/0046-zweitbewertung.md),
 data/pilot/e2e --questions 4` zog mit Seed 20261022 (`config.SECOND_RATER_SEED`) E04 (single), E08 (multi-section),
 E09 (detail) und E15 (paraphrase) in `second_rater_sample.csv` (SHA-256 `a7776306…7c292d7a`, Laufeintrag
 `second_rater_draw`). `--mode export` legte den Satz der zweiten Person in `data/pilot/e2e/second_rater/` an: 12 Codes
-(4 Fragen × C1–C3), 13 Kernpunkte, Bogen leer. Bewertet und mit `--mode close` abgeschlossen ist noch nichts.
+(4 Fragen × C1–C3), 13 Kernpunkte, Bogen leer. Bewertet und mit `--mode close` abgeschlossen wurde nichts; die Zweitbewertung entfiel mangels zweiter Person
+([ADR 0046, Nachtrag 17.11.2026](../adr/0046-zweitbewertung.md#nachtrag-17112026-ersatzverfahren-ausgelöst)), es gilt die
+hybride Bewertung ([ADR 0051](../adr/0051-hybride-bewertung.md)).
 
 ## Pilot-Sets
 

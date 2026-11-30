@@ -4,20 +4,22 @@
 
 ## Stand
 
-Stand 30.11.2026. **Experiment abgeschlossen.** Hauptlauf, hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md);
-Jonas 72 Antworten, das Sprachmodell alle 144 und K0), RAGAS und die vorregistrierte Auswertung sind gelaufen und gemergt
-(PR #74, #75; [Experiment-Protokoll](reference/experiment-record.md#hauptlauf-16112026)). Ergebnis: C1–C3 unterscheiden
-sich in keinem der drei konfirmatorischen Tests (R@5, MRR, Gesamtwert; alle p nach Holm = 1); RAG liegt weit über K0.
-Dazu kam die **explorative Auswertung** ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung
-ohne API-Kosten (PR #76) und ein Stresstest mit k = 1 und 3 und dem schwächeren Generator `gpt-4o-mini` (PR #77–#80,
-17,28 USD; [Protokoll](reference/experiment-record.md#explorativer-stresstest)). In den Antworten unterscheiden sich
-die Strategien in keiner Bedingung des Stresstests (Friedman p ≥ 0,19); Kontextmenge und Modell wirken stärker. Im
-Retrieval trennen sie sich nur bei k = 1 (Recall@1 p = 0,047, unkorrigiert und explorativ; ab k = 5 nicht mehr). Der
-Unterschied beim Kontextbudget von 500 Tokens (p = 0,008) ist ein Artefakt der Budgetregel: Bei 10 von 48 Fragen ist
-schon der erste C3-Chunk länger als 500 Tokens und fällt ganz heraus (Korrektur der Regel geplant). Tabellen und Abbildungen
-liegen in `output/` und `output/explore/`; die Arbeit bindet sie aus dem Submodul ein. **Nächster Schritt:** Schreiben
-(Kapitel 3, dann 2, 1, 4–6) in PaperLab. **Größtes Risiko:** die Zeit für das Schreiben; im Code steht nur noch die
-Pflege der Ausgaben an.
+Stand 30.11.2026. **Experiment und explorative Auswertung abgeschlossen und gemergt** (PR #74–#88). Hauptlauf mit
+hybrider Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)), RAGAS und vorregistrierte Auswertung (PR #74, #75);
+explorativ ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung (PR #76), Stresstest mit
+k = 1 und 3 und `gpt-4o-mini` (PR #77–#80), Fragegruppen (H3) und Router (PR #83), Robustheit der Auswertung mit der
+fairen Budgetregel „gekürzt“ (PR #84), bezahlte Robustheitsläufe ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md),
+PR #85), Ergebnisdaten (PR #86), Abbildungen mit Unsicherheit ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md),
+PR #87) und Effizienz (PR #88). Zahlen, Kosten und Commits: [Experiment-Protokoll](reference/experiment-record.md).
+
+**Ergebnis:** C1–C3 unterscheiden sich in keinem der drei konfirmatorischen Tests (R@5, MRR, Gesamtwert; alle p nach
+Holm = 1). Explorativ sind sie innerhalb von ±0,2 Punkten praktisch gleichwertig (Grenze nachträglich gewählt); ihre
+Unterschiede liegen im Rauschen zweier Läufe, und das Bild hält bei einem zweiten Richter, bei weniger Kontext
+(k = 1 und 3) und mit einem kleineren Embedding-Modell. C3 erreicht dieselbe Qualität mit 16–17 % weniger
+Kontext-Tokens ([Effizienz](reference/experiment-record.md#abbildungen-und-effizienz-30112026)). RAG liegt weit über
+K0. Tabellen und Abbildungen liegen in `output/` und `output/explore/`; die Arbeit bindet sie aus dem Submodul ein.
+**Nächster Schritt:** Schreiben in PaperLab, zuerst Kapitel 3 (dann 2, 1, 4–6); Prüfungen 02.–04.12. **Größtes
+Risiko:** die Zeit für das Schreiben; im Code steht nur noch die Pflege der Ausgaben an.
 
 ## Zeitplan
 
@@ -33,31 +35,17 @@ Neu geplant am 13.10.2026: Pipeline und Fragenkatalog zuerst, dann Experimente, 
 | **16.11.** | **Meilenstein** | **Ground Truth eingefroren** ([ADR 0017](adr/0017-fragenkatalog.md)): am 06.11. vom 09.11. auf den 13.11., am 16.11. vom 13.11. auf den 16.11. verschoben; C4 entfällt damit ([ADR 0028](adr/0028-c4-bedingung.md#nachtrag-06112026-c4-entfällt)) | Commit-Hash im Experiment-Protokoll ([Fragenkatalog](reference/experiment-record.md#fragenkatalog-eingefroren-16112026)) | erledigt 16.11. |
 | 17.–18.11. | Experimente | direkt nach dem Einfrieren und vor jeder eigenen Bewertung die Ziehung der Zweitbewertung ([ADR 0046](adr/0046-zweitbewertung.md)); volle Läufe C1–C3, Kontrolle K1 (nur Retrieval), Sensitivitätsprüfung ([ADR 0026](adr/0026-c3-vergleichbarkeit.md)), Kontrolle K0 (im selben Generierungslauf); Ergebnisse nach jedem Schritt committen ([ADR 0045](adr/0045-retrieval-ergebnisse-versioniert.md)) | `retrieved_results.csv`, `retrieved_results_control.csv` (K1), `generated_answers.csv`, `generated_answers_control.csv` (K0) | erledigt 16.11. ([Hauptlauf](reference/experiment-record.md#hauptlauf-16112026)) |
 | 19.11.–Anfang 12. | Bewertung und Analyse | Kernpunkte eingefroren 26.11.; hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)): Jonas 72 Antworten (24 Fragen × C1–C3), das Sprachmodell alle 144 und K0; Übereinstimmung auf 72 Antworten; RAGAS nach dem Zusammenführen; Statistik, Tabellen, Abbildungen ([Experiment durchführen](how-to/run-the-experiment.md)) | `scores.csv`, `scores_control.csv`, `ragas_scores.csv`, `output/tables/` (mit `agreement_llm.tex`), `output/figures/` | erledigt 29.11. |
-| 29.–30.11. | Explorative Auswertung | Neuauswertung ohne API-Kosten (Recall über k, Budget, Äquivalenztest, Gewinne und Verluste) und Stresstest mit k = 1 und 3 und schwächerem Generator ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)) | `data/explore/`, `output/explore/` | erledigt 30.11. |
-| 26.11.–13.12. | Schreibphase | Methodik, Implementierung, Ergebnisse, Diskussion, Fazit | Rohfassung komplett | offen |
+| 29.–30.11. | Explorative Auswertung | Neuauswertung ohne API-Kosten (Recall über k, Budget, Äquivalenztest, Gewinne und Verluste), Stresstest mit k = 1 und 3 und schwächerem Generator ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)); Fragegruppen (H3), Robustheit, bezahlte Robustheitsläufe ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md)), Abbildungen mit Unsicherheit und Effizienz ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md)) | `data/explore/` (mit `robust/`), `output/explore/` | erledigt 30.11. (PR #76–#88) |
+| 26.11.–13.12. | Schreibphase | Methodik, Implementierung, Ergebnisse, Diskussion, Fazit; Prüfungen 02.–04.12. | Rohfassung komplett | offen |
 | 14.–20.12. | Überarbeitung | Sprache, Argumentation, roter Faden, `./paperlab check` | Endfassung | offen |
 | 21.–23.12. | Puffer | Korrektorat, Formatierung, Zitation, `./paperlab final` | Abgabe-PDF | offen |
 | 24.12. | Abgabe | Einreichung | | offen |
 
-> **Risiko Schreibphase:** Für das Schreiben bleiben knapp drei Wochen. Kapitel ohne Ergebnisabhängigkeit
-> (Einleitung, Grundlagen, Methodik) ab Anfang November parallel zum Fragenkatalog entwerfen.
+> **Risiko Schreibphase:** Vom 30.11. bis zur Rohfassung am 13.12. bleiben zwei Wochen, davon gehen die Prüfungen
+> vom 02.–04.12. ab; Überarbeitung und Puffer (14.–23.12.) bleiben unverändert.
 
 > **Risiko Fragenkatalog (erledigt 16.11.):** Am 06.11. lag eine Frage vor; das Einfrieren rutschte vom 13.11. auf
 > den 16.11., weil Block 6 noch fehlte. Eingefroren mit 48 Fragen, ohne Kürzung.
-
-> **Typverteilung Restkatalog** (11.11.2026, nach 16 Fragen: 8 `factual`, 4 `procedural`, 2 `conceptual`,
-> 1 `comparative`, 1 `limitation`): Es fehlen 10 `conceptual`, 5 `comparative`, 5 `limitation`, 8 `procedural` und
-> 4 `factual` (Quoten: [ADR 0029](adr/0029-fragetypen-und-konstruktionsklassen.md)).
-> Die Abschnitte sind gezogen und nicht wählbar ([ADR 0031](adr/0031-stichprobenplan-und-ki-durchsicht.md)); gesteuert
-> wird über die Frage, die ein Abschnitt trägt, nie über einen künstlichen Typ. Das Vorbereitungsblatt prüft dazu je
-> Slot die Typ-Eignung ([ADR 0049](adr/0049-schreibhilfen-im-editor.md#nachtrag-10112026-typ-eignung-im-vorbereitungsblatt)).
-> Ziel je Block (conceptual/comparative/limitation/procedural/factual): Block 3 4/1/1/2/0 (nach Prüfung der
-> Abschnitte; ein zweites `comparative` trägt kein Slot), erreicht 3/1/2/2/0 (S22 als `limitation`); danach Block 4
-> 2/2/1/2/1, erreicht 1/2/1/1/3 (S25 nach drei Durchsichtsrunden als `factual`, S31 als `factual`); danach fehlen
-> 6/2/2/5/1, Ziel Block 5 2/1/1/3/1 (das dritte `conceptual` trägt in Block 5 kein Slot sauber,
-> [Vorbereitungsblatt](../data/evaluation/catalogue_prep_block5.md)), erreicht 2/1/1/3/1 (S37 nach dem Sprung auf
-> D051#outbound-connections als `factual`); danach fehlen 4/1/1/2/0, Ziel Block 6 4/1/1/2/0, erreicht 4/1/1/2/0. Weicht ein Block ab, wandert der Rest in den nächsten; die
-> Ziele für Block 5 und 6 werden mit dem jeweiligen Vorbereitungsblatt geprüft ([Block 6](../data/evaluation/catalogue_prep_block6.md)).
 
 > **Puffer-Regel:** Rutscht der Meilenstein, entfallen zuerst C4 (am 06.11. angewandt, [ADR 0028](adr/0028-c4-bedingung.md#nachtrag-06112026-c4-entfällt))
 > und RAGAS-Feinheiten, nicht die Schreibphase; der RAGAS-Lauf selbst ist fest ([ADR 0047](adr/0047-ragas-als-triangulation.md)).
@@ -68,22 +56,23 @@ Der ursprüngliche Phasenplan (Juni 2026, Abgabe 15.12.) steht in der Git-Histor
 
 Offene Arbeit nach Priorität; erledigte Punkte wandern in den [Verlauf](#verlauf).
 
-1. **Zweite bewertende Person finden** ([ADR 0046](adr/0046-zweitbewertung.md)): entschieden am 17.11.2026, keine
-   Person; es gilt die hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)). Sagt sie doch zu, gilt zusätzlich der R2-Weg.
-2. **Lizenzen der Korpusproben.** Wer: Claude prüft, Jonas entscheidet. Frist: vor der DOI-Veröffentlichung. Fertig,
+1. **Lizenzen der Korpusproben.** Wer: Claude prüft, Jonas entscheidet. Frist: vor der DOI-Veröffentlichung. Fertig,
    wenn jedes Zitat aus `data/corpus_probe/` eine Lizenz hat, die die Weitergabe erlaubt, oder entfernt ist
    (Lizenzspalte in der [Korpusauswahl](reference/corpus-selection.md)).
-3. **Ergebnisse-Seite in der App.** Wer: Claude. Frist: nach dem Hauptlauf, nur falls Zeit bleibt. Fertig, wenn eine
+2. **Ergebnisse-Seite in der App.** Wer: Claude. Frist: nach dem Hauptlauf, nur falls Zeit bleibt. Fertig, wenn eine
    eigene Spezifikation (Brainstorming) vorliegt und umgesetzt ist; ersetzt das frühere Demo-Dashboard. Die Auswertung
    für die Arbeit bleibt `src/analyse.py`.
-4. **Thesis-Aufgaben** (Anhang B verweisen usw.): PaperLab `docs/HANDOFF.md`.
-5. **Beispiele im Fragenkatalog.** Wer: Jonas. Frist: nach Block 1. Fertig, wenn die Tabelle der Fragetypen in
-    [Fragenkatalog](reference/question-catalogue.md) je Typ eine echte e2e-Frage statt des Platzhalters zeigt.
+3. **Thesis-Aufgaben** (Anhang B verweisen usw.): PaperLab `docs/HANDOFF.md`.
+4. **Beispiele im Fragenkatalog.** Wer: Jonas. Frist: ursprünglich nach Block 1, verstrichen; neue Frist offen (Jonas).
+   Fertig, wenn die Tabelle der Fragetypen in [Fragenkatalog](reference/question-catalogue.md) je Typ eine echte
+   e2e-Frage statt des Platzhalters zeigt; der Katalog ist seit dem 16.11. eingefroren, die Beispiele lassen sich aus
+   `questions.csv` übernehmen.
 
 ## Offene Entscheidungen
 
-- **Zweitannotation der Relevanz** (`relevant_section_ids`): Vorschlag 10–12 Fragen, blind; ob und in welchem Umfang, nach dem Einfrieren entscheiden,
-  falls Zeit bleibt ([ADR 0046](adr/0046-zweitbewertung.md)).
+- **Zweitannotation der Relevanz** (`relevant_section_ids`): Vorschlag 10–12 Fragen, blind. Laut
+  [ADR 0046](adr/0046-zweitbewertung.md) „nach dem Einfrieren“ zu entscheiden; das Einfrieren war am 16.11., eine
+  Entscheidung ist bis 30.11. nicht dokumentiert. Jonas entscheidet (ob und in welchem Umfang, falls Zeit bleibt).
 
 Entschiedenes mit Begründung: [ADRs](adr/README.md).
 
@@ -150,6 +139,18 @@ Entschiedenes mit Begründung: [ADRs](adr/README.md).
 - 06.11.2026: Zeitplan neu getaktet: Fragenkatalog mit 1 von 48 Fragen, Einfrieren auf den 13.11. verschoben,
   Experimente 14.–15.11., Bewertung ab 16.11.; die Schreibphase bleibt. C4 entfällt nach der Puffer-Regel
   ([ADR 0028](adr/0028-c4-bedingung.md#nachtrag-06112026-c4-entfällt)).
+- 11.–16.11.2026: Typverteilung des Restkatalogs gesteuert. Nach 16 Fragen (8 `factual`, 4 `procedural`,
+  2 `conceptual`, 1 `comparative`, 1 `limitation`) fehlten 10 `conceptual`, 5 `comparative`, 5 `limitation`,
+  8 `procedural` und 4 `factual` (Quoten: [ADR 0029](adr/0029-fragetypen-und-konstruktionsklassen.md)). Die Abschnitte
+  sind gezogen und nicht wählbar ([ADR 0031](adr/0031-stichprobenplan-und-ki-durchsicht.md)); gesteuert wurde über die
+  Frage, die ein Abschnitt trägt, nie über einen künstlichen Typ; das Vorbereitungsblatt prüfte je Slot die
+  Typ-Eignung ([ADR 0049](adr/0049-schreibhilfen-im-editor.md#nachtrag-10112026-typ-eignung-im-vorbereitungsblatt)).
+  Ziel und Ergebnis je Block (conceptual/comparative/limitation/procedural/factual): Block 3 Ziel 4/1/1/2/0 (ein
+  zweites `comparative` trug kein Slot), erreicht 3/1/2/2/0 (S22 als `limitation`); Block 4 Ziel 2/2/1/2/1, erreicht
+  1/2/1/1/3 (S25 nach drei Durchsichtsrunden und S31 als `factual`); Block 5 Ziel 2/1/1/3/1 (das dritte `conceptual`
+  trug kein Slot sauber, [Vorbereitungsblatt](../data/evaluation/catalogue_prep_block5.md)), erreicht 2/1/1/3/1 (S37
+  nach dem Sprung auf D051#outbound-connections als `factual`); Block 6 Ziel und Ergebnis 4/1/1/2/0
+  ([Vorbereitungsblatt](../data/evaluation/catalogue_prep_block6.md)).
 - 16.11.2026: Einfrieren vom 13.11. auf den 16.11. verschoben, weil Block 6 (S41–S48) noch fehlte; Experimente
   17.–18.11., Bewertung und Analyse 19.–25.11. (drei Tage kürzer); die Schreibphase bleibt (Puffer-Regel).
 - 16.11.2026: Fragenkatalog eingefroren (48 Fragen, 35 retrieval-abhängig) nach der Gesamtdurchsicht (Runde 9);
@@ -174,3 +175,15 @@ Entschiedenes mit Begründung: [ADRs](adr/README.md).
 - 30.11.2026: Stresstest gelaufen (PR #77, #78, #80; 17,28 USD,
   [Protokoll](reference/experiment-record.md#explorativer-stresstest)); Abbildungen nach `paperlab check` korrigiert
   (PR #79, #81).
+- 30.11.2026: Stand nach Hauptlauf und Stresstest dokumentiert (PR #82). Fragegruppen (H3) nach Fragetyp und
+  Konstruktionsklasse mit adaptiver Strategie (Router) ohne API
+  ([ADR 0052, Nachtrag](adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse),
+  PR #83, [Protokoll](reference/experiment-record.md#fragegruppen-h3-30112026)); Robustheit der explorativen
+  Auswertung mit der fairen Budgetregel „gekürzt“, die das 500-Token-Artefakt behebt
+  ([Nachtrag](adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-robustheit-der-explorativen-auswertung),
+  PR #84, [Protokoll](reference/experiment-record.md#robustheit-der-explorativen-auswertung-30112026)); bezahlte
+  Robustheitsläufe A/B/C/E ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md), PR #85,
+  [Protokoll](reference/experiment-record.md#robustheitsläufe-30112026)); Ergebnisdaten aus `run/hauptlauf` gemergt
+  (PR #86); Abbildungen mit Unsicherheit ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md), PR #87) und Effizienz
+  ([ADR 0054, Nachtrag](adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz), PR #88;
+  [Protokoll](reference/experiment-record.md#abbildungen-und-effizienz-30112026)).

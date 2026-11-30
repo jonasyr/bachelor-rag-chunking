@@ -139,6 +139,14 @@ kaum einen Unterschied machte. e2e ist neu, wird real genutzt, ist groß genug u
 in der Antwortqualität unterscheiden: Kennt das Modell die Antwort ohnehin, gleicht es jedes Retrieval aus, und H2 und
 H3 ließen sich nicht von Modellwissen trennen. Commit, Umfang und Bereiche: [Korpus](../reference/corpus.md).
 
+**Wie e2e gewählt wurde.** Im Vue-Pilot beantwortete das Antwortmodell die meisten Fragen schon ohne Retrieval. Eine
+vorab festgelegte Lückentext-Probe über 24 Dokumentationen zeigte Vue und Angular als bekannt und die neuen Projekte
+mit deutlich größerer Wissenslücke; ihre Wertung hätte Enroute gewählt. Enroute hat aber nur einen Maintainer und
+wenige Commits, gesucht war ein real genutztes Projekt. Closed-Book-Fragen für die Spitzengruppe trennten die
+bekannten Frameworks klar von den neuen Projekten, die untereinander nicht unterscheidbar waren; gewählt wurde e2e
+(real genutzt, groß genug), Enroute blieb Reserve ([ADR 0038](../adr/0038-korpus-e2e.md); Zahlen:
+[Korpusauswahl](../reference/corpus-selection.md#ergebnis)).
+
 ## Chunking-Strategien
 
 Entscheidungen: [ADR 0005](../adr/0005-drei-chunking-strategien.md) (Auswahl),
@@ -208,10 +216,13 @@ Differenz zu C1–C3 zeigt, wie viel das Retrieval überhaupt beiträgt, getrenn
 Fragen ([ADR 0041](../adr/0041-kontrolle-k0.md)). K0 ist eine Kontrolle, keine Chunking-Strategie und keine eigene
 Forschungsfrage.
 
-**Warum K0 nach C1–C3 und nicht blind bewertet wird.** K0 sah keine Passagen. Im blinden Bewertungspaket wäre eine
-K0-Antwort deshalb sofort erkennbar, und der Quellenbezug ergäbe stets 0. K0 wird darum als eigener Satz erst nach
-C1–C3 bewertet und ohne Quellenbezug verglichen; die Reihenfolge verhindert, dass das Wissen um die K0-Antworten die
-Bewertung der Strategien färbt. Regeln: [Evaluation](../reference/evaluation.md#kontrolle-k0).
+**Warum K0 nicht blind und nur vom Sprachmodell bewertet wird.** K0 sah keine Passagen. Im blinden Bewertungspaket
+wäre eine K0-Antwort deshalb sofort erkennbar, und der Quellenbezug ergäbe stets 0; K0 wird darum als eigener Satz
+ohne Quellenbezug verglichen. Geplant war, dass Jonas K0 nach C1–C3 bewertet, damit das Wissen um die K0-Antworten die
+Bewertung der Strategien nicht färbt ([ADR 0041](../adr/0041-kontrolle-k0.md)). Mit der hybriden Bewertung bewertet
+K0 nur das Sprachmodell, und der Vergleich mit C1–C3 nutzt auf beiden Seiten dessen Werte, damit derselbe Bewerter
+beide Seiten misst ([ADR 0051](../adr/0051-hybride-bewertung.md)). Regeln:
+[Evaluation](../reference/evaluation.md#kontrolle-k0).
 
 ## Warum die Evaluation so angelegt ist
 
@@ -231,11 +242,11 @@ Bewertung der Strategien färbt. Regeln: [Evaluation](../reference/evaluation.md
   verteilt, damit nicht die Vorlieben der verfassenden Person die Themen bestimmen und jeder Bereich vorkommt
   ([ADR 0031](../adr/0031-stichprobenplan-und-ki-durchsicht.md), [ADR 0039](../adr/0039-stichprobenplan-e2e.md)).
   Eine KI-Durchsicht schlägt nur vor, und jeder Vorschlag ist für die KI-Offenlegung protokolliert (ADR 0031). Was
-  Urteil ist, schreibt nie eine KI: Fragen, Referenzantworten, Relevanzurteile, Kernpunkte, Closed-Book-Urteile und
-  die Werte der Hauptbewertung schreibt allein Jonas, die Werte der Zweitbewertung allein R2
-  ([ADR 0031](../adr/0031-stichprobenplan-und-ki-durchsicht.md), [ADR 0032](../adr/0032-blinde-rubrik-bewertung.md),
-  [ADR 0035](../adr/0035-regelbasierte-bewertung.md), [ADR 0040](../adr/0040-closed-book-pruefung.md),
-  [ADR 0046](../adr/0046-zweitbewertung.md)).
+  Urteil über die Grundlage ist, schreibt nie eine KI: Fragen, Referenzantworten, Relevanzurteile, Kernpunkte und
+  Closed-Book-Urteile schreibt allein Jonas ([ADR 0031](../adr/0031-stichprobenplan-und-ki-durchsicht.md),
+  [ADR 0035](../adr/0035-regelbasierte-bewertung.md), [ADR 0040](../adr/0040-closed-book-pruefung.md)). Die
+  Prüffragen der Antwortbewertung beantwortet Jonas für 24 Fragen, für die übrigen ein Sprachmodell nach denselben
+  Regeln mit Jonas' Kernpunkten ([ADR 0051](../adr/0051-hybride-bewertung.md)).
 - **Retrieval und Antwort getrennt:** Retrieval-Metriken ([ADR 0012](../adr/0012-retrieval-metriken.md)) und die
   Antwort-Rubrik ([ADR 0013](../adr/0013-antwort-rubrik.md)) werden getrennt erhoben, weil H2 gerade fragt, ob sich
   Unterschiede im Retrieval auf die Antworten übertragen.
@@ -255,21 +266,26 @@ Bewertung der Strategien färbt. Regeln: [Evaluation](../reference/evaluation.md
   Der Pilot zeigte Abzüge aus Regelfällen statt aus schwachen Antworten; die Prüfregeln sind darum präzisiert, und die
   Kernpunkte werden aus der Referenzantwort vorbefüllt und von Jonas bestätigt
   ([ADR 0037](../adr/0037-praezisierte-pruefregeln-und-vorbefuellte-kernpunkte.md)).
+- **Hybride Bewertung:** Alle 144 Antworten C1–C3 von Hand zu bewerten, hätte die Zeit bis zur Abgabe nicht
+  zugelassen. Jonas bewertet deshalb 24 der 48 Fragen (72 Antworten: die vorab gezogene Stichprobe der Zweitbewertung
+  und 12 weitere, gleich geschichtet); ein Sprachmodell beantwortet dieselben Prüffragen mit Jonas' Kernpunkten für
+  alle 144 Antworten und die 48 Antworten von K0. Die Werte der Arbeit sind je Frage die von Jonas, sonst die des
+  Sprachmodells. Weil alle Tests nach Frage gepaart sind und je Frage nur ein Bewerter vorkommt, berührt ein
+  Bewerterunterschied den Strategievergleich innerhalb einer Frage nicht ([ADR 0051](../adr/0051-hybride-bewertung.md);
+  Einzelheiten: [Evaluation](../reference/evaluation.md#hybride-bewertung)).
 - **Triangulation:** Die regelbasierte, referenzbasierte Bewertung ist primär, weil sie auf der eigenen Ground Truth
-  beruht und nicht zirkulär ist. Seit [ADR 0051](../adr/0051-hybride-bewertung.md) ist sie hybrid: Jonas bewertet die Hälfte der Fragen; für die übrigen beantwortet ein Sprachmodell
-  dieselben Prüffragen mit Jonas' Kernpunkten, und die Übereinstimmung beider auf Jonas' 72 Antworten wird berichtet. RAGAS kommt als feste zweite Sicht erst nach der regelbasierten
+  beruht und nicht zirkulär ist. RAGAS kommt als feste zweite Sicht erst nach der regelbasierten
   Bewertung, mit einem anderen Richtermodell als dem Antwortmodell; die Übereinstimmung beider ist selbst ein Befund,
   und RAGAS ist nie alleinige Grundlage ([ADR 0007](../adr/0007-triangulation.md),
   [ADR 0047](../adr/0047-ragas-als-triangulation.md)).
-- **Zweitbewertung:** Bewertet nur eine Person, bleibt offen, wie stark die Werte von ihr abhängen. Eine zweite Person
-  bewertet deshalb eine Stichprobe der Antworten blind, mit denselben Prüffragen und eingefrorenen Kernpunkten. Die
-  Stichprobe wird nach dem Einfrieren und vor der eigenen Bewertung gezogen, so dass keine Auswahl nach Ergebnissen
-  möglich ist. Gemessen wird mit Gwets AC1 bzw. AC2 statt Cohens κ, weil κ bei vielen Höchstwerten auch bei fast
-  vollständiger Übereinstimmung niedrig ausfällt. Ohne zweite Person tritt eine Konsistenz- und
-  Triangulationsprüfung an ihre Stelle, die nicht als Inter-Rater-Reliabilität berichtet wird
-  ([ADR 0046](../adr/0046-zweitbewertung.md); Umfang, Maße und Ersatzverfahren:
-  [Evaluation](../reference/evaluation.md#zweitbewertung), Ablauf:
-  [Experiment durchführen](../how-to/run-the-experiment.md#zweitbewertung)).
+- **Übereinstimmung statt Zweitbewertung:** Bewertet nur eine Person, bleibt offen, wie stark die Werte von ihr
+  abhängen. Geplant war, dass eine zweite Person eine Stichprobe blind mit denselben Prüffragen und Kernpunkten
+  bewertet; die Stichprobe wurde nach dem Einfrieren und vor der eigenen Bewertung gezogen, so dass keine Auswahl nach
+  Ergebnissen möglich ist ([ADR 0046](../adr/0046-zweitbewertung.md)). Eine zweite Person fand sich nicht. An ihre
+  Stelle tritt die Übereinstimmung Mensch–Sprachmodell auf Jonas' 72 Antworten; sie ist eine Konsistenz- und
+  Triangulationsprüfung, keine Inter-Rater-Reliabilität. Gemessen wird mit Gwets AC1 bzw. AC2 statt Cohens κ, weil κ
+  bei vielen Höchstwerten auch bei fast vollständiger Übereinstimmung niedrig ausfällt (Maße:
+  [Evaluation](../reference/evaluation.md#zweitbewertung)).
 - **Statistik:** Viele Metriken und Teilgruppen würden ohne festen Plan viele Tests und damit Zufallsbefunde erzeugen.
   Deshalb steht vor dem Hauptlauf fest, welche drei primären Metriken getestet werden: R@5, MRR und der Gesamtwert der
   Antworten. Nur diese Tests sind konfirmatorisch; alle übrigen p-Werte (etwa die Korrelationen zu H2) sind explorativ,
@@ -284,6 +300,52 @@ Bewertung der Strategien färbt. Regeln: [Evaluation](../reference/evaluation.md
   ([ADR 0008](../adr/0008-kosten-als-variable.md)).
 
 Metriken, Formeln und Rubrik im Einzelnen: [Evaluation](../reference/evaluation.md).
+
+## Warum explorative Analysen
+
+Die drei konfirmatorischen Tests des Hauptlaufs fanden keinen Unterschied zwischen C1, C2 und C3, und die Antworten
+liegen nahe der Höchstwertung ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md), Kontext). Ein nicht
+signifikanter Test belegt aber keine Gleichwertigkeit, und offen blieb, unter welchen Bedingungen ein Unterschied im
+Retrieval auf die Antworten durchschlägt. Deshalb folgen nach Sicht der Ergebnisse weitere Analysen. Sie sind
+explorativ, als solche gekennzeichnet und von den vorab festgelegten Tests getrennt; diese und alle Invarianten des
+Hauptlaufs bleiben unverändert (ADR 0052).
+
+- **Nachauswertung ohne neue Aufrufe:** Retrieval über mehrere k und Kontextbudgets, Äquivalenztest (TOST) mit
+  Sensitivitätsanalyse, damit ein Nullergebnis von einer zu kleinen Stichprobe unterscheidbar wird
+  ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)).
+- **Stresstest:** knapper Kontext (k = 1, 3) und ein schwächerer Generator, weil die Literatur Unterschiede vor allem
+  unter solchen Randbedingungen erwartet; innerhalb einer Bedingung variiert weiter nur das Chunking (ADR 0052).
+- **Fragegruppen (H3):** H3 sagt eine Richtung je Fragetyp voraus, der Hauptlauf hatte dazu nur eine beschreibende
+  Tabelle ([ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse)).
+- **Robustheit:** Ein simuliertes Methodengutachten zeigte, dass eine Budget-Regel einen Befund vortäuschte und
+  p-Werte unkorrigiert waren; korrigiert und um eine Prüfung des Richters ergänzt
+  ([ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-robustheit-der-explorativen-auswertung)).
+- **Robustheitsläufe:** Je Frage und Strategie gab es nur eine Antwort und eine Bewertung, C3 bekam weniger Kontext,
+  und die Bewertung hing an einem Richter. Wiederholte Läufe, C3 mit gleicher Tokenmenge wie C1, ein zweiter Richter
+  und ein kleineres Embedding zeigen, wie groß das Rauschen ist und ob die Ergebnisse an Kontextmenge, Richter oder
+  Embedding hängen ([ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)).
+- **Effizienz:** Kosten sind eine geplante Variable ([ADR 0008](../adr/0008-kosten-als-variable.md)); bei gleicher
+  Qualität ist der Kontextbedarf der Strategien ein eigener Befund
+  ([ADR 0054, Nachtrag](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz)).
+
+Verfahren: [Evaluation](../reference/evaluation.md#explorative-auswertung).
+
+## Abweichungen vom ursprünglichen Plan
+
+Was die Arbeit anders macht als im Exposé oder im Testplan vorgesehen, mit Datum der Entscheidung:
+
+| Datum | Plan | Umgesetzt | Grund | ADR |
+|---|---|---|---|---|
+| 18.10.2026 | Korpus Vue.js (Exposé: als Beispiel) | e2e (`tester-army/e2e`) | Das Antwortmodell kannte Vue.js; Retrieval machte kaum einen Unterschied | [0038](../adr/0038-korpus-e2e.md) |
+| 22.10.2026 | Hypothesen H1–H3 aus dem Exposé als zu prüfende Aussagen | H1–H3 sind Leitannahmen; konfirmatorisch getestet werden nur R@5, MRR und Gesamtwert, vor dem Hauptlauf festgelegt | begrenzte Teststärke bei 48 Fragen, Schutz vor Zufallsbefunden | [0009](../adr/0009-hypothesen.md#nachtrag-22102026-darstellung-in-der-arbeit), [0044](../adr/0044-statistische-auswertung.md#nachtrag-22102026-konfirmatorische-tests) |
+| 06.11.2026 | C4 (semantisch), falls der Meilenstein 09.11.2026 erreicht wird | C4 entfällt | Meilenstein verschoben | [0028](../adr/0028-c4-bedingung.md#nachtrag-06112026-c4-entfällt) |
+| 17.11.2026 | Zweitbewertung einer Stichprobe durch eine zweite Person | keine zweite Person; zunächst Ersatzverfahren (Wiederholung durch Jonas, LLM-Gegenprobe) | Die vorgesehene Person hatte keine Zeit | [0046](../adr/0046-zweitbewertung.md#nachtrag-17112026-ersatzverfahren-ausgelöst) |
+| 26.11.2026 | Jonas bewertet alle Antworten C1–C3 und K0; Intra-Rater-Wiederholung | hybrid: Jonas 24 Fragen (72 Antworten), Sprachmodell alle 144 Antworten und K0; keine Wiederholung; Übereinstimmung Mensch–Sprachmodell statt Inter-Rater-Reliabilität | Zeit bis zur Abgabe | [0051](../adr/0051-hybride-bewertung.md) |
+| 26.11.2026 | K0 von Jonas nach C1–C3 bewertet | K0 nur vom Sprachmodell, Vergleich auf beiden Seiten mit dessen Werten | folgt aus der hybriden Bewertung | [0051](../adr/0051-hybride-bewertung.md) |
+| 29.–30.11.2026 | nur die vorab festgelegte Auswertung | zusätzlich explorative Analysen (Nachauswertung, Stresstest, Fragegruppen, Robustheit, Robustheitsläufe, Effizienz), nach Sicht der Ergebnisse geplant und gekennzeichnet | [Warum explorative Analysen](#warum-explorative-analysen) | [0052](../adr/0052-explorative-auswertung-und-stresstest.md), [0053](../adr/0053-explorative-robustheitslaeufe.md), [0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
+
+Unverändert blieben die Forschungsfrage, die Invarianten des Experiments (nur das Chunking variiert), der Fragenkatalog
+nach dem Einfrieren und die konfirmatorischen Tests.
 
 ## RAG-Pipeline-Architektur
 
@@ -307,15 +369,17 @@ Prompt Assembly (Question + Context, identisch für alle Strategien)
         ↓
 LLM Answer (Antwort; Quellen = die top-k Chunk-IDs des Prompts)
         ↓
-Evaluation (Retrieval-Metriken + Antwort-Rubrik + Effizienz)
-        ↓                                   ← Zweitbewertung parallel: Stichprobe 12 Fragen × C1–C3,
-        ↓                                     gezogen nach dem Einfrieren, vor der eigenen Bewertung
-RAGAS (nach der regelbasierten Bewertung, anderes Richtermodell)
+Evaluation (Retrieval-Metriken + Effizienz + Antwort-Rubrik, hybrid:
+            Jonas 24 Fragen, Sprachmodell alle Antworten; Werte je Frage von Jonas, sonst vom Sprachmodell)
+        ↓
+RAGAS (nach der regelbasierten Bewertung, anderes Richtermodell als das Antwortmodell)
         ↓
 Auswertung (analyse.py: Testplan, Tabellen, Abbildungen)
+        ↓
+Explorative Auswertung (explore.py: Nachauswertung, Stresstest, Fragegruppen, Robustheitsläufe)
 
 Kontrolle K0 (im selben Lauf, ohne Retrieval):
-Question → Closed-Book-Prompt → LLM Answer → Evaluation (Rubrik ohne Quellenbezug, nach C1–C3)
+Question → Closed-Book-Prompt → LLM Answer → Evaluation (Rubrik ohne Quellenbezug, nur Sprachmodell)
 ```
 
 Welche Schritte schon umgesetzt sind: [Plan](../plan.md#stand).
@@ -327,7 +391,7 @@ Welche Schritte schon umgesetzt sind: [Plan](../plan.md#stand).
   gegen Struktur) und K0 (Beitrag des Retrievals); die Closed-Book-Prüfung sichert, dass mindestens zwei Drittel der
   Fragen retrieval-abhängig sind ([Warum Closed-Book-Prüfung und K0](#warum-closed-book-prüfung-und-k0)).
 - **Externe Validität:** begrenzt; ein Korpus (e2e, [ADR 0038](../adr/0038-korpus-e2e.md)): ein junges Projekt
-  (angelegt 22.07.2026) mit einem dem Modell vertrauten Fachgebiet und nach Einschätzung teils KI-geschriebener
+  ([Spitzengruppe im Vergleich](../reference/corpus-selection.md#spitzengruppe-im-vergleich)) mit einem dem Modell vertrauten Fachgebiet und nach Einschätzung teils KI-geschriebener
   Dokumentation ([Korpusauswahl](../reference/corpus-selection.md)). Untersucht ist Prosa-Dokumentation (Leitfäden und
   Referenzseiten); auf strukturierte API-Spezifikationen lassen sich die Ergebnisse nicht ohne Weiteres übertragen
   ([Forschungslücke](#forschungslücke-und-abgrenzung-drei-säulen)). Die Ergebnisse liefern Hinweise, keine universelle
@@ -347,15 +411,14 @@ Welche Schritte schon umgesetzt sind: [Plan](../plan.md#stand).
 - **Reliabilität:** Temperatur 0, Rohdaten speichern, Modellversionen dokumentieren, fixierter Snapshot, Prompts
   veröffentlichen. Temperatur 0 verringert die Zufälligkeit, garantiert aber keine identischen Ausgaben; deshalb werden
   die Antworten einmal erzeugt und gespeichert ([ADR 0033](../adr/0033-antwortmodell.md)). Wie stark die
-  Bewertung von der bewertenden Person abhängt, misst die Zweitbewertung
-  ([Zweitbewertung](#warum-die-evaluation-so-angelegt-ist)).
+  Bewertung vom Bewerter abhängt, zeigt die Übereinstimmung Mensch–Sprachmodell; eine Zweitbewertung durch eine
+  Person gibt es nicht ([Warum die Evaluation so angelegt ist](#warum-die-evaluation-so-angelegt-ist)).
 - **Gemischtes Instrument** ([ADR 0051](../adr/0051-hybride-bewertung.md)): Die Hälfte der primären Antwortwerte stammt von einem Sprachmodell, das
   dieselben Prüffragen mit Jonas' Kernpunkten beantwortet. Bekannte Verzerrungen eines LLM-Richters (ähnliche
   Modellfamilie wie das Antwortmodell, Bevorzugung längerer Antworten; Zheng et al., 2023) bleiben möglich. Gestützt
-  wird es durch die Übereinstimmung Mensch–Sprachmodell auf Jonas' 72 Antworten und zwei Sensitivitätsanalysen (nur
-  Jonas' 24 Fragen; alle 48 nur mit den Werten des Sprachmodells). Weil alle Tests nach Frage gepaart sind und je
-  Frage nur ein Bewerter vorkommt, berührt ein Bewerterunterschied den Strategievergleich innerhalb einer Frage nicht.
-  Eine Intra-Rater-Messung gibt es nicht; die Arbeit nennt die Abweichung vom Exposé und vom Testplan.
+  wird es durch die Übereinstimmung Mensch–Sprachmodell und zwei Sensitivitätsanalysen (nur Jonas' Fragen; alle Fragen
+  nur mit den Werten des Sprachmodells; [Evaluation](../reference/evaluation.md#hybride-bewertung)). Eine
+  Intra-Rater-Messung gibt es nicht ([Abweichungen vom ursprünglichen Plan](#abweichungen-vom-ursprünglichen-plan)).
 - **Generator:** Das Antwortmodell antwortet direkt, ohne verdecktes Reasoning (`config.LLM_REASONING_EFFORT` =
   `none`, die Voraussetzung für Temperatur 0). Die Ergebnisse gelten für einen solchen Generator; ein Reasoning-Modell
   könnte schwache Kontexte teilweise ausgleichen, sodass die Unterschiede zwischen den Strategien kleiner ausfielen

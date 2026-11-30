@@ -2,9 +2,10 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Konfiguration](configuration.md#llm-und-embedding), [Forschungsdesign](../explanation/research-design.md#prompt-gestaltung), [Evaluation](evaluation.md)*
 
-Stand: 22.10.2026. Umgesetzt in `src/prompt.py`, die Texte stehen in `src/config.py`; zwei Tests
+Stand: 26.11.2026. Umgesetzt in `src/prompt.py`, die Texte stehen in `src/config.py`; zwei Tests
 (`tests/test_prompt.py`) vergleichen sie mit den ersten vier Codeblöcken dieser Seite in ihrer Reihenfolge, also keinen
-Codeblock davor einfügen.
+Codeblock davor einfügen. Die übrigen vier Blöcke (LLM-Gegenprobe) prüft kein Test; sie entsprachen am 30.11.2026
+Zeichen für Zeichen den Konstanten in `src/config.py` und werden bei jeder Änderung dort von Hand nachgezogen.
 
 Die Prompts sind für alle Chunking-Strategien gleich ([ADR 0006](../adr/0006-nur-chunking-variiert.md)); jede Änderung
 macht die Läufe der Strategien unvergleichbar. Die Vorlagen sind Englisch, weil Korpus und Fragen Englisch sind.

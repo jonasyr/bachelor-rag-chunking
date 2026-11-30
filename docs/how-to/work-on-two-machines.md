@@ -20,12 +20,16 @@ auf jedem Rechner ohne API-Aufruf neu, und jeder Schritt prüft die Prüfsummen 
    veraltete Dateien findet, bricht ab und nennt den Befehl.
 3. Bewerten: fehlen nach dem Pull Lesepaket und `scoring_items.jsonl` (ignoriert), `--mode scaffold` mit denselben
    Optionen erneut ausführen; Bogen und Schlüssel existieren, also werden nur diese beiden Dateien wiederhergestellt
-   ([Experiment durchführen](run-the-experiment.md#bewerten-schritte-5-und-6)). `scores.csv` entsteht mit `--mode summarise` neu.
+   ([Experiment durchführen](run-the-experiment.md#bewerten-schritte-5-und-6)).
+4. Fehlen die ignorierten Wertedateien (`scores.csv`, `scores_control.csv`, `llm_rater/scores.csv`):
+   `uv run python src/hybrid.py --mode summarise`, dann `uv run python src/hybrid.py --mode summarise-control`.
 
 ## Regeln
 
-- Schritte mit API-Aufruf, die genau einmal laufen (Closed-Book-Prüfung, `generate.py`, `ragas_eval.py`), auf einem
-  Rechner ausführen und das Ergebnis sofort committen und pushen, bevor der andere Rechner weiterarbeitet.
-- Von Schritt 6 bis Schritt 9 des Hauptlaufs wird nicht gepusht (R2 darf Jonas' Werte nicht sehen,
-  [Experiment durchführen](run-the-experiment.md#hauptlauf-auf-einen-blick)); in dieser Zeit auf einem Rechner bleiben.
+- Schritte mit API-Aufruf, die genau einmal laufen (Closed-Book-Prüfung, `generate.py`, `llm_rater.py`,
+  `ragas_eval.py`, die bezahlten Modi von `explore.py`), auf einem Rechner ausführen und das Ergebnis sofort committen
+  und pushen, bevor der andere Rechner weiterarbeitet.
+- Nur Pilot / Rückfallweg mit zweiter Person (ADR 0046): von Schritt 6 bis Schritt 9 nicht pushen und auf einem
+  Rechner bleiben ([Experiment durchführen](run-the-experiment.md#hauptlauf-auf-einen-blick)). Im Hauptlauf gilt die
+  hybride Bewertung (ADR 0051); Pushen ist jederzeit erlaubt.
 - Nie auf beiden Rechnern einbetten: neue Vektoren kosten Geld und weichen ab; die Vektoren kommen nur über Git.
