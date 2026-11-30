@@ -10,8 +10,10 @@ Jonas 72 Antworten, das Sprachmodell alle 144 und K0), RAGAS und die vorregistri
 sich in keinem der drei konfirmatorischen Tests (R@5, MRR, Gesamtwert; alle p nach Holm = 1); RAG liegt weit über K0.
 Dazu kam die **explorative Auswertung** ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung
 ohne API-Kosten (PR #76) und ein Stresstest mit k = 1 und 3 und dem schwächeren Generator `gpt-4o-mini` (PR #77–#80,
-17,28 USD; [Protokoll](reference/experiment-record.md#explorativer-stresstest)). Auch dort bleibt der Unterschied
-zwischen den Strategien klein und nirgends signifikant; Kontextmenge und Modell wirken stärker. Tabellen und Abbildungen
+17,28 USD; [Protokoll](reference/experiment-record.md#explorativer-stresstest)). In den Antworten unterscheiden sich
+die Strategien in keiner Bedingung des Stresstests (Friedman p ≥ 0,19); Kontextmenge und Modell wirken stärker. Im
+Retrieval trennen sie sich nur bei knappem Kontext: Recall@1 p = 0,047, Recall bei 500 Tokens p = 0,008 (beide
+unkorrigiert und explorativ, ab k = 5 bzw. 2.000 Tokens nicht mehr). Tabellen und Abbildungen
 liegen in `output/` und `output/explore/`; die Arbeit bindet sie aus dem Submodul ein. **Nächster Schritt:** Schreiben
 (Kapitel 3, dann 2, 1, 4–6) in PaperLab. **Größtes Risiko:** die Zeit für das Schreiben; im Code steht nur noch die
 Pflege der Ausgaben an.
