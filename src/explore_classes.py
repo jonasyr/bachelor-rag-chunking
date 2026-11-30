@@ -16,6 +16,11 @@ from config import (
     ANALYSIS_BOOTSTRAP_REPS,
     ANALYSIS_SEED,
     EXPLORE_CLASS_COMPARISONS,
+    EXPLORE_CLASS_DIMENSIONS,
+    EXPLORE_CLASS_PERMUTATIONS,
+    EXPLORE_CLASS_RECALL_KS,
+    EXPLORE_CLASS_SEED,
+    EXPLORE_CLASS_TOKEN_KS,
     EXPLORE_TOST_LEVEL,
     RUBRIC_CRITERIA,
     STRATEGY_IDS,
@@ -25,6 +30,9 @@ from explore_retrieval import Rankings, curves
 from stats import holm, mean_diff_ci
 
 COMPARISON_KEYS = [pair_key(a, b) for a, b in EXPLORE_CLASS_COMPARISONS]
+LABEL = "explorativ"
+P_VALUES = "unkorrigiert; Holm über die vier globalen Tests"
+MISSING_NOTE = "fehlt, in der Klassenanalyse leer"
 
 # relative slack when a permuted H equals the observed one up to float rounding (the permuted H
 # comes from rank sums, the observed one from scipy): such ties count as "at least as large"
@@ -32,6 +40,7 @@ _H_TIE_TOLERANCE = 1e-9
 # a mean difference (or a mean gap between strategies) within this of 0 is 0: totals are
 # multiples of 0.2, so 1.6 - 1.4 and 1.2 - 1.4 cancel only up to float rounding
 _ZERO = 1e-9
+_DIGITS = 9  # decimals the per-question differences are rounded to before ranking (same idea)
 
 
 # ---------------------------------------------------------------- global interaction test
@@ -51,7 +60,8 @@ def interaction_test(
     Untestable (``testable: False``, no H, no p) with fewer than two groups or identical values.
     """
     qids = sorted(q for q in values if q in labels)
-    x = np.array([values[q] for q in qids], dtype=float)
+    # rounded so that differences equal up to float rounding tie in the ranks
+    x = np.round(np.array([values[q] for q in qids], dtype=float), _DIGITS)
     names = sorted({labels[q] for q in qids})
     codes = np.array([names.index(labels[q]) for q in qids])
     n, k = len(qids), len(names)
@@ -72,7 +82,7 @@ def interaction_test(
 
     rng = np.random.default_rng(seed)
     floor = h_obs - _H_TIE_TOLERANCE * max(1.0, abs(h_obs))
-    hits = sum(h_of(rng.permutation(codes)) >= floor for _ in range(permutations))
+    hits = sum(bool(h_of(rng.permutation(codes)) >= floor) for _ in range(permutations))
     return {
         "h": h_obs,
         "epsilon_sq": h_obs / (n - 1),
@@ -219,13 +229,14 @@ def criteria_by_group(
             per_cell = []
             for c in cells:
                 cell = answers.get(c)
-                present = [] if cell is None else [q for q in members if q in _paired(cell)]
+                paired = set() if cell is None else _paired(cell)
+                present = [q for q in members if q in paired]
                 if present:
                     per_cell.append(
                         {
                             s: {k: _mean([cell[s][q][k] for q in present]) for k in CRITERIA}
                             for s in STRATEGY_IDS
-                        }  # fmt: skip
+                        }
                     )
             out[dimension][level] = {
                 s: {k: _mean([m[s][k] for m in per_cell]) for k in CRITERIA} for s in STRATEGY_IDS
@@ -284,4 +295,91 @@ def route(scores: dict[str, dict[str, float]], labels: dict[str, str]) -> dict |
         "router_minus_best": ci(router),
         "oracle_minus_best": ci(oracle),
         "n": len(qids),
+    }
+
+
+# ---------------------------------------------------------------- the classes block
+
+
+def _question_diffs(
+    answers: dict[str, dict | None], cells: list[str], a: str, b: str
+) -> dict[str, float]:
+    """Question -> mean of its total difference a - b over the available cells that pair it:
+    one number per question, so the cells do not count as independent observations."""
+    per_q: dict[str, list[float]] = {}
+    for c in cells:
+        cell = answers.get(c)
+        if cell is None:
+            continue
+        t = totals(cell)
+        for q in sorted(_paired(t)):
+            per_q.setdefault(q, []).append(t[a][q] - t[b][q])
+    return {q: _mean(v) for q, v in sorted(per_q.items())}
+
+
+def _cis(scores: dict | None, groups: dict[str, dict[str, str]]) -> dict:
+    """dimension -> level -> comparison -> `level_ci` (``None`` throughout without scores)."""
+    return {
+        d: {
+            lv: {
+                pair_key(a, b): None if scores is None else level_ci(scores, groups, d, lv, a, b)
+                for a, b in EXPLORE_CLASS_COMPARISONS
+            }
+            for lv in levels(groups, d)
+        }
+        for d in groups
+    }
+
+
+def build_classes(inputs: dict) -> dict:
+    """The ``classes`` block of ``explore.json`` (`explore.load_classes`): per question type and
+    construction class the C3 differences per stress cell, their CI in the main cell and in the
+    mixed set (reference), the four global interaction tests (Holm over the four), retrieval,
+    context and criteria levels, and the router per cell by type and by class. A missing cell
+    stays empty (``None``) and is noted, never estimated."""
+    cells = list(inputs["cells"])
+    answers = inputs["answers"]
+    groups = {d: inputs["groups"][d] for d in EXPLORE_CLASS_DIMENSIONS}
+    notes = list(inputs["notes"])
+    notes += [f"{c}: {MISSING_NOTE}" for c in cells if answers.get(c) is None]
+    cell_totals = {c: None if answers.get(c) is None else totals(answers[c]) for c in cells}
+    interaction = {
+        f"{d}/{pair_key(a, b)}": interaction_test(
+            _question_diffs(answers, cells, a, b),
+            groups[d],
+            EXPLORE_CLASS_PERMUTATIONS,
+            EXPLORE_CLASS_SEED,
+        )
+        for d in groups
+        for a, b in EXPLORE_CLASS_COMPARISONS
+    }
+
+    def routers(dimension: str) -> dict:
+        labels = groups[dimension]
+        by_cell = {c: None if t is None else route(t, labels) for c, t in cell_totals.items()}
+        return by_cell | {"mixed": route(inputs["mixed"], labels)}
+
+    return {
+        "label": LABEL,
+        "p_values": P_VALUES,
+        "ci_level": EXPLORE_TOST_LEVEL,
+        "cells": cells,
+        "generators": inputs["generators"],
+        "groups": {d: {lv: len(q) for lv, q in levels(groups, d).items()} for d in groups},
+        "differences": group_differences(answers, groups, cells),
+        "main_ci": _cis(cell_totals.get(inputs["main_cell"]), groups),
+        "mixed_ci": _cis(inputs["mixed"], groups),
+        "interaction": holm_four(interaction),
+        "retrieval": retrieval_by_group(
+            inputs["ranked"],
+            inputs["wanted"],
+            groups,
+            EXPLORE_CLASS_RECALL_KS,
+            EXPLORE_CLASS_TOKEN_KS,
+        ),  # fmt: skip
+        "criteria": criteria_by_group(answers, groups, cells),
+        "router": routers("type"),
+        "router_by_class": routers("difficulty"),
+        "sources": inputs["sources"],
+        "notes": notes,
     }

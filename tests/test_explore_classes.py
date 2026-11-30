@@ -1,19 +1,27 @@
 """Exploratory H3 analysis by question type and construction class (ADR 0052 addendum); no API."""
 
-import pytest
-from test_explore_report import ranked_fixture
-from test_explore_retrieval import WANTED
+from pathlib import Path
 
+import pytest
+from test_explore_report import KEYS, STRESS_QIDS, ranked_fixture, stress_fixture
+from test_explore_retrieval import WANTED, chunks_for
+
+import explore
 import stats
 from config import (
     ANALYSIS_BOOTSTRAP_REPS,
     ANALYSIS_SEED,
+    EXPLORE_CLASS_PERMUTATIONS,
+    EXPLORE_CLASS_RECALL_KS,
+    EXPLORE_CLASS_SEED,
+    EXPLORE_CLASS_TOKEN_KS,
     EXPLORE_TOST_LEVEL,
     RUBRIC_CRITERIA,
     STRATEGY_IDS,
 )
 from explore_classes import (
     COMPARISON_KEYS,
+    build_classes,
     criteria_by_group,
     group_differences,
     holm_four,
@@ -23,6 +31,7 @@ from explore_classes import (
     route,
     totals,
 )
+from explore_report import build_stress
 from explore_retrieval import curves
 
 CELLS = ["luna-k1", "luna-k3", "luna-k5", "mini-k1", "mini-k3", "mini-k5"]
@@ -69,6 +78,16 @@ def test_interaction_h_is_kruskal_and_p_counts_the_observed_order():
     assert r["h"] == pytest.approx(expected)
     # the most extreme split of six values into 3 + 3: 2 of the 20 label sets reach it
     assert r["p"] == pytest.approx(0.1, abs=0.04)
+
+
+def test_interaction_float_noise_keeps_ties():
+    # 1.6 - 1.4 is 0.2 only up to float rounding: it must tie with 0.2 in the ranks
+    clean = {"Q1": 0.2, "Q2": 0.2, "Q3": 0.0, "Q4": 0.4, "Q5": 0.0, "Q6": 0.2}
+    noisy = clean | {"Q1": 1.6 - 1.4, "Q4": 1.8 - 1.4}
+    assert noisy != clean
+    labels = {"Q1": "a", "Q2": "b", "Q3": "a", "Q4": "b", "Q5": "a", "Q6": "b"}
+    assert interaction_test(noisy, labels, 200, 2) == interaction_test(clean, labels, 200, 2)
+    assert type(interaction_test(clean, labels, 200, 2)["p"]) is float
 
 
 def test_holm_four_adjusts_only_testable():
@@ -274,3 +293,158 @@ def test_oracle_at_least_best_single_and_router():
     assert r["router_minus_best"]["mean_diff"] == pytest.approx(r["router"] - best)
     assert r["oracle_minus_best"]["mean_diff"] == pytest.approx(r["oracle"] - best)
     assert r["oracle_minus_best"]["low"] >= 0 and sum(r["choices"].values()) == 12
+
+
+# ---------------------------------------------------------------- the classes block
+
+CLASS_GROUPS = {
+    "type": {"Q1": "conceptual", "Q2": "factual", "Q3": "conceptual", "Q4": "factual",
+             "Q5": "detail"},
+    "difficulty": {"Q1": "single", "Q2": "multi-section", "Q3": "single", "Q4": "single",
+                   "Q5": "multi-section"},
+}  # fmt: skip
+
+
+def classes_inputs(tmp_path: Path) -> tuple[dict, dict]:
+    """The ``inputs`` of `build_classes` on the stress fixture (cells as `explore.load_stress`
+    resolves them), synthetic groups over its questions, rankings in the style of
+    `ranked_fixture` and a mixed map; also returns the stress inputs."""
+    root, sets, _ = stress_fixture(tmp_path)
+    stress = explore.load_stress(sets_dir=sets, root=root)
+    ranked, wanted = {}, {}
+    for qi, q in enumerate(STRESS_QIDS):
+        wanted[q] = WANTED[sorted(WANTED)[qi % len(WANTED)]]
+        for ki, key in enumerate(KEYS):
+            chunks = chunks_for(key)
+            shift = (qi + ki) % len(chunks)
+            ranked[(q, key)] = chunks[shift:] + chunks[:shift]
+    mixed = {
+        s: {q: ((si + 1) * (qi + 2) % 11) / 5 for qi, q in enumerate(STRESS_QIDS)}
+        for si, s in enumerate(STRATEGY_IDS)
+    }
+    inputs = {
+        "answers": stress["answers"],
+        "cells": CELLS,
+        "generators": stress["generators"],
+        "groups": CLASS_GROUPS,
+        "mixed": mixed,
+        "ranked": ranked,
+        "wanted": wanted,
+        "sources": stress["sources"],
+        "notes": stress["notes"],
+        "main_cell": "luna-k5",
+    }
+    return inputs, stress
+
+
+def test_block_label_and_keys(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    block = build_classes(inputs)
+    assert block["label"] == "explorativ"
+    assert block["p_values"] == "unkorrigiert; Holm über die vier globalen Tests"
+    assert block["ci_level"] == EXPLORE_TOST_LEVEL
+    assert set(block) == {
+        "label", "p_values", "ci_level", "cells", "generators", "groups", "differences",
+        "main_ci", "mixed_ci", "interaction", "retrieval", "criteria", "router",
+        "router_by_class", "sources", "notes",
+    }  # fmt: skip
+    assert block["cells"] == CELLS
+    assert block["groups"] == {
+        "type": {"conceptual": 2, "detail": 1, "factual": 2},
+        "difficulty": {"multi-section": 2, "single": 3},
+    }
+    assert list(block["differences"]) == ["type", "difficulty"]
+    assert sorted(block["interaction"]) == [
+        "difficulty/C3-C1", "difficulty/C3-C2", "type/C3-C1", "type/C3-C2"
+    ]  # fmt: skip
+    assert all("p_holm" in r for r in block["interaction"].values())
+    assert sorted(block["router"]) == sorted([*CELLS, "mixed"])
+    assert sorted(block["router_by_class"]) == sorted([*CELLS, "mixed"])
+    assert set(block["retrieval"]["type"]["detail"]["C3"]) == {
+        *(f"recall@{k}" for k in EXPLORE_CLASS_RECALL_KS),
+        *(f"tokens@{k}" for k in EXPLORE_CLASS_TOKEN_KS),
+    }
+    assert block["criteria"]["difficulty"]["single"]["cells_used"] == len(CELLS)
+    assert block["notes"] == inputs["notes"]
+
+
+def test_block_is_deterministic(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    assert build_classes(inputs) == build_classes(inputs)
+
+
+def test_cell_mean_over_levels_matches_stress_pairs(tmp_path):
+    inputs, stress = classes_inputs(tmp_path)
+    block = build_classes(inputs)
+    pairs = build_stress(stress)["conditions"]
+    for dimension, levels_n in block["groups"].items():
+        for cell in CELLS:
+            for a, b in (("C3", "C1"), ("C3", "C2")):
+                rows = block["differences"][dimension]
+                weighted = sum(
+                    n * rows[lv]["comparisons"][f"{a}-{b}"]["cells"][cell]
+                    for lv, n in levels_n.items()
+                ) / sum(levels_n.values())
+                expected = -pairs[cell]["pairs"][f"{b}-{a}"]["mean_diff"]
+                assert weighted == pytest.approx(expected)
+
+
+def test_main_ci_is_the_main_cell(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    block = build_classes(inputs)
+    main = block["differences"]["type"]["factual"]["comparisons"]["C3-C2"]["cells"]["luna-k5"]
+    assert block["main_ci"]["type"]["factual"]["C3-C2"]["mean_diff"] == pytest.approx(main)
+
+
+def test_mixed_reference_matches_breakdown_means(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    block = build_classes(inputs)
+    mixed = inputs["mixed"]
+    for dimension, labels in CLASS_GROUPS.items():
+        for level in set(labels.values()):
+            qids = [q for q in labels if labels[q] == level]
+            for b in ("C1", "C2"):
+                expected = sum(mixed["C3"][q] for q in qids) / len(qids) - sum(
+                    mixed[b][q] for q in qids
+                ) / len(qids)
+                ci = block["mixed_ci"][dimension][level][f"C3-{b}"]
+                assert ci["mean_diff"] == pytest.approx(expected)
+
+
+def test_interaction_values_are_question_means_over_cells(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    block = build_classes(inputs)
+    values = {
+        q: sum(
+            inputs["answers"][c]["C3"][q]["total_score"]
+            - inputs["answers"][c]["C1"][q]["total_score"]
+            for c in CELLS
+        )
+        / len(CELLS)
+        for q in STRESS_QIDS
+    }
+    expected = interaction_test(
+        values, CLASS_GROUPS["type"], EXPLORE_CLASS_PERMUTATIONS, EXPLORE_CLASS_SEED
+    )
+    got = block["interaction"]["type/C3-C1"]
+    assert {k: got[k] for k in expected} == expected
+
+
+def test_missing_cell_noted_and_counted(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    inputs["answers"] = inputs["answers"] | {"mini-k3": None}
+    block = build_classes(inputs)
+    assert "mini-k3: fehlt, in der Klassenanalyse leer" in block["notes"]
+    for comparison in block["differences"]["type"]["conceptual"]["comparisons"].values():
+        assert comparison["cells"]["mini-k3"] is None and comparison["available"] == 5
+    assert block["router"]["mini-k3"] is None and block["router_by_class"]["mini-k3"] is None
+    assert block["criteria"]["type"]["factual"]["cells_used"] == 5
+    assert block["router"]["luna-k5"] is not None
+
+
+def test_missing_main_cell_leaves_main_ci_empty(tmp_path):
+    inputs, _ = classes_inputs(tmp_path)
+    inputs["answers"] = inputs["answers"] | {"luna-k5": None}
+    block = build_classes(inputs)
+    assert block["main_ci"]["type"]["detail"] == {"C3-C1": None, "C3-C2": None}
+    assert block["mixed_ci"]["type"]["detail"]["C3-C1"] is not None
