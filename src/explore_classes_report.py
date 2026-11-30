@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.cm import ScalarMappable  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm, to_rgb  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
@@ -81,6 +81,8 @@ from explore_report import (  # noqa: E402
     pair_key,
 )
 from report_figures import CM, WIDTH, _de_axis, _save, _style  # noqa: E402
+from report_figures import contrast as _contrast  # noqa: E402,F401  (tests)
+from report_figures import digit_color as _digit_color  # noqa: E402
 from report_tables import (  # noqa: E402
     CRITERION_LABELS,
     DASH,
@@ -383,8 +385,6 @@ def write_classes_tables(block: dict, out_dir: Path) -> list[Path]:
 # ---------------------------------------------------------------- figures
 
 CLASSES_FIGURE_NAMES = ["explore_classes.pdf", "explore_classes_mechanism.pdf"]
-# the colour of a digit on a heatmap cell: whichever of these contrasts more with the cell
-DIGIT_INKS = (FIGURE_INK, FIGURE_EXPLORE_KNOCKOUT)
 
 
 def _row_layout(block: dict) -> list[tuple[str, str | None, str | None]]:
@@ -413,24 +413,6 @@ def _heat_cmap(b: str) -> LinearSegmentedColormap:
     a = EXPLORE_CLASS_COMPARISONS[0][0]  # C3
     colors = [FIGURE_COLORS[b], FIGURE_CLASSES_HEAT_MIDDLE, FIGURE_COLORS[a]]
     return LinearSegmentedColormap.from_list(f"{a}-{b}", colors)
-
-
-def _luminance(color) -> float:
-    """WCAG relative luminance of a colour."""
-    channels = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
-
-
-def _contrast(a, b) -> float:
-    """WCAG contrast ratio of two colours."""
-    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
-def _digit_color(fill) -> str:
-    """Ink or white, whichever contrasts more with ``fill``: on these scales never below about
-    4.4:1 (the point where both are equal), so every digit stays readable."""
-    return max(DIGIT_INKS, key=lambda ink: _contrast(ink, fill))
 
 
 def _columns(block: dict) -> list[tuple[str, str, float]]:

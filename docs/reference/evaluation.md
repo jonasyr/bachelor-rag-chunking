@@ -346,15 +346,14 @@ Teile ohne Eingabedaten entfallen mit einem Hinweis in `notes` von `analysis.jso
 ## Visualisierungen
 
 Umgesetzt in `src/report_figures.py` ([ADR 0044](../adr/0044-statistische-auswertung.md)); `src/analyse.py` schreibt
-die acht PDFs nach `output/figures/`:
+die sieben PDFs nach `output/figures/`:
 
 | Datei | Zeigt | Zweck |
 |---|---|---|
-| `recall.pdf` | Balken R@5 je Strategie, K1 als schraffierte Kontrolle | Retrieval-Vergleich |
-| `mrr.pdf` | Balken MRR je Strategie, K1 schraffiert | Rankingqualität |
+| `retrieval.pdf` | R@5 und MRR nebeneinander: Mittel je Strategie als Punkt mit 95-%-Bootstrap-Intervall über die Fragen (`ANALYSIS_BOOTSTRAP_REPS`, `ANALYSIS_SEED`), K1 hohl und grau als Kontrolle; ersetzt die Balken `recall.pdf`/`mrr.pdf` (30.11.2026), weil Balken der Mittel die Unsicherheit verbargen. Getrennte Intervalle zeigen keinen gepaarten Unterschied, der steht in `explore_equivalence.pdf` und Tabelle `differences` | Retrieval-Vergleich und Rankingqualität |
 | `answers_distribution.pdf` | Punktdiagramm des Gesamtwerts je Frage und Strategie mit Median und Mittel (statt Boxplot: die Werte sind stark gebunden); K0 über vier Kriterien als Kontrolle, sofern bewertet | Verteilung der Antwortqualität |
 | `heatmap.pdf` | Gesamtwert je Frage × Strategie, einfarbige Skala, Werte in den Zellen | Wo funktioniert welche Strategie? |
-| `scatter_retrieval_answer.pdf` | R@5 gegen Gesamtwert, ein Panel je Strategie (Small Multiples), Markerfläche = Zahl der Fragen, ρ im Panel | Entkopplung Retrieval/Antwort (H2) |
+| `scatter_retrieval_answer.pdf` | R@5 gegen Gesamtwert, ein Panel je Strategie (Small Multiples), Markerfläche = Zahl der Fragen (Legende 1, 5 und die größte Zahl), Achsen so weit, dass kein Marker angeschnitten wird, ρ im Panel | Entkopplung Retrieval/Antwort (H2) |
 | `catalogue_composition.pdf` | Zähltabelle der Fragen nach Fragetyp × Konstruktionsklasse | Zusammensetzung des Katalogs |
 | `chunk_lengths.pdf` | Histogramm der Chunk-Längen je Strategie und K1 (schraffiert), gemeinsame Klassen, Median markiert | Unterschiede der Strategien |
 | `cost.pdf` | Generierungskosten je 1.000 Antworten (C1–C3, K0) neben den einmaligen Embedding-Kosten je Strategie (inkl. K1) | Effizienzbetrachtung ([ADR 0008](../adr/0008-kosten-als-variable.md)) |
@@ -362,7 +361,7 @@ die acht PDFs nach `output/figures/`:
 Gestaltung nach den PaperLab-Regeln (Werte in `config.FIGURE_*`): Endgröße, Einbinden ohne Skalieren; volle Breite
 17 cm, die Heatmap 0,6 und die Zähltabelle 0,75 davon. Arial (eingebettet; sonst DejaVu Sans mit Hinweis in `notes`),
 kein Titel im Bild (Titel über `\caption`), deutsche Dezimalkommas, Klassenfarben FigBlue und FigOrange plus ein auf
-Farbsehschwäche geprüfter dritter Farbton, Kontrollen grau und schraffiert, Werte der Heatmap beschriftet. Die PDFs
+Farbsehschwäche geprüfter dritter Farbton, Kontrollen grau und schraffiert, Werte der Heatmap beschriftet (Ziffernfarbe Tinte oder Weiß nach dem höheren WCAG-Kontrast zur Zelle, mindestens etwa 4,4:1). Die PDFs
 sind byte-reproduzierbar.
 
 ## Explorative Auswertung

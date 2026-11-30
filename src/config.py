@@ -498,7 +498,7 @@ FIGURE_COLORS = {
     "K0": "#8E8C87",  # light ink, control (hatched)
 }
 FIGURE_HATCHES = {"C1": "", "C2": "", "C3": "", "K1": "///", "K0": "xxx"}
-FIGURE_MARKERS = {"C1": "o", "C2": "s", "C3": "D", "K0": "^"}
+FIGURE_MARKERS = {"C1": "o", "C2": "s", "C3": "D", "K1": "v", "K0": "^"}
 FIGURE_INK = "#0B0B0B"  # text
 FIGURE_MUTED = "#52514E"  # axes, ticks, secondary text
 FIGURE_GRID = "#E4E3DF"
@@ -508,6 +508,14 @@ FIGURE_SEQUENTIAL = [
     "#184F95",
 ]  # one hue, light to dark (FigBlue); 0 stays visible
 FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
+# panels of retrieval.pdf (metric column -> panel title)
+FIGURE_RETRIEVAL_METRICS = {"recall": "Recall@5", "reciprocal_rank": "MRR"}
+FIGURE_INTERVAL_CAP = 4  # half width of the interval caps in the main-run dot plots (points)
+FIGURE_MEDIAN_HALF_WIDTH = 0.42  # median bar of the answer distribution: half width (x units)
+FIGURE_MEDIAN_WIDTH = 1.6  # its line width (points), drawn behind the dots
+FIGURE_SCATTER_AREA = 14  # marker area per question in the retrieval-answer scatter (points^2)
+FIGURE_TOP_LABEL_PAD = 6  # gap between a top axis label and its tick labels (points)
+FIGURE_HISTOGRAM_HEADROOM = 1.18  # chunk-length panels: y axis up to this factor of the tallest bar
 FIGURE_LINE_WIDTH = 1.5  # line width of the exploratory line and interval plots (D52)
 FIGURE_MARKER_SIZE = 5  # marker size of the exploratory line and interval plots (D52)
 FIGURE_CONTROL_DASH = (0, (4, 2))  # dash pattern of the control K1 in exploratory line plots (D52)
