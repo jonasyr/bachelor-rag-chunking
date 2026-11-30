@@ -468,3 +468,16 @@ def test_runs_figures_with_every_run_missing_are_skipped_with_a_note(tmp_path):
     written = {p.name for p in paths}
     for name in RUNS_FIGURE_NAMES:
         assert name in written or any(name.removesuffix(".pdf") in n for n in notes), name
+
+
+def test_noise_figure_takes_the_main_run_from_any_comparison(block):
+    """Without the re-rating, the main-run row still comes from repeat-gen-vs-main."""
+    from explore_runs_report import noise_entry
+
+    b = block | {"noise": dict(block["noise"])}
+    b["noise"][comparison_key("repeat-rate", "main")] = None
+    for a, c in PAIRS:
+        key = pair_key(a, c)
+        main = noise_entry(b, (("repeat-rate", "main")), "reference", key)
+        assert main == block["noise"][comparison_key("repeat-gen", "main")]["reference"][key]
+        assert noise_entry(b, ("repeat-rate", "main"), "compared", key) is None

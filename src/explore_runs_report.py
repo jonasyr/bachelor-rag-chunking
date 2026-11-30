@@ -907,6 +907,21 @@ def _fig_level(block: dict) -> str:
     return fmt_de(100 * block["ci_level"], EXPLORE_LEVEL_DECIMALS)
 
 
+def noise_entry(block: dict, comparison: tuple, side: str, key: str) -> dict | None:
+    """One row of `explore_noise`: ``side`` of ``comparison`` for the pair ``key``. The main
+    run's difference (``reference``) is in every comparison against it (on the questions both
+    runs pair; all 48 when both are complete), so a missing comparison falls back to the first
+    available one; a repetition (``compared``) has no other source and stays None."""
+    candidates = [comparison]
+    if side == "reference":
+        candidates += [c for c in ROBUST_NOISE_COMPARISONS if c[1] == comparison[1]]
+    for c in candidates:
+        result = block["noise"].get(comparison_key(*c))
+        if result is not None:
+            return result[side][key]
+    return None
+
+
 def _noise_figure(block: dict, path: Path) -> Path | None:
     """Per strategy pair the difference of the answer total in the main run, in the re-rating
     (A2) and in the regeneration (A1) side by side with their intervals: how far one difference
@@ -922,8 +937,7 @@ def _noise_figure(block: dict, path: Path) -> Path | None:
     value_ys = iter(y for y, (_, heading) in zip(ys, labels, strict=True) if not heading)
     for a, b in PAIRS:
         for comparison, side, run in NOISE_ROWS:
-            result = noise_block.get(comparison_key(*comparison))
-            entry = None if result is None else result[side][pair_key(a, b)]
+            entry = noise_entry(block, comparison, side, pair_key(a, b))
             diff_row(ax, next(value_ys), entry, FIGURE_RUN_STYLES[run], label=False)
     forest_ticks(ax, ys, labels)
     _mark_explorative(ax)
