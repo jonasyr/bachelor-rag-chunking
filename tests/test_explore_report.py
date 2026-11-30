@@ -821,3 +821,13 @@ def test_set_generated_by_another_model_than_the_preflight_is_refused(tmp_path):
     )
     with pytest.raises(RuntimeError, match="mini-k1"):
         explore.analyse_stress(tmp_path / "out", sets_dir=sets, root=root)
+
+
+def test_equivalence_from_column_keeps_its_decimals():
+    """The "gleichwertig ab" column is a value on the 0,01 grid: always two decimals, so ±0,10
+    never reads as ±0,1 next to ±0,08 (the header margins ±0,2/±0,25 stay short)."""
+    import explore_report
+
+    assert explore_report._from(0.095) == "±0,10"
+    assert explore_report._from(0.07) == "±0,08"
+    assert explore_report._margin(0.2) == "±0,2"

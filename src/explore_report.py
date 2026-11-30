@@ -384,7 +384,8 @@ def _margin(m: float) -> str:
 def _from(smallest: float | None) -> str:
     """The margin from which a pair is equivalent, on the grid of the margins (0,01)."""
     shown = margin_from(smallest, EXPLORE_PARAM_DECIMALS)
-    return DASH if shown is None else _margin(shown)
+    # a grid value keeps all its decimals (±0,10, not ±0,1); only the header margins are short
+    return DASH if shown is None else "±" + fmt_de(shown, EXPLORE_PARAM_DECIMALS)
 
 
 def _equivalence_table(block: dict) -> str:
