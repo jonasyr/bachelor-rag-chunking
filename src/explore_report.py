@@ -627,9 +627,7 @@ def _efficiency_table(block: dict) -> str:
             report_tables.latex_escape(c)
             for c in [
                 "Paar",
-                "Tokens a",
-                "Tokens b",
-                "Differenz",
+                "Tokens",
                 f"{tok}-%-KI",
                 "relativ",
                 f"{tok}-%-KI",
@@ -644,12 +642,11 @@ def _efficiency_table(block: dict) -> str:
     for a, b in EXPLORE_EFFICIENCY_PAIRS:
         p = None if e is None else e["pairs"].get(pair_key(a, b))
         if p is None:
-            rows.append([f"{a}–{b}", *[DASH] * 9])
+            rows.append([f"{a}–{b}", *[DASH] * 7])
             continue
         t, r, q = p["tokens"], p["relative"], p["quality"]
         rows.append([
-            f"{a}–{b}", _tokens(p["mean_tokens"][a]), _tokens(p["mean_tokens"][b]),
-            _tokens(t["mean_diff"]),
+            f"{a}–{b}", _tokens(t["mean_diff"]),
             f"[{_tokens(t['low'])}; {_tokens(t['high'])}]",
             _share(r["mean"]), f"[{_share(r['low'])}; {_share(r['high'])}]", _share(p["fewer"]),
             _f(q["mean_diff"]), _ci(q),
@@ -659,9 +656,10 @@ def _efficiency_table(block: dict) -> str:
         "Kontext-Tokens und Antwortqualität je Strategiepaar (explorativ)",
         header,
         rows,
-        "l" + "r" * 9,
-        f"{EXPLORATIVE}. Tokens: Kontext der ersten {TOP_K} Chunks je Frage (Hauptregel), Mittel; "
-        f"Differenz a minus b gepaart mit {tok}-%-Bootstrap-Intervall über die Fragen; relativ: "
+        "l" + "r" * 7,
+        f"{EXPLORATIVE}. Tokens: Kontext der ersten {TOP_K} Chunks je Frage (Hauptregel), "
+        f"Differenz a minus b gepaart mit {tok}-%-Bootstrap-Intervall über die Fragen (Mittel je "
+        "Strategie: Tabelle efficiency); relativ: "
         "Verhältnis der Mittel minus eins (Bootstrap); a kürzer: Anteil der Fragen, bei denen a "
         f"weniger Tokens braucht. Gesamtwert: Differenz a minus b im gemischten Satz mit dem "
         rf"{qual}-%-Intervall des Gleichwertigkeitstests (Tabelle explore\_equivalence); Kosten "
