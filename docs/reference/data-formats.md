@@ -783,7 +783,7 @@ Ablehnungsquote, n) und `pairs` (Gewinne, Verluste, Gleichstände, `p` des exakt
 
 `robust_runs` im Einzelnen (`--mode runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): `label`, `p_values`, `ci_level`, `judge`;
 ein fehlender Lauf ist in seinem Block `null` und steht als Hinweis in `notes`; `noise` (je Vergleich
-in `config.ROBUST_NOISE_COMPARISONS`, je Strategiepaar die Änderung der gepaarten Differenz mit 90-%-Intervall, dazu
+in `config.ROBUST_NOISE_COMPARISONS`, je Strategiepaar die Änderung der gepaarten Differenz mit 90-%-Intervall (`pairs`), die Differenz selbst im zweiten Lauf (`reference`) und im ersten (`compared`, für `explore_noise.pdf`; seit 30.11.2026), dazu
 Test-Retest je Antwort: Anteil gleicher Gesamtwerte, mittlere absolute Differenz, Gwets AC2), `c3tok` (je Lauf `c3tok-luna`/`c3tok-mini`: C3
 tokengleich gegen C1, C2 und C3 bei k = 5 derselben Zelle, Tokenkontrolle, je Fragegruppe), `judge2` (Übereinstimmung mit Richter 1 und mit
 dem Menschen wie `agreement_llm.tex`, Strategie-Differenzen je Richter, Fragegruppen, RAG gegen K0), `embedding`
@@ -794,6 +794,16 @@ dem Menschen wie `agreement_llm.tex`, Strategie-Differenzen je Richter, Fragegru
 Vergleich und Paar, Test-Retest), `explore_c3tok` (C3 tokengleich gegen C1/C2), `explore_judge2` (Übereinstimmung
 Richter 2), `explore_judge2_strategy` (Strategie-Differenzen je Richter), `explore_embedding` (Retrieval mit dem kleinen
 Embedding).
+
+**Abbildungen der Robustheitsläufe** (`output/explore/figures/`, Modus `runs-analyse`, [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md));
+eine Abbildung ohne Werte entfällt mit Hinweis in `notes`:
+
+| Name | Inhalt |
+|---|---|
+| `explore_noise` | je Strategiepaar die Differenz des Gesamtwerts im Hauptlauf, in der Wiederholung der Bewertung und in der Wiederholung der Generierung nebeneinander, je mit 90-%-Intervall, im gemeinsamen Rahmen der Differenz-Abbildungen |
+| `explore_judge2` | links je Strategiepaar die Differenz unter dem Menschen (24 Fragen), Richter 1 und Richter 2 (48); rechts RAG − K0 je Strategie unter beiden Richtern, eigene Achse ab 0 |
+| `explore_c3tok` | C3 tokengleich minus C1, C2 und C3 (k = 5) mit 90-%-Intervall, ein Panel je Generator |
+| `explore_embedding` | Recall@k über k je Strategie (K1 gestrichelt), ein Panel je Embedding-Modell, gemeinsame y-Achse, k = 5 markiert |
 
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
 `mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`

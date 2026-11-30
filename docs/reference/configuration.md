@@ -296,6 +296,9 @@ beschrieben.
 | `FIGURE_DIFF_ROW_CM`, `FIGURE_DIFF_BASE_CM` | `0.42`, `2.0` | gruppierte Forest-Abbildungen: Höhe je Zeile, Höhe außerhalb der Zeilen (cm) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_DIFF_GROUP_GAP`, `FIGURE_DIFF_LABEL_ROOM` | `0.5`, `1.5` | Abstand zwischen zwei Gruppen, Raum unter der letzten Zeile für die Beschriftung der Grenzen (Zeilen) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_MODEL_DATE` | `-JJJJ-MM-TT` am Ende (regulärer Ausdruck) | Snapshot-Datum, das Abbildungen beim Modellnamen weglassen (`gpt-4o-mini`); Tabellen und Bildunterschriften nennen den Snapshot | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
+| `FIGURE_RUN_STYLES` | `main` Tinte gefüllt `o`, `repeat-rate` Tinte hohl `o`, `repeat-gen` Grau gefüllt `s` | Kodierung der Läufe in `explore_noise` (Tinte und Grau, die Strategiefarben bleiben C1–C3 vorbehalten) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
+| `FIGURE_RATER_STYLES` | `human` Tinte `D`, `judge1` Tinte hohl `o`, `judge2` Grau `s` | Kodierung der Bewerter in `explore_judge2` | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
+| `FIGURE_JUDGE2_WIDTHS`, `FIGURE_K0_TICK` | `(3, 2)`, `0.2` | `explore_judge2`: Breitenverhältnis Strategiepaare zu RAG − K0, Schrittweite der x-Achse RAG − K0 (Punkte) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md) |
 | `FIGURE_STRESS_NO_LINE` | `"none"` | Legendeneinträge nur mit Marker | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 
 ## Explorative Auswertung und Stresstest

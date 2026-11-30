@@ -391,7 +391,8 @@ uv run python src/explore.py --mode runs-rate --run c3tok-luna
 uv run python src/explore.py --mode runs-generate --run c3tok-mini
 uv run python src/explore.py --mode runs-rate --run c3tok-mini
 uv run python src/explore.py --mode runs-rate --run judge2-main       # C
-# 4. Auswertung ohne API: explore_noise, explore_c3tok, explore_judge2*, explore_embedding, Schlüssel robust_runs
+# 4. Auswertung ohne API: Tabellen und Abbildungen explore_noise, explore_c3tok, explore_judge2*,
+#    explore_embedding, Schlüssel robust_runs
 uv run python src/explore.py --mode runs-analyse
 git add output/explore/ && git commit -m "chore(output): robustness runs analysis"
 ```

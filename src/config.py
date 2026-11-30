@@ -562,6 +562,20 @@ FIGURE_DIFF_BASE_CM = 2.0  # their height beyond the rows: titles, x axis, margi
 FIGURE_DIFF_GROUP_GAP = 0.5  # rows of white between two groups (strategy pairs)
 FIGURE_DIFF_LABEL_ROOM = 1.5  # rows below the last row of a grouped forest: the margin labels
 FIGURE_MODEL_DATE = r"-\d{4}-\d{2}-\d{2}$"  # snapshot date dropped from model names in figures
+# robustness-run figures (ADR 0053, 0054): one style per run and per rater, ink and grey (the
+# strategy hues stay reserved for C1-C3); "fill" white = hollow
+FIGURE_RUN_STYLES = {
+    "main": {"color": FIGURE_INK, "marker": "o", "fill": None},
+    "repeat-rate": {"color": FIGURE_INK, "marker": "o", "fill": "white"},
+    "repeat-gen": {"color": FIGURE_MUTED, "marker": "s", "fill": None},
+}
+FIGURE_RATER_STYLES = {
+    "human": {"color": FIGURE_INK, "marker": "D", "fill": None},
+    "judge1": {"color": FIGURE_INK, "marker": "o", "fill": "white"},
+    "judge2": {"color": FIGURE_MUTED, "marker": "s", "fill": None},
+}
+FIGURE_JUDGE2_WIDTHS = (3, 2)  # explore_judge2: pair differences | RAG minus K0 (width ratio)
+FIGURE_K0_TICK = 0.2  # x tick step of the RAG-minus-K0 panel (points)
 # Layout of the question-class figures (ADR 0052, add. 30.11.2026, explore_classes_report)
 # heatmap: diverging per panel, compared strategy's colour (C3 behind) - neutral middle (0) - C3's
 # colour (C3 ahead), symmetric; beyond +-limit the colour clips (the digits stay exact). 0.4
