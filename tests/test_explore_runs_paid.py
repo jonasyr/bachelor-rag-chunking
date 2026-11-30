@@ -1013,3 +1013,54 @@ def test_local_scoring_needs_no_model_lookup(main_root, robust, monkeypatch):  #
     _rate("judge2-main", robust, main_root, gone)
     assert gone.lookups == [] and gone.requests == [] and gone.judged == []
     assert (set_dir / config.SCORES_CONTROL_FILE.name).exists()
+
+
+def test_k0_phase_refuses_another_judge_snapshot(main_root, robust, monkeypatch):  # noqa: F811
+    """Codex P1: C1-C3 and K0 of judge2-main must come from one judge snapshot; a remaining
+    phase refuses (before any call) when an existing rating record names another one."""
+    import llm_rater
+
+    real = llm_rater.run
+
+    def no_k0(*args, **kwargs):
+        if kwargs.get("control"):
+            raise KeyboardInterrupt("stopped before K0")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(llm_rater, "run", no_k0)
+    with pytest.raises(KeyboardInterrupt):
+        _rate("judge2-main", robust, main_root)
+    monkeypatch.setattr(llm_rater, "run", real)
+    runs = robust / "judge2-main" / PILOT_RUNS_FILE_NAME
+    lines = runs.read_text(encoding="utf-8").splitlines()
+    patched = []
+    for line in lines:
+        rec = json.loads(line)
+        if rec.get("step") == llm_rater.STEP:  # as if C1-C3 were rated by an older snapshot
+            rec["model_created"] = "2025-01-01T00:00:00+00:00"
+        patched.append(json.dumps(rec))
+    runs.write_text("\n".join(patched) + "\n", encoding="utf-8")
+    client = FakeAPI()
+    with pytest.raises(RuntimeError, match="snapshot"):
+        _rate("judge2-main", robust, main_root, client)
+    assert client.judged == [] and client.requests == []
+
+
+def test_k0_refuses_a_snapshot_change_in_one_run(main_root, robust, monkeypatch):  # noqa: F811
+    """The judge's snapshot changes between the C1-C3 and the K0 phase of one invocation: the
+    K0 phase refuses before its first call."""
+    import llm_rater
+
+    real = llm_rater.run
+    client = FakeAPI()
+
+    def then_change(*args, **kwargs):
+        out = real(*args, **kwargs)
+        if not kwargs.get("control"):
+            client.created[JUDGE2_MODEL] += 1  # a new snapshot appears after C1-C3
+        return out
+
+    monkeypatch.setattr(llm_rater, "run", then_change)
+    with pytest.raises(RuntimeError, match="snapshot"):
+        _rate("judge2-main", robust, main_root, client)
+    assert len(client.judged) == len(QIDS) * len(KEYS)  # C1-C3 only, no K0 call

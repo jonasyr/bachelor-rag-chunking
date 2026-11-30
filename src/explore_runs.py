@@ -1480,7 +1480,18 @@ def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path =
     budget = require_budget(main_usd + k0_usd, robust_dir, f"{name}: Bewertung")
     api = _api(client)
     if not (rated and k0_rated):  # a paid rating remains: the live judge must be the one seen
-        require_model_state(api, pre, run["judge"])
+        live = require_model_state(api, pre, run["judge"])
+        # C1-C3 and K0 of one set come from one judge snapshot (AGENTS.md, experiment validity):
+        # a phase already rated must name the live snapshot, else the remaining phase is refused
+        for step, strategy in ((llm_rater.STEP, EXPERIMENT),
+                               (llm_rater.CONTROL_STEP, control_k0.CODE_SUFFIX)):  # fmt: skip
+            earlier = latest_run(runs, step, strategy)
+            if earlier is not None and earlier.get("model_created") != live:
+                raise RuntimeError(
+                    f"{name}: {step} was rated by the judge snapshot "
+                    f"{earlier.get('model_created')}, the live one is {live}; the remaining "
+                    "phase would mix two snapshots, nothing was asked (ADR 0053)"
+                )
     judged = {"run": name, "label": LABEL}
     done = rater_settled(set_dir)
     if not rated:
@@ -1531,6 +1542,14 @@ def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path =
                 control_k0.scaffold_control(
                     **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS},
                     answers_step=answers_step,  # the main K0 answers, copied
+                )
+            main_rec = latest_run(runs, llm_rater.STEP, EXPERIMENT)
+            now = _created(api, run["judge"])  # free lookup: the snapshot may have moved meanwhile
+            if main_rec is None or now != main_rec.get("model_created"):
+                raise RuntimeError(
+                    f"{name}: C1-C3 were rated by the judge snapshot "
+                    f"{(main_rec or {}).get('model_created')}, the live one is now {now}; K0 would "
+                    "mix two snapshots, nothing was asked for K0 (ADR 0053)"
                 )
             calls = len(_answer_rows(set_dir / GENERATED_ANSWERS_CONTROL_FILE.name))
             calls -= len([d for d in done if d[1] == K0])
