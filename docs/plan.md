@@ -4,15 +4,17 @@
 
 ## Stand
 
-Stand 27.11.2026. **Erledigt:** Korpus e2e, Pipeline mit K1 und K0, Auswertung (`src/analyse.py`), RAGAS-Lauf und
-Zweitbewertung sind umgesetzt und getestet; Pilot e2e, Probelauf und Generalprobe des Hauptlaufs sind bestanden
-([Experiment-Protokoll](reference/experiment-record.md)); Generierung und RAGAS setzen nach einem Abbruch fort
-([ADR 0050](adr/0050-journal-und-fortsetzen-der-api-schritte.md)); Doku-Audits vom 22.10. (PR #41–#43) und 26.10. (PR #44–#46); Korpus-Snapshot
-und Chunk-Vektoren versioniert, damit sich Retrieval und Auswertung ohne API nachrechnen lassen
-([ADR 0048](adr/0048-korpus-und-chunk-vektoren-versioniert.md)).
-**Hauptlauf** (Branch `run/hauptlauf`): Schritte 0–5 erledigt (Ziehung der Zweitbewertung, Retrieval, Antworten, Retrieval-Metriken, Bewertungsbogen; Kernpunkte am 26.11. eingefroren). Die Bewertung ist hybrid ([ADR 0051](adr/0051-hybride-bewertung.md)): Jonas bewertet 24 Fragen, das Sprachmodell alle Antworten, die Wiederholung entfällt. Die 12 Zusatzfragen sind gezogen (26.11.). **Nächster Schritt:** Jonas' 72 Antworten, dann Schritt 7 (Sprachmodell über C1–C3 und K0, Zusammenführen, [Experiment durchführen](how-to/run-the-experiment.md)); der Code dafür ist gemergt (PR #68, #69). **Größtes Risiko:** Die Schreibphase beginnt nach der Bewertung; Zusammenführen und Analyse müssen bis Anfang Dezember stehen. Der
-Hauptkatalog ist am 16.11. eingefroren, 48 von 48 Fragen (Block 1 am 09.11., Block 2 bis 4 am 11.11., Block 5 am 12.11., Block 6 am 16.11.; Sprünge `content-elsewhere` in S15 und S37), alle Typquoten erfüllt; Closed-Book 35 retrieval-abhängig nach der Gesamtdurchsicht (Runde 9, 16.11.; mindestens 32, [ADR 0040](adr/0040-closed-book-pruefung.md)) ([Typverteilung](#zeitplan)); das Einfrieren ist am 06.11. auf den 13.11. und am 16.11. vom 13.11. auf den 16.11. verschoben, C4 entfällt
-([Zeitplan](#zeitplan)).
+Stand 30.11.2026. **Experiment abgeschlossen.** Hauptlauf, hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md);
+Jonas 72 Antworten, das Sprachmodell alle 144 und K0), RAGAS und die vorregistrierte Auswertung sind gelaufen und gemergt
+(PR #74, #75; [Experiment-Protokoll](reference/experiment-record.md#hauptlauf-16112026)). Ergebnis: C1–C3 unterscheiden
+sich in keinem der drei konfirmatorischen Tests (R@5, MRR, Gesamtwert; alle p nach Holm = 1); RAG liegt weit über K0.
+Dazu kam die **explorative Auswertung** ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung
+ohne API-Kosten (PR #76) und ein Stresstest mit k = 1 und 3 und dem schwächeren Generator `gpt-4o-mini` (PR #77–#80,
+17,28 USD; [Protokoll](reference/experiment-record.md#explorativer-stresstest)). Auch dort bleibt der Unterschied
+zwischen den Strategien klein und nirgends signifikant; Kontextmenge und Modell wirken stärker. Tabellen und Abbildungen
+liegen in `output/` und `output/explore/`; die Arbeit bindet sie aus dem Submodul ein. **Nächster Schritt:** Schreiben
+(Kapitel 3, dann 2, 1, 4–6) in PaperLab. **Größtes Risiko:** die Zeit für das Schreiben; im Code steht nur noch die
+Pflege der Ausgaben an.
 
 ## Zeitplan
 
@@ -27,7 +29,8 @@ Neu geplant am 13.10.2026: Pipeline und Fragenkatalog zuerst, dann Experimente, 
 | 03.–09.11. | Auswertungsskripte | Statistik, Tabellen und Abbildungen ([ADR 0044](adr/0044-statistische-auswertung.md)), RAGAS-Lauf ([ADR 0047](adr/0047-ragas-als-triangulation.md)), Zweitbewertung und Übereinstimmung ([ADR 0046](adr/0046-zweitbewertung.md)) | `analyse.py`, `ragas_eval.py`, `second_rater.py` getestet | erledigt 22.10. |
 | **16.11.** | **Meilenstein** | **Ground Truth eingefroren** ([ADR 0017](adr/0017-fragenkatalog.md)): am 06.11. vom 09.11. auf den 13.11., am 16.11. vom 13.11. auf den 16.11. verschoben; C4 entfällt damit ([ADR 0028](adr/0028-c4-bedingung.md#nachtrag-06112026-c4-entfällt)) | Commit-Hash im Experiment-Protokoll ([Fragenkatalog](reference/experiment-record.md#fragenkatalog-eingefroren-16112026)) | erledigt 16.11. |
 | 17.–18.11. | Experimente | direkt nach dem Einfrieren und vor jeder eigenen Bewertung die Ziehung der Zweitbewertung ([ADR 0046](adr/0046-zweitbewertung.md)); volle Läufe C1–C3, Kontrolle K1 (nur Retrieval), Sensitivitätsprüfung ([ADR 0026](adr/0026-c3-vergleichbarkeit.md)), Kontrolle K0 (im selben Generierungslauf); Ergebnisse nach jedem Schritt committen ([ADR 0045](adr/0045-retrieval-ergebnisse-versioniert.md)) | `retrieved_results.csv`, `retrieved_results_control.csv` (K1), `generated_answers.csv`, `generated_answers_control.csv` (K0) | erledigt 16.11. ([Hauptlauf](reference/experiment-record.md#hauptlauf-16112026)) |
-| 19.11.–Anfang 12. | Bewertung und Analyse | Kernpunkte eingefroren 26.11.; hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)): Jonas 72 Antworten (24 Fragen × C1–C3), das Sprachmodell alle 144 und K0; Übereinstimmung auf 72 Antworten; RAGAS nach dem Zusammenführen; Statistik, Tabellen, Abbildungen ([Experiment durchführen](how-to/run-the-experiment.md)) | `scores.csv`, `scores_control.csv`, `ragas_scores.csv`, `output/tables/` (mit `agreement_llm.tex`), `output/figures/` | läuft |
+| 19.11.–Anfang 12. | Bewertung und Analyse | Kernpunkte eingefroren 26.11.; hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)): Jonas 72 Antworten (24 Fragen × C1–C3), das Sprachmodell alle 144 und K0; Übereinstimmung auf 72 Antworten; RAGAS nach dem Zusammenführen; Statistik, Tabellen, Abbildungen ([Experiment durchführen](how-to/run-the-experiment.md)) | `scores.csv`, `scores_control.csv`, `ragas_scores.csv`, `output/tables/` (mit `agreement_llm.tex`), `output/figures/` | erledigt 29.11. |
+| 29.–30.11. | Explorative Auswertung | Neuauswertung ohne API-Kosten (Recall über k, Budget, Äquivalenztest, Gewinne und Verluste) und Stresstest mit k = 1 und 3 und schwächerem Generator ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)) | `data/explore/`, `output/explore/` | erledigt 30.11. |
 | 26.11.–13.12. | Schreibphase | Methodik, Implementierung, Ergebnisse, Diskussion, Fazit | Rohfassung komplett | offen |
 | 14.–20.12. | Überarbeitung | Sprache, Argumentation, roter Faden, `./paperlab check` | Endfassung | offen |
 | 21.–23.12. | Puffer | Korrektorat, Formatierung, Zitation, `./paperlab final` | Abgabe-PDF | offen |
@@ -162,3 +165,9 @@ Entschiedenes mit Begründung: [ADRs](adr/README.md).
   `rater`, Sensitivitätsanalysen, RAGAS nach `hybrid_summarise`; Hauptlauf im
   [Experiment-Protokoll](reference/experiment-record.md#hauptlauf-16112026) dokumentiert. Gestrichen (Jonas): Übungsbewertung des Pilots und Probe-Bewertung R2, beide durch den
   Hauptlauf und die hybride Bewertung überholt.
+- 29.11.2026: Jonas' 72 Antworten bewertet; Zusammenführen, K0 durch das Sprachmodell, RAGAS (Rundungsfix PR #74) und
+  Auswertung; Ergebnisse gemergt (PR #75). Explorative Neuauswertung beschlossen und umgesetzt
+  ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md), PR #76).
+- 30.11.2026: Stresstest gelaufen (PR #77, #78, #80; 17,28 USD,
+  [Protokoll](reference/experiment-record.md#explorativer-stresstest)); Abbildungen nach `paperlab check` korrigiert
+  (PR #79, #81).

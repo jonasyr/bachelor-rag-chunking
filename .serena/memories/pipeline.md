@@ -19,3 +19,7 @@ Order and procedure: `docs/how-to/run-the-experiment.md`; script options, env va
 - Analysis: `src/analyse.py` (ADR 0044); `--set DIR` writes `DIR/output/`; procedure `evaluation.md#statistische-auswertung`.
 - Main-run query vectors and retrieval results are versioned (ADR 0045), pilot vectors are not; the main run happens
   on branch `run/hauptlauf` (`docs/how-to/run-the-experiment.md`).
+- Exploratory analysis and stress test: `src/explore.py` (modes `reanalyse`, `preflight`, `prepare`, `generate`, `rate`,
+  `ragas`, `analyse`), ADR 0052; steps `docs/how-to/run-the-experiment.md#explorativer-stresstest`, record
+  `docs/reference/experiment-record.md#explorativer-stresstest`. Sets live in `data/explore/<condition>/`; their large
+  API journals are exempt from the pre-commit size check (PR #78). Everything it writes is labelled "explorativ".
