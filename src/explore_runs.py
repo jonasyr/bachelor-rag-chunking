@@ -32,6 +32,7 @@ import json
 import os
 import shutil
 import tempfile
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -81,6 +82,7 @@ from config import (
     ROBUST_DIR,
     ROBUST_DROP_ORDER,
     ROBUST_EMBED_RUN,
+    ROBUST_LEDGER_FILE_NAME,
     ROBUST_PREFLIGHT_FILE,
     ROBUST_RUNS,
     ROOT,
@@ -110,6 +112,7 @@ RATER_STEPS = ("llm_rater", "llm_rater_control")
 EXPERIMENT = ",".join(STRATEGY_IDS)
 (K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, rated only by judge2-main
 KNOWN = (*ROBUST_RUNS, ROBUST_EMBED_RUN)
+EMBED_STEP = "embed_small"  # the record of E (its last and only paid step), strategy EXPERIMENT
 CONTEXT_STEP = "explore_context"  # the set's retrieved_results.csv: the run's context
 MAIN_ANSWERS_STEP = explore_sets.MAIN_ANSWERS_STEP  # byte copies of the main answers
 C3TOK_HEADER = ["question_id", "k", "c3_tokens", "c1_tokens"]
@@ -153,21 +156,73 @@ def journal_usd(journal: Path) -> float:
     return explore_sets._journal_usd(journal)
 
 
+def _ledger_key(run: str, record: dict) -> tuple:
+    return (
+        run,
+        record.get("step"),
+        record.get("strategy"),
+        tuple(sorted((record.get("outputs_sha256") or {}).items())),
+    )
+
+
+def _ledger(robust_dir: Path) -> list[dict]:
+    ledger = robust_dir / ROBUST_LEDGER_FILE_NAME
+    if not ledger.exists():
+        return []
+    return [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines() if line]
+
+
+def record_spending(robust_dir: Path, run: str, record: dict) -> dict:
+    """Append the cost of a paid step's `record` (its `cost_usd`, step, strategy and output
+    hashes) to the spending ledger below `robust_dir`, which is only ever appended to: a set
+    moved or deleted later keeps counting in `spent_usd`. Every paid step calls this right
+    after appending its run record."""
+    cost = record.get("cost_usd")
+    if not isinstance(cost, int | float):
+        raise ValueError(f"{run}: a spending entry needs a numeric cost_usd, got {cost!r}")
+    entry = {
+        "time": datetime.now(UTC).isoformat(),
+        "run": run,
+        "step": record.get("step"),
+        "strategy": record.get("strategy"),
+        "cost_usd": cost,
+        "outputs_sha256": record.get("outputs_sha256") or {},
+    }
+    ledger = robust_dir / ROBUST_LEDGER_FILE_NAME
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    with ledger.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    return entry
+
+
 def spent_usd(robust_dir: Path = ROBUST_DIR) -> float:
-    """USD the robustness runs spent so far: the `cost_usd` of every record in a run log below
-    `robust_dir` (any depth: also sets moved aside there), plus every journal below it that no
-    record covers as it is now (`outputs_sha256`: a run that stopped; its answers are paid). The
-    stress test's sets beside `robust_dir` never count."""
+    """USD the robustness runs spent so far: every entry of the spending ledger
+    (`record_spending`), plus the `cost_usd` of every record in a run log below `robust_dir`
+    (any depth: also sets moved aside there) that the ledger does not hold yet (same run, step,
+    strategy and output hashes), plus every journal below it that neither covers as it is now
+    (`outputs_sha256`: a run that stopped; its answers are paid). A set must never be deleted:
+    move it aside below `robust_dir`; the ledger keeps its recorded cost even so. The stress
+    test's sets beside `robust_dir` never count."""
     if not robust_dir.is_dir():
         return 0.0
-    total = 0.0
-    covered: set[tuple[str, str]] = set()
+    ledger = _ledger(robust_dir)
+    total = sum(float(e["cost_usd"]) for e in ledger)
+    pending = Counter(_ledger_key(e["run"], e) for e in ledger)
+    covered: set[tuple[str, str]] = {
+        item for e in ledger for item in (e.get("outputs_sha256") or {}).items()
+    }
     for runs in sorted(robust_dir.rglob(PILOT_RUNS_FILE_NAME)):
         for line in runs.read_text(encoding="utf-8").splitlines():
             record = json.loads(line) if line.strip() else {}
             cost = record.get("cost_usd")
             if isinstance(cost, int | float):
-                total += cost
+                key = _ledger_key(runs.parent.name, record)
+                if pending[key] > 0:
+                    pending[key] -= 1  # already in the ledger
+                else:
+                    total += cost
             covered |= set((record.get("outputs_sha256") or {}).items())
     for journal in sorted(robust_dir.rglob("*journal*.jsonl")):
         if (journal.name, sha256_of(journal)) not in covered:
@@ -445,9 +500,9 @@ def embedding_usd(root: Path) -> float:
     return sum(tokens.count(t) for t in texts) * EMBED_SMALL_PRICE_PER_MTOK / 1_000_000
 
 
-def estimate(names: list[str], root: Path) -> dict:
-    """Cost of the runs `names` and of E (USD): one row per run with its generation, judge and
-    embedding part; the sum raw and x STRESS_COST_MARGIN."""
+def estimate(names: list[str], root: Path, embed: bool = True) -> dict:
+    """Cost of the runs `names` and, with `embed`, of E (USD): one row per run with its
+    generation, judge and embedding part; the sum raw and x STRESS_COST_MARGIN."""
     inp = _estimate_inputs(root)
     rows = []
     for name in names:
@@ -460,14 +515,15 @@ def estimate(names: list[str], root: Path) -> dict:
                 "embedding_usd": 0.0,
             }
         )
-    rows.append(
-        {
-            "run": ROBUST_EMBED_RUN,
-            "generation_usd": 0.0,
-            "rater_usd": 0.0,
-            "embedding_usd": embedding_usd(root),
-        }
-    )
+    if embed:
+        rows.append(
+            {
+                "run": ROBUST_EMBED_RUN,
+                "generation_usd": 0.0,
+                "rater_usd": 0.0,
+                "embedding_usd": embedding_usd(root),
+            }
+        )
     for r in rows:
         r["total_usd"] = r["generation_usd"] + r["rater_usd"] + r["embedding_usd"]
     raw = sum(r["total_usd"] for r in rows)
@@ -477,6 +533,23 @@ def estimate(names: list[str], root: Path) -> dict:
 # ---------------------------------------------------------------------------
 # Preflight
 # ---------------------------------------------------------------------------
+
+
+def final_steps(name: str) -> list[tuple[str, str]]:
+    """(step, strategy) of the records that finish run `name` (its last paid steps): the judge
+    over C1-C3 and, where it rates K0, over K0; for E its embedding record."""
+    if name == ROBUST_EMBED_RUN:
+        return [(EMBED_STEP, EXPERIMENT)]
+    steps = [(RATER_STEPS[0], EXPERIMENT)]
+    if ROBUST_RUNS[name]["with_control"]:
+        steps.append((RATER_STEPS[1], K0))
+    return steps
+
+
+def finished(robust_dir: Path, name: str) -> bool:
+    """Whether the set of `name` holds the record of every one of its final steps."""
+    runs = robust_dir / name / PILOT_RUNS_FILE_NAME
+    return all(latest_run(runs, step, strategy) is not None for step, strategy in final_steps(name))
 
 
 def weak_reference_condition() -> str:
@@ -503,7 +576,7 @@ def _model_drops(created: dict[str, dict]) -> dict[str, str]:
 
     def changed(model: str) -> bool:
         c = created[model]
-        return c["now"] is None or c["now"] not in _as_list(c["main_run"])
+        return c["now"] is None or c["now"] != c["main_run"]
 
     for name, run in ROBUST_RUNS.items():
         if run["judge"] == LLM_RATER_MODEL and changed(LLM_RATER_MODEL):
@@ -560,12 +633,9 @@ def runs_preflight(
         )
     runs = _at(GENERATION_RUNS_FILE, root)
     luna_then = explore_sets._recorded(runs, "generate", EXPERIMENT)
-    judge_then = sorted(
-        {
-            explore_sets._recorded(runs, "llm_rater", EXPERIMENT),
-            explore_sets._recorded(runs, "llm_rater_control", K0),
-        }
-    )
+    # the runs judged by LLM_RATER_MODEL rate C1-C3 and are compared with the main llm_rater
+    # values, so that record is the reference (K0 is rated again only by the second judge)
+    judge_then = explore_sets._recorded(runs, "llm_rater", EXPERIMENT)
     created = {
         LLM_MODEL: {
             "main_run": luna_then,
@@ -582,16 +652,21 @@ def runs_preflight(
         JUDGE2_MODEL: {"main_run": None, "now": _created(client, JUDGE2_MODEL)},
     }
     luna_changed = created[LLM_MODEL]["now"] != luna_then
-    judge_changed = len(judge_then) != 1 or created[LLM_RATER_MODEL]["now"] != judge_then[0]
+    judge_changed = created[LLM_RATER_MODEL]["now"] != judge_then
     dropped_models = _model_drops(created)
     dropped = list(ROBUST_DROP_ORDER[:drop])
-    names = [n for n in ROBUST_RUNS if n not in dropped_models and n not in dropped]
-    est = estimate(names, root)
+    # finished runs (their last paid step recorded) are paid and in `spent`: never estimated again
+    done = [n for n in KNOWN if finished(robust_dir, n)]
+    names = [
+        n for n in ROBUST_RUNS if n not in dropped_models and n not in dropped and n not in done
+    ]
+    est = estimate(names, root, embed=ROBUST_EMBED_RUN not in done)
     spent = spent_usd(robust_dir)
     result = {
         "luna_changed": luna_changed,
         "judge_changed": judge_changed,
         "runs": sorted(names),
+        "done": done,
         "dropped": dropped,
         "dropped_models": dropped_models,
         "created": created,
@@ -642,6 +717,11 @@ def require_runnable(pre: dict, name: str) -> None:
             f"{name}: {STRESS_DROPPED_NOTE}; die Vorabprüfung von {pre.get('time')} hat den Lauf "
             "verworfen (--drop, ADR 0053)"
         )
+    if name in pre.get("done", []):
+        raise RuntimeError(
+            f"{name}: erledigt laut der Vorabprüfung von {pre.get('time')} (der letzte bezahlte "
+            "Schritt ist aufgezeichnet); er läuft nicht noch einmal (ADR 0053)"
+        )
     reason = (pre.get("dropped_models") or {}).get(name)
     if reason:
         raise RuntimeError(f"{name}: entfällt, {reason}; Vorabprüfung von {pre.get('time')}")
@@ -663,6 +743,8 @@ def summary(result: dict) -> str:
         then = ", ".join(_as_list(c["main_run"])) or "nicht verwendet"
         lines.append(f"  {model}: erstellt {c['now'] or 'nicht gelistet'} (Referenz: {then})")
     lines.append("")
+    if result.get("done"):
+        lines.append(f"  Erledigt (in 'bisher ausgegeben' enthalten): {', '.join(result['done'])}.")
     for name, reason in sorted(result["dropped_models"].items()):
         lines.append(f"  ENTFÄLLT {name}: {reason}.")
     if result["dropped"]:
@@ -727,7 +809,11 @@ def prepare_run(name: str, root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> 
     run = ROBUST_RUNS[name]
     set_dir = robust_dir / name
     if set_dir.exists():
-        raise FileExistsError(f"{set_dir} exists; a robustness set is prepared once (ADR 0053)")
+        raise FileExistsError(
+            f"{set_dir} exists; a robustness set is prepared once. To redo a broken set, move it "
+            "aside below the robustness folder (e.g. superseded/), never delete it: its cost "
+            "keeps counting (ADR 0053)"
+        )
     require_runnable(stored_preflight(robust_dir), name)
     explore_sets._require_frozen_main(root)
     main_q, main_gt = _at(QUESTIONS_FILE, root), _at(GROUND_TRUTH_FILE, root)

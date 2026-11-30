@@ -837,6 +837,9 @@ ROBUST_DIR = EXPLORE_DIR / "robust"  # one set folder per run; only these count 
 ROBUST_BUDGET_USD = 9.0  # spending limit (credit 9.57 USD on 30.11.2026), margin STRESS_COST_MARGIN
 ROBUST_PREFLIGHT_FILE = ROBUST_DIR / "preflight.json"  # result of the robustness preflight
 ROBUST_EMBED_RUN = "embed-small"  # folder of the embedding check E below ROBUST_DIR (no answers)
+# append-only spending ledger below ROBUST_DIR: one line per paid step (run, step, USD, hashes);
+# spent_usd reads it besides the set records, so a set moved or deleted keeps counting (ADR 0053)
+ROBUST_LEDGER_FILE_NAME = "spending.jsonl"
 # second judge (C): dated snapshot of the same provider, no reasoning model (no reasoning_effort)
 JUDGE2_MODEL = "gpt-4.1-2025-04-14"
 JUDGE2_PRICE_INPUT_PER_MTOK = 2.0  # USD per 1M input tokens, OpenAI pricing: check on the run day

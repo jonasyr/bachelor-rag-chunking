@@ -752,3 +752,119 @@ def test_prepare_refuses_a_changed_main_ranking(main_root, robust):
     results.write_text(results.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="retrieve"):
         explore_runs.prepare_run("repeat-gen", main_root, robust)
+
+
+# ---------------------------------------------------------------- review fixes (I1, I2, M1)
+
+
+def _finish(robust_dir: Path, name: str, cost: float) -> None:
+    """Mark run `name` finished: the records of its last paid steps, with their cost."""
+    from run_log import append_record
+
+    runs = robust_dir / name / PILOT_RUNS_FILE_NAME
+    for step, strategy in explore_runs.final_steps(name):
+        append_record({"step": step, "strategy": strategy, "cost_usd": cost}, runs)
+
+
+def test_preflight_rerun_leaves_finished_runs_out(main_root, tmp_path):
+    first, robust_dir = _pre(main_root, tmp_path)
+    _finish(robust_dir, "repeat-rate", 1.0)
+    result, _ = _pre(main_root, tmp_path)
+    assert result["done"] == ["repeat-rate"]
+    assert "repeat-rate" not in {r["run"] for r in result["estimate"]["rows"]}
+    assert "repeat-rate" not in result["runs"]
+    assert result["spent_usd"] == pytest.approx(1.0)
+    rest = sum(r["total_usd"] for r in first["estimate"]["rows"] if r["run"] != "repeat-rate")
+    assert result["estimate"]["raw_usd"] == pytest.approx(rest)
+    assert result["over_budget"] is (1.0 + rest * STRESS_COST_MARGIN > ROBUST_BUDGET_USD)
+    stored = explore_runs.stored_preflight(robust_dir)
+    assert stored["done"] == ["repeat-rate"]
+    with pytest.raises(RuntimeError, match="erledigt"):
+        explore_runs.require_runnable(stored, "repeat-rate")
+
+
+def test_preflight_rerun_leaves_finished_embedding_out(main_root, tmp_path):
+    _, robust_dir = _pre(main_root, tmp_path)
+    _finish(robust_dir, config.ROBUST_EMBED_RUN, 0.02)
+    result, _ = _pre(main_root, tmp_path)
+    assert result["done"] == [config.ROBUST_EMBED_RUN]
+    assert config.ROBUST_EMBED_RUN not in {r["run"] for r in result["estimate"]["rows"]}
+
+
+def test_a_run_finished_only_when_every_final_step_is_recorded(main_root, tmp_path):
+    from run_log import append_record
+
+    _, robust_dir = _pre(main_root, tmp_path)
+    steps = explore_runs.final_steps("judge2-main")
+    assert len(steps) == 2  # C1-C3 and K0
+    step, strategy = steps[0]
+    append_record({"step": step, "strategy": strategy, "cost_usd": 0.9},
+                  robust_dir / "judge2-main" / PILOT_RUNS_FILE_NAME)  # fmt: skip
+    result, _ = _pre(main_root, tmp_path)
+    assert result["done"] == [] and "judge2-main" in {r["run"] for r in result["estimate"]["rows"]}
+
+
+def test_ledger_keeps_the_cost_of_a_deleted_set(tmp_path):
+    import shutil
+
+    from run_log import append_record, sha256_of
+
+    robust_dir = tmp_path / "robust"
+    set_dir = robust_dir / "repeat-rate"
+    scores = set_dir / "scores.csv"
+    scores.parent.mkdir(parents=True)
+    scores.write_text("x\n", encoding="utf-8")
+    record = {"step": "llm_rater", "strategy": EXPERIMENT, "cost_usd": 1.02,
+              "outputs_sha256": {scores.name: sha256_of(scores)}}  # fmt: skip
+    append_record(record, set_dir / PILOT_RUNS_FILE_NAME)
+    explore_runs.record_spending(robust_dir, "repeat-rate", record)
+    assert explore_runs.spent_usd(robust_dir) == pytest.approx(1.02)  # never twice
+    shutil.rmtree(set_dir)
+    assert explore_runs.spent_usd(robust_dir) == pytest.approx(1.02)
+
+
+def test_ledger_is_append_only(tmp_path):
+    robust_dir = tmp_path / "robust"
+    ledger = robust_dir / config.ROBUST_LEDGER_FILE_NAME
+    first = {"step": "embed", "strategy": EXPERIMENT, "cost_usd": 0.02, "outputs_sha256": {}}
+    explore_runs.record_spending(robust_dir, config.ROBUST_EMBED_RUN, first)
+    before = ledger.read_bytes()
+    second = {"step": "llm_rater", "strategy": EXPERIMENT, "cost_usd": 1.0, "outputs_sha256": {}}
+    explore_runs.record_spending(robust_dir, "repeat-rate", second)
+    after = ledger.read_bytes()
+    assert after.startswith(before) and after != before
+    lines = [json.loads(line) for line in after.decode().splitlines()]
+    assert [(e["run"], e["step"], e["cost_usd"]) for e in lines] == [
+        (config.ROBUST_EMBED_RUN, "embed", 0.02),
+        ("repeat-rate", "llm_rater", 1.0),
+    ]
+    assert all("time" in e and "outputs_sha256" in e for e in lines)
+    explore_runs.spent_usd(robust_dir)
+    assert ledger.read_bytes() == after  # reading never rewrites it
+    with pytest.raises(ValueError, match="cost_usd"):
+        explore_runs.record_spending(robust_dir, "repeat-rate", {"step": "llm_rater"})
+
+
+def test_prepare_refusal_says_move_aside_never_delete(main_root, robust):
+    explore_runs.prepare_run("repeat-rate", main_root, robust)
+    with pytest.raises(FileExistsError, match="never delete"):
+        explore_runs.prepare_run("repeat-rate", main_root, robust)
+
+
+def _set_control_judge(root: Path, created: int) -> None:
+    runs = at(root, config.GENERATION_RUNS_FILE)
+    records = [json.loads(line) for line in runs.read_text(encoding="utf-8").splitlines()]
+    for r in records:
+        if r["step"] == "llm_rater_control":
+            r["model_created"] = iso(created)
+    _jsonl(runs, records)
+
+
+def test_judge_rule_compares_with_the_c1_c3_rating(main_root, tmp_path):
+    # the K0 rating of the main run by another snapshot: irrelevant for C1-C3 runs
+    _set_control_judge(main_root, SOL_CREATED - 5)
+    result, _ = _pre(main_root, tmp_path)
+    assert result["judge_changed"] is False and result["dropped_models"] == {}
+    # the judge now equals only the K0 record's snapshot: changed for C1-C3
+    result, _ = _pre(main_root, tmp_path, FakeClient(sol=SOL_CREATED - 5))
+    assert result["judge_changed"] is True and "repeat-rate" in result["dropped_models"]
