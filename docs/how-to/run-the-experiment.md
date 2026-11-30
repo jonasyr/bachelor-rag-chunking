@@ -325,6 +325,11 @@ git add "data/explore/$C" && git commit -m "chore(data): stress-test RAGAS $C"
 uv run python src/explore.py --mode analyse
 git add output/explore/
 git commit -m "chore(data): exploratory stress-test analysis"
+
+# 4. Fragegruppen (H3) ohne API: Tabellen explore_classes*, explore_router, zwei Abbildungen, Schlüssel classes
+uv run python src/explore.py --mode classes
+git add output/explore/
+git commit -m "chore(output): exploratory question-class analysis"
 ```
 
 - **Abbruch mitten im Schritt** (Netz, Rate-Limit, Strg+C): denselben Befehl erneut ausführen; er nimmt alles aus

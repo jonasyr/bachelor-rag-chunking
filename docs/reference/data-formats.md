@@ -687,7 +687,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 29.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 30.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -705,6 +705,10 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W und p (unkorrigiert), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
 | `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
 | `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
+| `explore_classes` | je Fragetyp und Konstruktionsklasse (n): C3 − C1 und C3 − C2 in der Hauptzelle und im gemischten Satz mit 90-%-Intervall, vorn/hinten über die sechs Zellen; Quellenzeile mit den vier globalen Tests und dem Richtereffekt | `classes` |
+| `explore_classes_retrieval` | Langformat je Gruppe und Strategie: R@1, R@3, R@5, Tokens bei k = 1 und k = 5 | `classes` |
+| `explore_classes_criteria` | Langformat je Gruppe und Strategie: die fünf Kriterien und der Gesamtwert, Mittel über die Zellen | `classes` |
+| `explore_router` | je Zelle und gemischter Satz: C1, C2, C3, Router nach Typ und nach Klasse, Orakel, Router minus beste Einzelstrategie mit 90-%-Intervall | `classes` |
 
 **Abbildungen** (`output/explore/figures/<Name>.pdf`):
 
@@ -716,11 +720,13 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
 | `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator, Werte beschriftet, eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
 | `explore_stress_effect` | Kendalls W je Bedingung über k, eine Linie je Generator (Schwarz und Grau, eigene Marker, Name in der Legende); voller Marker: p < 0,05 unkorrigiert | `analyse` |
+| `explore_classes` | zwei Heatmaps (C3 − C1, C3 − C2), Zeilen Fragetypen und Konstruktionsklassen mit n, Spalten die sechs Zellen nach Generator; divergierende Farbe (Farbe der verglichenen Strategie bis Farbe von C3, Grau bei 0, Grenzen ±`config.FIGURE_CLASSES_HEAT_LIMIT`), Wert in jeder Zelle, fehlende Zelle weiß mit Strich | `classes` |
+| `explore_classes_mechanism` | drei Felder je Gruppe, C3 − C1: Recall bei k = 1 und k = 5, Tokens der ersten k Chunks, die fünf Kriterien; Nulllinien | `classes` |
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
 Fallbeispiele; `--mode reanalyse`) und `stress` (je Bedingung Mittel, Friedman mit W, p und n, Paardifferenzen, RAG
-gegen K0, RAGAS; `--mode analyse`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
+gegen K0, RAGAS; `--mode analyse`) und `classes` (Fragegruppen, `--mode classes`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
 Hinweis darin. Ein Modus ersetzt nur seinen eigenen Schlüssel.
 
 `reanalysis` im Einzelnen: `label` (`"explorativ"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
@@ -748,6 +754,17 @@ Context Recall wie `ragas`) mit `context_sources`; `k0` je Generator: `missing`,
 `total_score`, `total_four`), `rag_minus_k0` (k → Strategie → `mean_diff`, `low`, `high`, `n` über `total_four`)
 und `criteria_diff` (k → Strategie → Kriterium → mittlere Differenz); `effect` (Generator → k → Kendalls W, `null`
 bei fehlender Bedingung); `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
+
+`classes` im Einzelnen (`--mode classes`): `label`, `p_values` („unkorrigiert; Holm über die vier globalen Tests“),
+`ci_level`, `cells` (die sechs Zellen), `generators`, `groups` (Gliederung → Gruppe → n), `differences` (Gliederung →
+Gruppe → `n`, `comparisons` → `C3-C1`/`C3-C2` → `cells` (Zelle → Mittel oder `null`), `ahead`, `behind`,
+`available`), `main_ci` und `mixed_ci` (Gliederung → Gruppe → Vergleich → `mean_diff`, `low`, `high`, `n`),
+`interaction` (`type/C3-C1` usw. → `h`, `epsilon_sq`, `p`, `p_holm`, `n`, `groups`, `testable`), `retrieval`
+(Gliederung → Gruppe → Strategie → `recall@k`, `tokens@k`), `criteria` (Gliederung → Gruppe → Strategie → Kriterium,
+`cells_used`), `router` und `router_by_class` (Zelle bzw. `mixed` → `best_single`, `means`, `router`, `oracle`,
+`choices`, `router_minus_best`, `oracle_minus_best`, `n`; `null` bei fehlender Zelle), `judge_effect` (Vergleich →
+`mean_diff`, `low`, `high`, `n`; `null` ohne Werte beider Bewerter), `sources` (Dateien des Stresstests und unter
+`main` die des Hauptlaufs, relativ zum Checkout), `notes`.
 
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
 `mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`

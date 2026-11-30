@@ -370,7 +370,7 @@ sind byte-reproduzierbar.
 Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
 [Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
 [Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 29.11.2026:
-Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`; Ablauf:
+Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`, Fragegruppen `--mode classes`; Ablauf:
 [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest)).
 
 **Warum explorativ:** Die Analysen dieses Abschnitts wurden erst nach Sicht der Ergebnisse des Hauptlaufs geplant
@@ -414,3 +414,26 @@ Hauptlaufs: die LLM-Ausgaben des letzten `hybrid_summarise`-Eintrags), und verwe
 (`llm_rater`, `llm_rater_control`, `ragas`) eine andere Erstellzeit hat als die gespeicherte Vorabprüfung. Fehlt eine
 Datei, weil eine Bedingung nicht lief, wird das als Hinweis in `explore.json` vermerkt und die übrigen Bedingungen
 werden ausgewertet; eine geänderte Datei bricht ab.
+
+### Fragegruppen (H3)
+
+`--mode classes` ([ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse)):
+Differenz des Gesamtwerts C3 − C1 und C3 − C2 je Fragetyp und Konstruktionsklasse ([ADR 0029](../adr/0029-fragetypen-und-konstruktionsklassen.md)),
+in jeder der sechs Zellen des Stresstests (nur Werte des Sprachmodells) und als Referenz im gemischten Satz.
+
+- **Je Gruppe beschreibend:** Mittel über die Fragen der Gruppe mit Werten aller drei Strategien; Bootstrap-Intervall
+  (90 %, `config.ANALYSIS_BOOTSTRAP_REPS`, `config.ANALYSIS_SEED`) in der Hauptzelle und im gemischten Satz; Zahl der
+  Zellen mit C3 vorn bzw. hinten. Keine p-Werte je Gruppe.
+- **Globaler Test:** je Gliederung (Typ, Klasse) und Vergleich ein Kruskal-Wallis-Test über die Gruppen auf dem Mittel
+  der Differenz je Frage über die Zellen; p aus `config.EXPLORE_CLASS_PERMUTATIONS` Permutationen der
+  Gruppenetiketten (Seed `config.EXPLORE_CLASS_SEED`, p = (1 + Zahl der H ≥ H_beobachtet) / (1 + Permutationen)),
+  Effektstärke ε² = H/(n − 1); unkorrigiert und Holm über die vier Tests.
+- **Mechanismus:** Recall@k (`config.EXPLORE_CLASS_RECALL_KS`, Präfixe der Rangliste, Hauptregel der Relevanz) und
+  Tokens der ersten k Chunks (`config.EXPLORE_CLASS_TOKEN_KS`) je Gruppe und Strategie; die fünf Kriterien je Gruppe,
+  erst je Zelle gemittelt, dann über die Zellen.
+- **Adaptive Strategie:** je Zelle für jede Frage die Strategie mit dem höchsten Mittel unter den *anderen* Fragen
+  ihres Typs (Leave-one-question-out; allein in ihrem Typ: alle anderen Fragen; Gleichstand C1 vor C2 vor C3); dazu
+  dasselbe nach Klasse, die beste Einzelstrategie, das Orakel (Maximum je Frage) und Router minus beste
+  Einzelstrategie mit Bootstrap-Intervall. Der Typ ist aus dem Katalog bekannt, der Wert also optimistisch.
+- **Richtereffekt:** auf den Fragen, die Jonas und das Sprachmodell bewertet haben, die Strategiedifferenz laut
+  Sprachmodell minus die laut Jonas mit Bootstrap-Intervall.
