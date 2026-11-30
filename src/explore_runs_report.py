@@ -31,6 +31,8 @@ from pathlib import Path
 import agreement
 import report_tables
 from config import (
+    AGREEMENT_BOOTSTRAP_REPS,
+    AGREEMENT_CI_LEVEL,
     ANALYSIS_BOOTSTRAP_REPS,
     ANALYSIS_SEED,
     C3TOK_REFERENCE,
@@ -693,7 +695,9 @@ def _judge2_table(block: dict) -> str:
         )
         cells = [_agreement_cells(a, index, check) for a in agreements.values()]
         rows.append([name, *(c for value, _ in cells for c in value)])
-        rows.append(["", *(c for _, ci in cells for c in ci)])
+        intervals = [c for _, ci in cells for c in ci]
+        if any(intervals):  # no empty line under a row of dashes
+            rows.append(["", *intervals])
     counts = ", ".join(
         f"{first} und {second}: {DASH if a is None else a['n_answers']} Antworten"
         for (first, second), a in zip(AGREEMENTS.values(), agreements.values(), strict=True)
@@ -709,8 +713,10 @@ def _judge2_table(block: dict) -> str:
         "Antworten, Regeln, Prüffragen und Kernpunkte; Mensch: die von ihm bewerteten Antworten. "
         f"{counts}. AC: Gwets AC1 für Ja/Nein-Prüffragen und Kernpunkte, AC2 mit "
         "ordinalen Gewichten für die dreistufigen Prüffragen und die Kriterien, wie in der "
-        "Übereinstimmung von Mensch und Sprachmodell; darunter das Intervall (Perzentil-Bootstrap "
-        f"über die Fragen). {AGREEMENT_SHORT}: Positivübereinstimmung auf dem kritischen "
+        "Übereinstimmung von Mensch und Sprachmodell; darunter das "
+        f"{fmt_de(100 * AGREEMENT_CI_LEVEL, EXPLORE_LEVEL_DECIMALS)}-%-Intervall (Perzentil-"
+        f"Bootstrap über die Fragen, {_int_de(AGREEMENT_BOOTSTRAP_REPS)} Wiederholungen, wie "
+        f"dort). {AGREEMENT_SHORT}: Positivübereinstimmung auf dem kritischen "
         "Ereignis der Prüffrage (ja; nicht voll belegt; Halluzination vorhanden; Kernpunkt "
         f"fehlt), ohne Ereignis bei beiden nicht definiert ({DASH}).",
     )
