@@ -22,6 +22,9 @@ metrics the condition measures (`ragas_condition`, after rate, behind the same g
 against K0 per generator (`analyse_stress`); a missing condition is noted, not fatal.
 `--mode classes` analyses H3 per question type and construction class (`analyse_classes`,
 `explore_classes`, ADR 0052 addendum 30.11.2026) from the same checked inputs, without API.
+`--mode robustness` analyses H2 within the questions, the judge's validity per check and per
+strategy and a finer answer measure (`analyse_robustness`, `explore_robust`, same addendum) from
+the checked inputs and the check rows of `analysis_data`, without API.
 
 Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode preflight [--drop N] [--root DIR] [--sets DIR]
@@ -31,6 +34,7 @@ Usage: uv run python src/explore.py --mode reanalyse [--out DIR] [--root DIR]
        uv run python src/explore.py --mode ragas --condition NAME [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode analyse [--out DIR] [--root DIR] [--sets DIR]
        uv run python src/explore.py --mode classes [--out DIR] [--root DIR] [--sets DIR]
+       uv run python src/explore.py --mode robustness [--out DIR] [--root DIR] [--sets DIR]
 """
 
 from __future__ import annotations
@@ -49,6 +53,8 @@ import evaluate_answers
 import explore_classes
 import explore_classes_report
 import explore_report
+import explore_robust
+import explore_robust_report
 import explore_sets
 import generate
 import hybrid
@@ -84,6 +90,7 @@ from config import (
     RUBRIC_CRITERIA,
     SCORES_CONTROL_FILE,
     SCORES_FILE,
+    SCORING_CHECKS_FILE,
     SCORING_ITEMS_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
@@ -101,7 +108,10 @@ from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
 from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
 
-MODES = ("reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse", "classes")
+MODES = (
+    "reanalyse", "preflight", "prepare", "generate", "rate", "ragas", "analyse", "classes",
+    "robustness",
+)  # fmt: skip
 EXPERIMENT = ",".join(STRATEGY_IDS)
 (K1,) = CONTROL_STRATEGIES  # "K1"
 (K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
@@ -802,6 +812,53 @@ def analyse_classes(
     return block
 
 
+def load_robustness(sets_dir: Path = EXPLORE_DIR, root: Path = ROOT) -> dict:
+    """The inputs of `explore_robust.build_robustness`, composed of the checked loaders: the
+    stress cells, generators, sources and notes (`load_stress`), ranking, ground truth, the mixed
+    and the LLM totals and the author's totals of the main run (`load_inputs`), and from
+    `analysis_data.load` the check rows of both sets (``checks``, ``checks_llm``; they carry the
+    blinded codes, `build_robustness` never copies them) and the pairing of the author's and the
+    LLM's checks (``llm_rating["paired"]``). The main-run files join the sources under ``main``."""
+    stress = load_stress(sets_dir, root)
+    main = load_inputs(root)
+    paths = rebase(analysis_data.main_paths(), root)
+    data = analysis_data.load(paths, main=True)
+    checks_files = {
+        "checks": None if data.checks is None else paths["scoring_checks_file"],
+        "llm_checks": None
+        if data.checks_llm is None
+        else paths["llm_rater_dir"] / SCORING_CHECKS_FILE.name,
+    }
+    return {
+        "answers": stress["answers"],
+        "generators": stress["generators"],
+        "ranked": main["ranked"],
+        "wanted": main["wanted"],
+        "scores": main["scores"],
+        "human": main["human"],
+        "checks": data.checks,
+        "checks_llm": data.checks_llm,
+        "paired": None if data.llm_rating is None else data.llm_rating["paired"],
+        "sources": stress["sources"]
+        | {"main": _shown_all(main["files"] | checks_files, root, sets_dir)},
+        "notes": stress["notes"],
+    }
+
+
+def analyse_robustness(
+    out_dir: Path = EXPLORE_OUTPUT_DIR, sets_dir: Path = EXPLORE_DIR, root: Path = ROOT
+) -> dict:
+    """The robustness analysis (`explore_robust.build_robustness` on `load_robustness`): tables
+    below ``out_dir`` and the ``robustness`` key of explore.json (other keys stay); return the
+    block."""
+    block = explore_robust.build_robustness(load_robustness(sets_dir, root))
+    explore_robust_report.write_robust_tables(block, out_dir / TABLES_DIR.relative_to(OUTPUT_DIR))
+    explore_report.write_json(
+        block, out_dir / EXPLORE_FILE.relative_to(EXPLORE_OUTPUT_DIR), key="robustness"
+    )
+    return block
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
     p.add_argument("--mode", choices=MODES, required=True)
@@ -881,6 +938,12 @@ def main(argv: list[str] | None = None) -> int:
         for note in block["notes"]:
             print(f"note: {note}")
         print(f"exploratory question-class tables, figures and {EXPLORE_FILE.name} -> {args.out}")
+        return 0
+    if args.mode == "robustness":
+        block = analyse_robustness(args.out, args.sets, args.root)
+        for note in block["notes"]:
+            print(f"note: {note}")
+        print(f"exploratory robustness tables and {EXPLORE_FILE.name} -> {args.out}")
         return 0
     block = reanalyse(args.out, args.root)
     for note in block["notes"]:
