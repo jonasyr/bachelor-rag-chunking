@@ -8,7 +8,9 @@ Angenommen (21.10.2026; konkretisiert [ADR 0007](0007-triangulation.md) und änd
 liegen nach dem Pilot bei 2,02 USD je 48 Antworten, nicht im Cent-Bereich
 ([Experiment-Protokoll](../reference/experiment-record.md#ragas-pilot-e2e-21102026)). Präzisiert am 21.10.2026:
 [Strictness 1](#nachtrag-21102026-strictness-1) (Jonas); am 26.10.2026: [fehlende
-Werte](#nachtrag-26102026-fehlende-werte) (Jonas)
+Werte](#nachtrag-26102026-fehlende-werte) (Jonas); am 29.11.2026: [Rundung an den
+Grenzen](#nachtrag-29112026-rundung-an-den-grenzen); ergänzt durch [ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md) (Journal und Fortsetzen) und
+[ADR 0052](0052-explorative-auswertung-und-stresstest.md) (RAGAS-Umfang im Stresstest)
 
 ## Kontext
 
