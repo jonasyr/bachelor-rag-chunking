@@ -50,7 +50,12 @@ from config import (  # noqa: E402
     FIGURE_MEDIAN_HALF_WIDTH,
     FIGURE_MEDIAN_WIDTH,
     FIGURE_MUTED,
+    FIGURE_RETRIEVAL_LINE,
+    FIGURE_RETRIEVAL_MARKER,
     FIGURE_RETRIEVAL_METRICS,
+    FIGURE_RETRIEVAL_VALUE_OFFSET,
+    FIGURE_RETRIEVAL_X,
+    FIGURE_RETRIEVAL_X_PAD,
     FIGURE_SCATTER_AREA,
     FIGURE_SEQUENTIAL,
     FIGURE_TOP_LABEL_PAD,
@@ -236,29 +241,35 @@ def retrieval_intervals(data: AnalysisData) -> dict:
 def _retrieval(data: AnalysisData, path: Path) -> Path:
     """Recall@5 and MRR side by side: the mean per strategy as a dot with its 95 % interval
     (capped line), the value beside it; the control K1 grey and hollow, set apart by a gap. An
-    interval shows what the means leave open, which bars of the means hid."""
+    interval shows what the means leave open, which bars of the means hid. The marks are not
+    clipped: a mean or interval end at 1.0 sits on the axis edge and stays whole."""
     intervals = retrieval_intervals(data)
     level = fmt_de(100 * ANALYSIS_CI_LEVEL, 0)
-    xs = [0, 1, 2, 3.4]  # K1 a little apart: a control, not a fourth strategy
+    xs = list(FIGURE_RETRIEVAL_X)
+    left, right = FIGURE_RETRIEVAL_X_PAD
     fig, axes = plt.subplots(1, len(FIGURE_RETRIEVAL_METRICS), sharey=True)
     for ax, (metric, name) in zip(axes, FIGURE_RETRIEVAL_METRICS.items(), strict=True):
         for x, s in zip(xs, STRATEGIES, strict=True):
             v = intervals[metric][s]
             color = FIGURE_COLORS[s]
-            ax.errorbar(
+            bars = ax.errorbar(
                 x, v["mean"], yerr=[[v["mean"] - v["low"]], [v["high"] - v["mean"]]], fmt="none",
-                ecolor=color, elinewidth=1.2, capsize=FIGURE_INTERVAL_CAP, capthick=1.2, zorder=2,
+                ecolor=color, elinewidth=FIGURE_RETRIEVAL_LINE, capsize=FIGURE_INTERVAL_CAP,
+                capthick=FIGURE_RETRIEVAL_LINE, zorder=2,
             )  # fmt: skip
+            for artist in bars.get_children():
+                artist.set_clip_on(False)
             ax.plot(
-                [x], [v["mean"]], marker=FIGURE_MARKERS[s], markersize=7, linestyle="none",
-                color=color, markerfacecolor="white" if s == K1 else color,
-                markeredgecolor=color if s == K1 else "white", markeredgewidth=1.2, zorder=5,
+                [x], [v["mean"]], marker=FIGURE_MARKERS[s], markersize=FIGURE_RETRIEVAL_MARKER,
+                linestyle="none", color=color, markerfacecolor="white" if s == K1 else color,
+                markeredgecolor=color if s == K1 else "white",
+                markeredgewidth=FIGURE_RETRIEVAL_LINE, zorder=5, clip_on=False,
             )  # fmt: skip
-            ax.annotate(fmt_de(v["mean"], 2), (x, v["mean"]), xytext=(7, 0),
+            ax.annotate(fmt_de(v["mean"], 2), (x, v["mean"]), xytext=FIGURE_RETRIEVAL_VALUE_OFFSET,
                         textcoords="offset points", ha="left", va="center")  # fmt: skip
         ax.set_xticks(xs, [*STRATEGY_IDS, "K1 (Kontrolle)"])  # one line: IU gap to the source
-        ax.set_xlim(-0.5, xs[-1] + 0.7)
-        ax.set_ylim(0, 1.0)
+        ax.set_xlim(xs[0] - left, xs[-1] + right)
+        ax.set_ylim(0, 1)
         ax.yaxis.set_major_locator(MultipleLocator(0.2))
         _de_axis(ax.yaxis, 1)
         ax.set_title(name, loc="left", fontsize=plt.rcParams["font.size"])

@@ -511,6 +511,11 @@ FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
 # panels of retrieval.pdf (metric column -> panel title)
 FIGURE_RETRIEVAL_METRICS = {"recall": "Recall@5", "reciprocal_rank": "MRR"}
 FIGURE_INTERVAL_CAP = 4  # half width of the interval caps in the main-run dot plots (points)
+FIGURE_RETRIEVAL_X = (0, 1, 2, 3.4)  # x of C1, C2, C3 and K1 in retrieval.pdf: K1 set apart
+FIGURE_RETRIEVAL_X_PAD = (0.5, 0.7)  # x room left of C1 and right of K1 (room for K1's value)
+FIGURE_RETRIEVAL_MARKER = 7  # marker size of the means (points)
+FIGURE_RETRIEVAL_LINE = 1.2  # width of the interval lines, caps and the hollow K1 edge (points)
+FIGURE_RETRIEVAL_VALUE_OFFSET = (7, 0)  # the mean's value right of its marker (points)
 FIGURE_MEDIAN_HALF_WIDTH = 0.42  # median bar of the answer distribution: half width (x units)
 FIGURE_MEDIAN_WIDTH = 1.6  # its line width (points), drawn behind the dots
 FIGURE_SCATTER_AREA = 14  # marker area per question in the retrieval-answer scatter (points^2)

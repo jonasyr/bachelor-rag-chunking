@@ -959,12 +959,12 @@ def _judge2_figure(block: dict, path: Path) -> Path | None:
     left.set_title("Strategiepaare", loc="left", fontsize=plt.rcParams["font.size"])
     # RAG minus K0: large and positive, so its own axis from 0 with the zero line at the edge
     right.axvline(0, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_ZERO_WIDTH, zorder=1)
+    right.set_xlim(0, RUBRIC_MAX_SCORE / 2)  # before the rows: diff_row marks what lies beyond
     value_ys = iter(y for y, (_, heading) in zip(k0_ys, k0_labels, strict=True) if not heading)
     for s in STRATEGY_IDS:
         for r in judges:
             diff_row(right, next(value_ys), j["k0"][r]["strategies"].get(s),
                      FIGURE_RATER_STYLES[r], label=False)  # fmt: skip
-    right.set_xlim(0, RUBRIC_MAX_SCORE / 2)
     right.xaxis.set_major_locator(MultipleLocator(FIGURE_K0_TICK))
     _de_axis(right.xaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
     right.set_ylim(k0_bottom, -FIGURE_EXPLORE_ROW_PAD)

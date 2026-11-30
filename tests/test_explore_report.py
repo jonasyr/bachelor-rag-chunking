@@ -864,3 +864,21 @@ def test_stress_effect_rows_are_the_stored_pair_differences(tmp_path):
             else:
                 assert value == block["conditions"][f"{g}-k{k}"]["pairs"][pair]
     write_stress_figures(block, tmp_path / "fig", [])  # a missing cell never crashes the figure
+
+
+def test_diff_row_marks_an_interval_beyond_the_axis():
+    """A value outside the shared x range is never cut off silently: the clipped end gets an
+    arrowhead at the axis edge (forest-plot convention), a mean outside is drawn at the edge."""
+    import matplotlib.pyplot as plt
+
+    from config import FIGURE_DIFF_LIMIT
+
+    fig, ax = plt.subplots()
+    explore_report.diff_frame(ax, -0.5, 1.5, "90")
+    lim = FIGURE_DIFF_LIMIT
+    explore_report.diff_row(ax, 0, {"mean_diff": 0.0, "low": -lim - 0.2, "high": lim + 0.1})
+    explore_report.diff_row(ax, 1, {"mean_diff": lim + 0.05, "low": 0.1, "high": lim + 0.2})
+    arrows = [line for line in ax.lines if line.get_marker() in ("<", ">")]
+    assert sorted(line.get_marker() for line in arrows) == ["<", ">", ">"]
+    assert all(abs(abs(line.get_xdata()[0]) - lim) < 1e-9 for line in arrows)
+    plt.close(fig)

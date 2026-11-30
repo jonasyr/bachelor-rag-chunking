@@ -124,3 +124,19 @@ def test_retrieval_interval_contains_the_mean():
         assert set(metric) == {"C1", "C2", "C3", "K1"}
         for v in metric.values():
             assert v["low"] <= v["mean"] <= v["high"]
+
+
+def test_retrieval_marks_at_the_top_are_drawn_whole(monkeypatch, tmp_path):
+    """A mean or interval end at 1.0 sits on the axis edge: drawn whole, not halved."""
+    import report_figures
+
+    data = make_data()
+    data.retrieval["recall"] = 1.0  # every question fully recalled: the interval is [1, 1]
+    figs = []
+    monkeypatch.setattr(report_figures, "_save", lambda fig, path: figs.append(fig) or path)
+    report_figures._style([])
+    report_figures._retrieval(data, tmp_path / "retrieval.pdf")
+    ax = figs[0].axes[0]
+    at_top = [a for a in [*ax.lines, *ax.collections] if not a.get_clip_on()]
+    assert at_top, "marks at the axis edge must not be clipped"
+    assert all(not line.get_clip_on() for line in ax.lines)

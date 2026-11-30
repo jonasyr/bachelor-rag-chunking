@@ -92,6 +92,7 @@ from config import (  # noqa: E402  # noqa: E402
     FIGURE_STRESS_HEAT_STEP,
     FIGURE_STRESS_HEAT_TICK,
     FIGURE_STRESS_MARKER_EDGE,
+    FIGURE_STRESS_NO_LINE,
     JSON_DECIMALS,
     LLM_RATER_MODEL,
     RELEVANCE_MIN_OVERLAP,
@@ -673,9 +674,18 @@ def diff_row(ax, y: float, entry: dict | None, style: dict | None = None,
     style = base | (style or {})
     color = style["color"]
     edge = FIGURE_STRESS_MARKER_EDGE if style["fill"] else FIGURE_EXPLORE_MARKER_EDGE_WIDTH
-    ax.plot([entry["low"], entry["high"]], [y, y], color=color, linewidth=FIGURE_LINE_WIDTH,
+    # never cut off silently: a value beyond the axis is drawn at its edge, a clipped interval
+    # end gets an arrowhead there (forest-plot convention); the exact values are in the table
+    left, right = ax.get_xlim()
+    low, high = max(entry["low"], left), min(entry["high"], right)
+    mean = min(max(entry["mean_diff"], left), right)
+    ax.plot([low, high], [y, y], color=color, linewidth=FIGURE_LINE_WIDTH,
             solid_capstyle="butt", zorder=3)  # fmt: skip
-    ax.plot([entry["mean_diff"]], [y], marker=style["marker"], markersize=FIGURE_MARKER_SIZE,
+    for clipped, x, head in ((entry["low"] < left, left, "<"), (entry["high"] > right, right, ">")):
+        if clipped:
+            ax.plot([x], [y], marker=head, markersize=FIGURE_MARKER_SIZE, color=color,
+                    linestyle=FIGURE_STRESS_NO_LINE, zorder=3, clip_on=False)  # fmt: skip
+    ax.plot([mean], [y], marker=style["marker"], markersize=FIGURE_MARKER_SIZE,
             color=color, markerfacecolor=style["fill"] or color,
             markeredgecolor=color if style["fill"] else FIGURE_EXPLORE_KNOCKOUT,
             markeredgewidth=edge,
@@ -683,7 +693,7 @@ def diff_row(ax, y: float, entry: dict | None, style: dict | None = None,
     if label:
         inside = abs(entry["mean_diff"]) < min(EXPLORE_TOST_MARGINS)
         halo = FIGURE_GRID if inside else "white"
-        ax.annotate(_f(entry["mean_diff"]), (entry["mean_diff"], y),
+        ax.annotate(_f(entry["mean_diff"]), (mean, y),
                     xytext=FIGURE_EXPLORE_VALUE_LABEL_OFFSET, textcoords="offset points",
                     ha="center", va="bottom", zorder=5,
                     path_effects=[patheffects.withStroke(linewidth=FIGURE_DIFF_VALUE_HALO,
