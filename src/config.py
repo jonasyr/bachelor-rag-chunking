@@ -580,6 +580,8 @@ FIGURE_RATER_STYLES = {
 }
 FIGURE_JUDGE2_WIDTHS = (3, 2)  # explore_judge2: pair differences | RAG minus K0 (width ratio)
 FIGURE_K0_TICK = 0.2  # x tick step of the RAG-minus-K0 panel (points)
+FIGURE_EFFICIENCY_LIMIT = 0.3  # explore_efficiency: token axis +-this share (30 %)
+FIGURE_EFFICIENCY_TICK = 0.1  # its tick step (10 %)
 # Layout of the question-class figures (ADR 0052, add. 30.11.2026, explore_classes_report)
 # heatmap: diverging per panel, compared strategy's colour (C3 behind) - neutral middle (0) - C3's
 # colour (C3 ahead), symmetric; beyond +-limit the colour clips (the digits stay exact). 0.4
@@ -622,11 +624,16 @@ EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chose
 EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
 EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)
 EXPLORE_CASES = 8  # case questions: largest range of the total score over C1-C3 (D52)
+# efficiency (ADR 0054, add. 30.11.2026): context tokens of the top TOP_K per question against the
+# answer quality; pairs as a - b, the strategy that saves first; quality from this score set
+EXPLORE_EFFICIENCY_PAIRS = (("C3", "C1"), ("C3", "C2"), ("C1", "C2"))
+EXPLORE_EFFICIENCY_SET = "hybrid"
 # smallest equivalence margin in its table: rounded down to this many decimals, so the shown value
 # agrees with every verdict and with the interval printed with fewer decimals (D52)
 EXPLORE_MARGIN_DECIMALS = 3
 EXPLORE_PARAM_DECIMALS = 2  # decimals of margins, power and alpha in the exploratory tables (D52)
 EXPLORE_LEVEL_DECIMALS = 0  # decimals of the TOST level in percent ("90-%-KI") (D52)
+EXPLORE_PCT_DECIMALS = 0  # decimals of shares in percent (efficiency: "-16 %")
 STRESS_TOP_KS = (1, 3)  # new k of the stress test: prefixes of the main top-5 ranking (D52)
 STRESS_WEAK_MODEL = "gpt-4o-mini-2024-07-18"  # weaker generator, dated snapshot, no reasoning (D52)
 STRESS_WEAK_MODEL_FALLBACK = "gpt-4.1-mini-2025-04-14"  # named in advance, only if primary absent

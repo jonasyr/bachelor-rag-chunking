@@ -25,10 +25,15 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib import patheffects  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
-from matplotlib.ticker import FixedLocator, MultipleLocator, NullLocator  # noqa: E402
+from matplotlib.ticker import (  # noqa: E402
+    FixedLocator,
+    FuncFormatter,
+    MultipleLocator,
+    NullLocator,
+)
 
 import report_tables  # noqa: E402
-from config import (  # noqa: E402  # noqa: E402
+from config import (  # noqa: E402
     ANALYSIS_ALPHA,
     ANALYSIS_BOOTSTRAP_REPS,
     ANALYSIS_CI_LEVEL,
@@ -38,10 +43,13 @@ from config import (  # noqa: E402  # noqa: E402
     EXPLORE_BUDGET_FIGURE_RULE,
     EXPLORE_BUDGET_RULES,
     EXPLORE_CASES,
+    EXPLORE_EFFICIENCY_PAIRS,
+    EXPLORE_EFFICIENCY_SET,
     EXPLORE_KS,
     EXPLORE_LEVEL_DECIMALS,
     EXPLORE_MARGIN_DECIMALS,
     EXPLORE_PARAM_DECIMALS,
+    EXPLORE_PCT_DECIMALS,
     EXPLORE_POWER,
     EXPLORE_TOKEN_BUDGETS,
     EXPLORE_TOST_LEVEL,
@@ -54,6 +62,8 @@ from config import (  # noqa: E402  # noqa: E402
     FIGURE_DIFF_LIMIT,
     FIGURE_DIFF_ROW_CM,
     FIGURE_DIFF_VALUE_HALO,
+    FIGURE_EFFICIENCY_LIMIT,
+    FIGURE_EFFICIENCY_TICK,
     FIGURE_EXPLORE_AXIS_DECIMALS,
     FIGURE_EXPLORE_BAR_EDGE_WIDTH,
     FIGURE_EXPLORE_BAR_HEIGHT,
@@ -131,17 +141,18 @@ from report_figures import (  # noqa: E402
     digit_color,
 )
 from report_tables import DASH, MINUS, fmt_de, fmt_p, latex_table  # noqa: E402
-from stats import friedman, holm, mean_diff_ci  # noqa: E402
+from stats import cluster_bootstrap_ci, friedman, holm, mean_diff_ci  # noqa: E402
 
 (K1,) = CONTROL_STRATEGIES  # "K1"
 STRATEGIES = [*STRATEGY_IDS, K1]
 PAIRS = list(combinations(STRATEGY_IDS, 2))
 TABLE_NAMES = [
     "explore_retrieval_k.tex", "explore_budget.tex", "explore_equivalence.tex",
-    "explore_winloss.tex", "explore_cases.tex",
+    "explore_winloss.tex", "explore_cases.tex", "explore_efficiency.tex",
 ]  # fmt: skip
 FIGURE_NAMES = [
-    "explore_recall_k.pdf", "explore_budget.pdf", "explore_equivalence.pdf", "explore_winloss.pdf"
+    "explore_recall_k.pdf", "explore_budget.pdf", "explore_equivalence.pdf", "explore_winloss.pdf",
+    "explore_efficiency.pdf",
 ]  # fmt: skip
 # score sets of the answers: the mixed set of the main analysis and the LLM-only cross-check
 SCORE_SETS = {
@@ -226,10 +237,13 @@ def build_reanalysis(
     total: dict[str, int],
     score_sets: dict[str, dict[str, dict[str, float]] | None],
     notes: list[str] | None = None,
+    tokens: dict[str, dict[str, float]] | None = None,
 ) -> dict:
     """The ``reanalysis`` block: retrieval curves and budgets (rankings over every chunk, so
     ``total`` guards the depth), first relevant rank, per score set TOST, sensitivity and
-    win/loss, and the case questions of the mixed set (``config.EXPLORE_CASES``)."""
+    win/loss, the case questions of the mixed set (``config.EXPLORE_CASES``) and, given the
+    main run's context ``tokens`` (strategy -> question -> top-TOP_K tokens), the efficiency
+    (`efficiency_block`; None without them)."""
     notes = list(notes or [])
     block = retrieval_block(ranked, wanted, EXPLORE_KS, EXPLORE_TOKEN_BUDGETS, total)
     per_question = block.pop("per_question")
@@ -277,6 +291,7 @@ def build_reanalysis(
         "answers": answers,
         "cases": cases,
         "cases_source": next((n for n in SCORE_SETS if score_sets.get(n)), None),
+        "efficiency": _efficiency_or_note(tokens, answers, notes),
         "notes": notes,
     }
 
@@ -287,6 +302,65 @@ def write_json(block: dict, path: Path, key: str = "reanalysis") -> None:
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     data[key] = block
     report_tables.write_json(data, path)
+
+
+EFFICIENCY_MISSING = "Effizienz entfällt: Kontext-Tokens des Hauptlaufs oder Werte fehlen"
+
+
+def _efficiency_or_note(tokens: dict | None, answers: dict, notes: list[str]) -> dict | None:
+    block = None if tokens is None else efficiency_block(tokens, answers)
+    if block is None:
+        notes.append(EFFICIENCY_MISSING)
+    return block
+
+
+def efficiency_block(tokens: dict[str, dict[str, float]], answers: dict) -> dict | None:
+    """Per pair a - b of `EXPLORE_EFFICIENCY_PAIRS` on the questions both have: the context
+    tokens a minus b (mean of the paired differences with its interval), relative as the ratio
+    of the means minus one (bootstrap over the questions), the share of questions where a needs
+    fewer tokens, and the quality a - b of `EXPLORE_EFFICIENCY_SET` (its TOST interval, turned
+    round where the pair is stored as b - a). None without that score set."""
+    quality = answers.get(EXPLORE_EFFICIENCY_SET)
+    if quality is None:
+        return None
+    pairs = {}
+    for a, b in EXPLORE_EFFICIENCY_PAIRS:
+        qids = sorted(set(tokens[a]) & set(tokens[b]))
+        xs, ys = [tokens[a][q] for q in qids], [tokens[b][q] for q in qids]
+
+        def ratio(sample: list[list[float]]) -> float | None:
+            below = sum(y for _, y in sample)
+            return None if not below else sum(x for x, _ in sample) / below - 1
+
+        rel = cluster_bootstrap_ci([[x, y] for x, y in zip(xs, ys, strict=True)], ratio,
+                                   ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_CI_LEVEL,
+                                   ANALYSIS_SEED)  # fmt: skip
+        stored = quality["pairs"].get(pair_key(a, b))
+        if stored is not None:
+            t = stored["tost"]
+            q = {"mean_diff": t["mean_diff"], "low": t["low"], "high": t["high"], "n": t["n"]}
+        else:  # stored as b - a: turned round
+            t = quality["pairs"][pair_key(b, a)]["tost"]
+            q = {"mean_diff": -t["mean_diff"], "low": -t["high"], "high": -t["low"], "n": t["n"]}
+        pairs[pair_key(a, b)] = {
+            "tokens": mean_diff_ci(
+                xs, ys, ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_CI_LEVEL, ANALYSIS_SEED
+            ),
+            "relative": {
+                "mean": ratio([[x, y] for x, y in zip(xs, ys, strict=True)]),
+                "low": rel["low"],
+                "high": rel["high"],
+            },  # fmt: skip
+            "fewer": sum(x < y for x, y in zip(xs, ys, strict=True)) / len(qids),
+            "mean_tokens": {a: sum(xs) / len(xs), b: sum(ys) / len(ys)},
+            "quality": q,
+        }
+    return {
+        "pairs": pairs,
+        "score_set": EXPLORE_EFFICIENCY_SET,
+        "token_level": ANALYSIS_CI_LEVEL,
+        "quality_level": EXPLORE_TOST_LEVEL,
+    }
 
 
 # ---------------------------------------------------------------- tables
@@ -533,9 +607,72 @@ def _cases_table(block: dict) -> str:
     )
 
 
+def _share(x: float | None) -> str:
+    """A share in percent for a table cell ("−16 %"; the table escapes the %)."""
+    return DASH if x is None else fmt_de(100 * x, EXPLORE_PCT_DECIMALS) + " %"
+
+
+def _tokens(x: float) -> str:
+    """Whole tokens with the thousands point and a real minus sign ("−375", "2.362")."""
+    n = round(x)
+    return (MINUS if n < 0 else "") + _int_de(abs(n))
+
+
+def _efficiency_table(block: dict) -> str:
+    e = block.get("efficiency")
+    tok = fmt_de(100 * ANALYSIS_CI_LEVEL, EXPLORE_LEVEL_DECIMALS)
+    qual = fmt_de(100 * EXPLORE_TOST_LEVEL, EXPLORE_LEVEL_DECIMALS)
+    header = (
+        " & ".join(
+            report_tables.latex_escape(c)
+            for c in [
+                "Paar",
+                "Tokens",
+                f"{tok}-%-KI",
+                "relativ",
+                f"{tok}-%-KI",
+                "a kürzer",
+                "Gesamtwert",
+                f"{qual}-%-KI",
+            ]  # fmt: skip
+        )
+        + r" \\"
+    )
+    rows: list = []
+    for a, b in EXPLORE_EFFICIENCY_PAIRS:
+        p = None if e is None else e["pairs"].get(pair_key(a, b))
+        if p is None:
+            rows.append([f"{a}–{b}", *[DASH] * 7])
+            continue
+        t, r, q = p["tokens"], p["relative"], p["quality"]
+        rows.append([
+            f"{a}–{b}", _tokens(t["mean_diff"]),
+            f"[{_tokens(t['low'])}; {_tokens(t['high'])}]",
+            _share(r["mean"]), f"[{_share(r['low'])}; {_share(r['high'])}]", _share(p["fewer"]),
+            _f(q["mean_diff"]), _ci(q),
+        ])  # fmt: skip
+    return latex_table(
+        "explore_efficiency",
+        "Kontext-Tokens und Antwortqualität je Strategiepaar (explorativ)",
+        header,
+        rows,
+        "l" + "r" * 7,
+        f"{EXPLORATIVE}. Tokens: Kontext der ersten {TOP_K} Chunks je Frage (Hauptregel), "
+        f"Differenz a minus b gepaart mit {tok}-%-Bootstrap-Intervall über die Fragen (Mittel je "
+        "Strategie: Tabelle efficiency); relativ: "
+        "Verhältnis der Mittel minus eins (Bootstrap); a kürzer: Anteil der Fragen, bei denen a "
+        f"weniger Tokens braucht. Gesamtwert: Differenz a minus b im gemischten Satz mit dem "
+        rf"{qual}-%-Intervall des Gleichwertigkeitstests (Tabelle explore\_equivalence); Kosten "
+        "je Antwort: Tabelle efficiency.",
+    )
+
+
 def write_tables(block: dict, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    builders = [_retrieval_table, _budget_table, _equivalence_table, _winloss_table, _cases_table]
+    builders = [
+        _retrieval_table, _budget_table, _equivalence_table, _winloss_table, _cases_table,
+        _efficiency_table,
+    ]  # fmt: skip
     paths = []
     for name, build in zip(TABLE_NAMES, builders, strict=True):
         path = out_dir / name
@@ -662,7 +799,7 @@ def diff_frame(ax, top: float, bottom: float, level: str, margins: bool = True) 
 
 
 def diff_row(ax, y: float, entry: dict | None, style: dict | None = None,
-             label: bool = True) -> None:  # fmt: skip
+             label: bool = True, fmt=None, band: bool = True) -> None:  # fmt: skip
     """One paired difference at row ``y``: its interval as a line, the mean as a marker (ink and
     filled unless ``style`` says otherwise: color, marker, fill), the mean's value above it with
     a halo in the background colour, so the zero line or the band edge never crosses a digit. A
@@ -691,9 +828,9 @@ def diff_row(ax, y: float, entry: dict | None, style: dict | None = None,
             markeredgewidth=edge,
             zorder=4)  # fmt: skip
     if label:
-        inside = abs(entry["mean_diff"]) < min(EXPLORE_TOST_MARGINS)
-        halo = FIGURE_GRID if inside else "white"
-        ax.annotate(_f(entry["mean_diff"]), (mean, y),
+        inside = band and abs(entry["mean_diff"]) < min(EXPLORE_TOST_MARGINS)
+        halo = FIGURE_GRID if inside else "white"  # the band's grey or the page
+        ax.annotate((fmt or _f)(entry["mean_diff"]), (mean, y),
                     xytext=FIGURE_EXPLORE_VALUE_LABEL_OFFSET, textcoords="offset points",
                     ha="center", va="bottom", zorder=5,
                     path_effects=[patheffects.withStroke(linewidth=FIGURE_DIFF_VALUE_HALO,
@@ -764,15 +901,66 @@ def _winloss(block: dict, path: Path) -> Path:
     return _save(fig, path)
 
 
+def _pct_label(v: float) -> str:
+    """A share as a figure label: "−16 %" (minus sign, German comma, thin space before %)."""
+    return fmt_de(100 * v, EXPLORE_PCT_DECIMALS).replace("-", MINUS) + "\u2009%"
+
+
+def _efficiency(block: dict, path: Path) -> Path | None:
+    """Per pair a - b (the saving strategy first) on the left the answer quality in the common
+    frame of the difference figures (TOST interval, mixed set), on the right the context tokens
+    per question relative to b with their interval: the same quality with fewer tokens reads as
+    a left row inside the band and a right row below zero."""
+    e = block.get("efficiency")
+    if e is None:
+        return None
+    labels = [_pair_label(a, b) for a, b in EXPLORE_EFFICIENCY_PAIRS]
+    keys = [pair_key(a, b) for a, b in EXPLORE_EFFICIENCY_PAIRS]
+    height = FIGURE_EXPLORE_PANEL_HEIGHT_CM * CM
+    fig, (left, right) = plt.subplots(1, 2, sharey=True, figsize=(WIDTH, height))
+    bottom = len(keys) - FIGURE_EXPLORE_MARGIN_LABEL_ROOM
+    diff_frame(left, -FIGURE_EXPLORE_FOREST_TOP_PAD, bottom,
+               fmt_de(100 * e["quality_level"], EXPLORE_LEVEL_DECIMALS))  # fmt: skip
+    for y, key in enumerate(keys):
+        diff_row(left, y, e["pairs"][key]["quality"])
+    left.set_title(f"Antwortqualität ({SCORE_SET_SHORT[e['score_set']]})", loc="left",
+                   fontsize=plt.rcParams["font.size"])  # fmt: skip
+    limit = FIGURE_EFFICIENCY_LIMIT
+    right.axvline(0, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_ZERO_WIDTH, zorder=1)
+    right.set_xlim(-limit, limit)
+    for y, key in enumerate(keys):
+        r = e["pairs"][key]["relative"]
+        entry = {"mean_diff": r["mean"], "low": r["low"], "high": r["high"]}
+        diff_row(right, y, entry, fmt=_pct_label, band=False)
+    right.xaxis.set_major_locator(MultipleLocator(FIGURE_EFFICIENCY_TICK))
+    right.xaxis.set_major_formatter(FuncFormatter(lambda v, _: _pct_label(v)))
+    right.set_ylim(bottom, -FIGURE_EXPLORE_FOREST_TOP_PAD)
+    level = fmt_de(100 * e["token_level"], EXPLORE_LEVEL_DECIMALS)
+    right.set_xlabel(f"Differenz mit {level}-%-Intervall (relativ zur zweiten Strategie)")
+    right.tick_params(axis="y", length=0)
+    right.spines["left"].set_visible(False)
+    right.set_title(f"Kontext-Tokens je Frage (Top {TOP_K})", loc="left",
+                    fontsize=plt.rcParams["font.size"])  # fmt: skip
+    left.set_yticks(range(len(keys)), labels)
+    _mark_explorative(right)
+    return _save(fig, path)
+
+
 def write_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
     _style(notes)
     out_dir.mkdir(parents=True, exist_ok=True)
-    recall_k, budget, equivalence, winloss = (out_dir / name for name in FIGURE_NAMES)
+    recall_k, budget, equivalence, winloss, efficiency = (out_dir / name for name in FIGURE_NAMES)
     paths = [_recall_k(block, recall_k), _budget(block, budget)]
     if block["answers"]:
         paths += [_equivalence(block, equivalence), _winloss(block, winloss)]
     else:
         notes.append("Abbildungen explore_equivalence/explore_winloss entfallen: keine Werte")
+    drawn = _efficiency(block, efficiency)
+    if drawn is None:  # no stale PDF beside a table of dashes
+        efficiency.unlink(missing_ok=True)
+        notes.append("Abbildung explore_efficiency entfällt: keine Kontext-Tokens oder Werte")
+    else:
+        paths.append(drawn)
     return paths
 
 
