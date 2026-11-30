@@ -583,14 +583,9 @@ FIGURE_CLASSES_K_STYLE = {  # ink and grey, not the strategy hues: the series ar
     1: {"color": FIGURE_MUTED, "marker": "o", "fill": "white"},
     5: {"color": FIGURE_INK, "marker": "o", "fill": FIGURE_INK},
 }
-FIGURE_CLASSES_CRITERION_MARKERS = {  # one per criterion, dodged in the row; never the k circles
-    "correctness": "P", "completeness": "s", "groundedness": "D", "no_hallucination": "^",
-    "clarity": "v",
-}  # fmt: skip
 FIGURE_CLASSES_DODGE = 0.15  # vertical step between the markers of one row (rows), centred
 FIGURE_CLASSES_MECH_BINS = 4  # about this many ticks on each mechanism axis
 FIGURE_CLASSES_AXIS_DECIMALS = {"recall": 1, "tokens": 0, "criteria": 1}  # mechanism tick labels
-FIGURE_CLASSES_LEGEND_COLUMNS = 4  # legend above the mechanism panels: both k, five criteria
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the
