@@ -13,7 +13,7 @@ def test_set_run_writes_into_the_set(paths, monkeypatch, tmp_path):  # noqa: F81
     out = tmp_path / "output"
     assert (out / "analysis.json").exists()
     assert (out / "tables" / "retrieval.tex").exists()
-    assert (out / "figures" / "recall.pdf").exists()
+    assert (out / "figures" / "retrieval.pdf").exists()
 
 
 def test_set_without_optional_inputs_skips_parts(paths, monkeypatch, tmp_path):  # noqa: F811 (fixture)
@@ -315,8 +315,7 @@ EXPECTED_FIGURES: dict[str, list[str]] = {
         "figures/catalogue_composition.pdf",
         "figures/cost.pdf",
         "figures/heatmap.pdf",
-        "figures/mrr.pdf",
-        "figures/recall.pdf",
+        "figures/retrieval.pdf",
         "figures/scatter_retrieval_answer.pdf",
     ],
     "second": [
@@ -324,8 +323,7 @@ EXPECTED_FIGURES: dict[str, list[str]] = {
         "figures/catalogue_composition.pdf",
         "figures/cost.pdf",
         "figures/heatmap.pdf",
-        "figures/mrr.pdf",
-        "figures/recall.pdf",
+        "figures/retrieval.pdf",
         "figures/scatter_retrieval_answer.pdf",
     ],
     "repeat": [
@@ -333,8 +331,7 @@ EXPECTED_FIGURES: dict[str, list[str]] = {
         "figures/catalogue_composition.pdf",
         "figures/cost.pdf",
         "figures/heatmap.pdf",
-        "figures/mrr.pdf",
-        "figures/recall.pdf",
+        "figures/retrieval.pdf",
         "figures/scatter_retrieval_answer.pdf",
     ],
     "llm": [
@@ -342,8 +339,7 @@ EXPECTED_FIGURES: dict[str, list[str]] = {
         "figures/catalogue_composition.pdf",
         "figures/cost.pdf",
         "figures/heatmap.pdf",
-        "figures/mrr.pdf",
-        "figures/recall.pdf",
+        "figures/retrieval.pdf",
         "figures/scatter_retrieval_answer.pdf",
     ],
     "hybrid": [
@@ -351,8 +347,7 @@ EXPECTED_FIGURES: dict[str, list[str]] = {
         "figures/catalogue_composition.pdf",
         "figures/cost.pdf",
         "figures/heatmap.pdf",
-        "figures/mrr.pdf",
-        "figures/recall.pdf",
+        "figures/retrieval.pdf",
         "figures/scatter_retrieval_answer.pdf",
     ],
 }

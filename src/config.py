@@ -543,8 +543,7 @@ FIGURE_EXPLORE_BAR_EDGE_WIDTH = 1.0  # white separator between its segments
 FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last bar
 FIGURE_EXPLORE_MIN_LABELLED_COUNT = 2  # narrower segments (fewer questions) get no digit
 FIGURE_EXPLORE_TOP_LEGEND_LOC = "outside upper center"  # win/loss legend above the panels
-FIGURE_EXPLORE_TOP_LEGEND_PAD = 0.5  # its border padding (font sizes): patches whole, titles clear
-FIGURE_EXPLORE_TOP_LEGEND_GAP = 0  # legend -> axes padding of the outside layout (font sizes)
+FIGURE_EXPLORE_TOP_LEGEND_PAD = 0  # its border and axes padding: flush with the top edge (IU 6 pt)
 # Layout of the stress-test figures (D52, explore_report.write_stress_figures)
 FIGURE_STRESS_HEAT_HEIGHT_CM = 5.0  # heatmap: one panel per generator, rows C1-C3, columns k
 FIGURE_STRESS_HEAT_STEP = 0.1  # its colour range: data range rounded outward to this (points)

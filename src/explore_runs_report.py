@@ -968,12 +968,13 @@ def _judge2_figure(block: dict, path: Path) -> Path | None:
     right.xaxis.set_major_locator(MultipleLocator(FIGURE_K0_TICK))
     _de_axis(right.xaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
     right.set_ylim(k0_bottom, -FIGURE_EXPLORE_ROW_PAD)
-    right.set_xlabel(f"RAG {MINUS} K0 (Punkte)\nmit {level}-%-Intervall")  # narrow panel: 2 lines
+    right.set_xlabel(f"RAG {MINUS} K0 (Punkte)")  # one line: a second one breaks the IU gap
     right.tick_params(axis="y", length=0)
     right.spines["left"].set_visible(False)
     forest_ticks(right, k0_ys, k0_labels)
-    right.set_title("RAG gegen K0", loc="left", fontsize=plt.rcParams["font.size"])
-    _mark_explorative(right)
+    right.set_title(f"RAG gegen K0 ({level}-%-Intervall)", loc="left",
+                    fontsize=plt.rcParams["font.size"])  # fmt: skip
+    _mark_explorative(left)  # the right title is long
     return _save(fig, path)
 
 

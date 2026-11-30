@@ -73,7 +73,6 @@ from config import (  # noqa: E402  # noqa: E402
     FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET,
     FIGURE_EXPLORE_REFERENCE_WIDTH,
     FIGURE_EXPLORE_ROW_PAD,
-    FIGURE_EXPLORE_TOP_LEGEND_GAP,
     FIGURE_EXPLORE_TOP_LEGEND_LOC,
     FIGURE_EXPLORE_TOP_LEGEND_PAD,
     FIGURE_EXPLORE_UNIT_TICK,
@@ -750,7 +749,7 @@ def _winloss(block: dict, path: Path) -> Path:
     handles = [Patch(color=FIGURE_COLORS[s], label=f"{s} besser") for s in STRATEGY_IDS]
     handles.append(Patch(color=FIGURE_GRID, label="Gleichstand"))
     fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
-               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_GAP,
+               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
                borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
     return _save(fig, path)
 

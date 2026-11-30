@@ -53,7 +53,6 @@ from config import (  # noqa: E402
     FIGURE_EXPLORE_AXIS_DECIMALS,
     FIGURE_EXPLORE_KNOCKOUT,
     FIGURE_EXPLORE_MARKER_EDGE_WIDTH,
-    FIGURE_EXPLORE_TOP_LEGEND_GAP,
     FIGURE_EXPLORE_TOP_LEGEND_LOC,
     FIGURE_EXPLORE_TOP_LEGEND_PAD,
     FIGURE_EXPLORE_ZERO_WIDTH,
@@ -586,7 +585,7 @@ def _mechanism(block: dict, path: Path) -> Path:
         for k, style in ks
     ]  # fmt: skip
     fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
-               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_GAP,
+               borderaxespad=FIGURE_EXPLORE_TOP_LEGEND_PAD,
                borderpad=FIGURE_EXPLORE_TOP_LEGEND_PAD)  # fmt: skip
     return _save(fig, path)
 

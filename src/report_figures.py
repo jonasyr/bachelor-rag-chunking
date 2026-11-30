@@ -256,7 +256,7 @@ def _retrieval(data: AnalysisData, path: Path) -> Path:
             )  # fmt: skip
             ax.annotate(fmt_de(v["mean"], 2), (x, v["mean"]), xytext=(7, 0),
                         textcoords="offset points", ha="left", va="center")  # fmt: skip
-        ax.set_xticks(xs, [*STRATEGY_IDS, "K1\n(Kontrolle)"])
+        ax.set_xticks(xs, [*STRATEGY_IDS, "K1 (Kontrolle)"])  # one line: IU gap to the source
         ax.set_xlim(-0.5, xs[-1] + 0.7)
         ax.set_ylim(0, 1.0)
         ax.yaxis.set_major_locator(MultipleLocator(0.2))
