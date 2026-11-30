@@ -1,0 +1,46 @@
+\begin{table}[htbp]
+\caption{Zweiter Richter: Abgleich je Merkmal (explorativ)}
+\label{tab:explore_judge2}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{Richter 2 und Richter 1} & \multicolumn{2}{c}{Richter 2 und Mensch} & \multicolumn{2}{c}{Richter 1 und Mensch} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Merkmal & AC & PÜ & AC & PÜ & AC & PÜ \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Prüffragen}} \\
+Ablehnung & 0,98 & 0,91 & 0,97 & 0,83 & 0,98 & 0,92 \\
+ & [0,96; 1,00] &  & [0,91; 1,00] &  & [0,94; 1,00] &  \\
+Kernaussage falsch & 0,95 & 0,46 & 0,96 & 0,00 & 0,97 & 0,00 \\
+ & [0,89; 0,99] &  & [0,86; 1,00] &  & [0,93; 1,00] &  \\
+Anderer Fehler & 0,97 & 0,00 & 0,99 & 0,00 & 0,96 & 0,00 \\
+ & [0,93; 1,00] &  & [0,96; 1,00] &  & [0,88; 1,00] &  \\
+Durch Passagen gestützt & 0,94 & 0,46 & 0,96 & 0,57 & 0,99 & 0,89 \\
+ & [0,89; 0,97] &  & [0,90; 0,99] &  & [0,98; 1,00] &  \\
+Halluzination & 0,89 & 0,21 & 0,89 & 0,00 & 0,98 & 0,67 \\
+ & [0,84; 0,94] &  & [0,83; 0,94] &  & [0,96; 1,00] &  \\
+Frage beantwortet & 0,94 & 0,97 & 0,95 & 0,98 & 0,98 & 0,99 \\
+ & [0,87; 0,99] &  & [0,85; 1,00] &  & [0,94; 1,00] &  \\
+Direkt & 0,89 & 0,95 & 0,93 & 0,97 & 0,98 & 0,99 \\
+ & [0,80; 0,96] &  & [0,82; 1,00] &  & [0,94; 1,00] &  \\
+Wortreich & 0,99 & 0,00 & 0,99 & 0,00 & 0,99 & 0,00 \\
+ & [0,98; 1,00] &  & [0,96; 1,00] &  & [0,96; 1,00] &  \\
+\addlinespace
+\multicolumn{7}{@{}l}{\textit{Kernpunkte}} \\
+Kernpunkte & 0,80 & 0,69 & 0,87 & 0,68 & 0,91 & 0,85 \\
+ & [0,71; 0,89] &  & [0,73; 0,97] &  & [0,83; 0,96] &  \\
+\addlinespace
+\multicolumn{7}{@{}l}{\textit{Kriterien}} \\
+Korrektheit & 0,93 &  & 0,93 &  & 0,94 &  \\
+ & [0,87; 0,98] &  & [0,79; 1,00] &  & [0,88; 0,99] &  \\
+Vollständigkeit & 0,78 &  & 0,87 &  & 0,86 &  \\
+ & [0,66; 0,89] &  & [0,72; 0,98] &  & [0,71; 0,96] &  \\
+Quellenbezug & 0,94 &  & 0,96 &  & 0,99 &  \\
+ & [0,89; 0,97] &  & [0,90; 0,99] &  & [0,98; 1,00] &  \\
+Halluzinationsfreiheit & 0,89 &  & 0,89 &  & 0,98 &  \\
+ & [0,84; 0,94] &  & [0,83; 0,94] &  & [0,96; 1,00] &  \\
+Verständlichkeit & 0,93 &  & 0,94 &  & 0,98 &  \\
+ & [0,85; 0,98] &  & [0,83; 0,99] &  & [0,95; 1,00] &  \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0053). Richter 1: gpt-6-sol (Hauptlauf); Richter 2: gpt-4.1-2025-04-14, dieselben Antworten, Regeln, Prüffragen und Kernpunkte; Mensch: die von ihm bewerteten Antworten. Richter 2 und Richter 1: 144 Antworten, Richter 2 und Mensch: 72 Antworten, Richter 1 und Mensch: 72 Antworten. AC: Gwets AC1 für Ja/Nein-Prüffragen und Kernpunkte, AC2 mit ordinalen Gewichten für die dreistufigen Prüffragen und die Kriterien, wie in der Übereinstimmung von Mensch und Sprachmodell; darunter das 95-\%-Intervall (Perzentil-Bootstrap über die Fragen, 2.000 Wiederholungen, wie dort). PÜ: Positivübereinstimmung auf dem kritischen Ereignis der Prüffrage (ja; nicht voll belegt; Halluzination vorhanden; Kernpunkt fehlt), ohne Ereignis bei beiden nicht definiert (--).}
+\end{table}

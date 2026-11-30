@@ -1,0 +1,155 @@
+question_id,strategy,answer,sources,prompt_tokens,completion_tokens
+Q001,C3,"In Claude Code, add the e2e plugin marketplace and install the plugin:
+
+```bash
+claude plugin marketplace add tester-army/e2e
+claude plugin install e2e@e2e
+```
+
+Then start a new Claude Code session. The plugin provides the `e2e`, `create-verification-skill`, and `migrate-to-e2e` skills; it does **not** install the npm package or MCP server.",C3_D013_0002;C3_D037_0002;C3_D029_0003;C3_D037_0004;C3_D013_0001;C3_D006_0003;C3_D055_0003;C3_D046_0007,2536,96
+Q002,C3,"Inspect the new baseline image, then commit it with the test. The first run fails because there was no screenshot to compare against; after the baseline is committed, run the test again.",C3_D058_0002;C3_D058_0004;C3_D058_0003;C3_D007_0010;C3_D008_0009;C3_D058_0001;C3_D037_0003;C3_D051_0009,2544,40
+Q003,C3,The provided excerpts do not identify any models that refuse forced tool choice during agent steps.,C3_D002_0002;C3_D018_0002;C3_D036_0001;C3_D041_0015;C3_D015_0010,2772,20
+Q004,C3,"It depends on the remote provider. Set the provider’s credential in the environment that starts `e2e run`—typically as a CI secret:
+
+- **Expo/EAS simulators:** `EXPO_TOKEN` (preferred); otherwise, the integration uses the eas-cli login in `~/.expo/state.json` (`USERPROFILE` on Windows).
+- **TestMu AI:** `LT_USERNAME` and `LT_ACCESS_KEY`.
+- **Limrun:** `LIMRUN_API_KEY`.
+
+The excerpts don’t describe a single universal authentication token for all remote iOS or Android sessions.",C3_D022_0004;C3_D028_0003;C3_D043_0011;C3_D026_0002;C3_D028_0002;C3_D043_0010,2217,120
+Q005,C3,"Configure authentication in the environment that starts `e2e run`, but use the method appropriate to the provider:
+
+- **Local development:** Use the provider’s supported local login or credentials. For example, Expo can use an `eas login` session; agent providers may use `npx e2e login` when sign-in is needed.
+- **CI:** Prefer API keys or tokens stored as CI secrets. For example, use `EXPO_TOKEN` for Expo and set `LIMRUN_API_KEY` as a secret. For agent providers, use API keys in CI; `E2E_OAUTH_CREDENTIALS` can provide a stored login, but refreshed tokens are not saved back, so rotating refresh tokens work only temporarily.
+
+Some providers require environment credentials in both environments: LambdaTest needs `LT_USERNAME` and `LT_ACCESS_KEY`. Don’t rely on a login left on a CI runner or shared machine when a token is available.",C3_D008_0005;C3_D028_0003;C3_D055_0006;C3_D022_0004;C3_D041_0022;C3_D026_0002;C3_D056_0010;C3_D004_0004;C3_D034_0002;C3_D037_0002,2365,194
+Q006,C3,"Configure the iOS target with the Expo dev server URL and dev-menu launch arguments, start the server through `app.command`, and grant camera permission in `app.permissions`:
+
+```ts
+{
+  engine: mobile({ platform: 'ios' }),
+  app: {
+    bundleId: 'com.example.app',
+    launchArguments: [
+      '--initialUrl', 'http://localhost:8081',
+      '-EXDevMenuShowsAtLaunch', 'NO',
+      '-EXDevMenuIsOnboardingFinished', 'YES',
+      '-EXDevMenuShowFloatingActionButton', 'NO',
+    ],
+    command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
+    readyUrl: 'http://localhost:8081/status',
+    permissions: { camera: 'grant' },
+  },
+}
+```
+
+The warm-up leaves the app on the dev launcher, so start each test with `app.open()`. The first launch may take longer while the server bundles the app; allow a longer timeout for the first check.",C3_D035_0005;C3_D047_0005;C3_D011_0001;C3_D011_0002;C3_D028_0002;C3_D031_0002,2702,221
+Q007,C3,"Run `e2e explore` with `--session <name>` to restore a session saved by a setup test. To keep screenshots available, make sure the setup signs in **without filling a secret**—for example, by setting a session cookie with `browser.setCookies`. If the setup fills a password or other secret, screenshots and pixel tools are disabled for the rest of the attempt, including when that session is restored.",C3_D019_0004;C3_D051_0009;C3_D006_0002;C3_D035_0017;C3_D046_0005;C3_D054_0003;C3_D004_0002,2053,89
+Q008,C3,"The decision model selects the field in two stages: it first chooses an operation, such as `type`, then chooses a target element from the newest semantic tree, using the goal and recent actions as context. Every element-target question includes a `none` option; choosing `none` blocks the step.
+
+The decision model does not write the text. When it chooses `type`, a separate text model uses the goal, params, the field’s label, and page text to produce the value. The executor types that exact string. If the goal provides no value, it types nothing and the decision model chooses again. Password fields are excluded from the text model; secrets are filled only through `typeSecret` from their declared handle.",C3_D016_0004;C3_D016_0003;C3_D016_0001;C3_D016_0002;C3_D018_0002;C3_D001_0004;C3_D016_0009;C3_D057_0004;C3_D021_0002,2675,148
+Q009,C3,"No. The documentation says the built-in `maestro` job type runs Maestro flows, not e2e. To run e2e in EAS Workflows, use custom jobs that download the build, start a simulator or emulator, and run `npx e2e run`.",C3_D011_0001;C3_D011_0003;C3_D012_0002;C3_D008_0001;C3_D032_0002,2655,61
+Q010,C3,`still queued at EAS after two minutes`,C3_D022_0007;C3_D022_0010;C3_D043_0011;C3_D022_0001;C3_D022_0002;C3_D022_0008;C3_D028_0005;C3_D011_0006;C3_D022_0006;C3_D022_0005;C3_D022_0011,2068,13
+Q011,C3,"Telemetry is sent in one request when the command finishes, with a **two-second deadline**. `e2e mcp` sends each session event separately, and `e2e run --watch` sends each run’s event when that run ends.",C3_D056_0012;C3_D056_0004;C3_D040_0024;C3_D056_0001;C3_D056_0013;C3_D056_0011;C3_D028_0005;C3_D043_0007,2574,54
+Q012,C3,"The Ubuntu image has three preinstalled Android emulator profiles: `emulator` (API 34), `emulator-35`, and `emulator-36`.",C3_D010_0002;C3_D011_0003;C3_D009_0002;C3_D012_0005;C3_D028_0001;C3_D011_0002,2186,36
+Q013,C3,"Limrun’s device options are:
+
+| Option | Default | Purpose |
+|---|---|---|
+| `region` | Limrun selects | Region preference, such as `eu` or `us-east1`. Capacity may cause the device to be placed in another region. |
+| `hardTimeout` | `1h` | Maximum device lifetime, including abandoned runs. Set it with a Go duration, such as `30m` or `2h`. |
+| `ios.model` | Limrun selects | iOS device type: `iphone` or `ipad`. |
+| `android.model` | Limrun selects | Android device type: `phone` or `tablet`. |
+| `android.osVersion` | `15` | Requested Android major version; it is a scheduling clue. |
+
+Each worker receives one Limrun instance. Devices must become ready and finish installation within five minutes, and the hard timeout is the upper bound on device lifetime.",C3_D026_0001;C3_D026_0006;C3_D026_0003;C3_D026_0002;C3_D047_0005;C3_D022_0006;C3_D028_0002,2754,197
+Q014,C3,"The excerpts don’t specify whether a failed `mutates: true` project tool call consumes an action step’s budget. They say action steps count **committed engine actions**, and that project tools have declared budgets, but don’t explain how failed mutating tool calls are counted.",C3_D038_0008;C3_D001_0006;C3_D001_0004;C3_D002_0007;C3_D051_0004;C3_D001_0001;C3_D015_0010,2100,59
+Q015,C3,"Developers run a script before a page starts to set up the browser environment before the app’s own scripts execute. For example, an init script can mock a browser API, seed `Math.random` for predictable behavior, or set a flag the app reads during startup.",C3_D005_0007;C3_D021_0002;C3_D027_0003;C3_D037_0003;C3_D059_0001;C3_D037_0002;C3_D034_0002,2312,57
+Q016,C3,The failure recap prints the recording’s path—or its URL if a hosted browser keeps it. The video is stored in the failed attempt’s artifact directory under `.e2e/results/` (or the configured output directory).,C3_D015_0008;C3_D013_0005;C3_D008_0003;C3_D015_0006;C3_D015_0001;C3_D015_0003;C3_D026_0005;C3_D015_0002;C3_D041_0014,2857,47
+Q017,C3,"For file or database access, replace `cy.task` or `cy.exec` with Node.js facilities such as the built-in `fs` and `child_process` modules, or a database client. The excerpts provided do not specify these replacements, so they don’t establish which facilities to use.",C3_D030_0001;C3_D033_0001;C3_D033_0010;C3_D033_0012,2829,62
+Q018,C3,"The unsupported Playwright locator-composition methods are `locator.and(other)` and `locator.or(other)`. They are marked “not yet” in e2e.
+
+For nested selectors, e2e does not support `locator.locator('css')`. Instead, use a semantic query within the scope (for example, `cell.getByRole('textbox')`), use `browser.locator('css').getByRole(...)`, or express the entire path in one `browser.locator` selector. `browser.locator` is web-only.",C3_D032_0008;C3_D033_0007;C3_D033_0006,2020,113
+Q019,C3,"`browser.evaluate` serializes the function that runs in the page, so it cannot access test variables directly. Data must be passed in as the second argument. Restricting inputs and outputs to JSON values ensures the data can survive serialization between the test and page contexts. The excerpts don’t state any further reason for this restriction.",C3_D005_0006;C3_D021_0002;C3_D053_0021;C3_D015_0007;C3_D025_0007;C3_D007_0007;C3_D005_0013;C3_D025_0006,2677,69
+Q020,C3,"- **Text taps:** Maestro’s `tapOn: ""Text""` becomes `await screen.getByText('Text').tap()`. Unlike Maestro’s case-insensitive regular-expression matching, e2e matches the **whole string, including case**, and fails if multiple elements match. For patterns, use a regular expression such as `getByText(/^mute account$/i)`; for a case-insensitive substring, use `{ exact: false }`. If several matches are expected and the first is intended, use `.first()`.
+
+- **Visibility-conditional flows:** Maestro’s `optional` steps and `runFlow: { when: { visible } }` become an `isVisible()` check, for example `if (await locator.isVisible()) { ... }`. It returns `false` when there are no matches, but fails with `LOCATOR_AMBIGUOUS` when there are several. Use `{ visible: true }` in the query or `.first()` when a hidden duplicate may exist.",C3_D032_0002;C3_D032_0008;C3_D032_0001;C3_D032_0006;C3_D032_0004;C3_D032_0007,2918,205
+Q021,C3,"Focus the autocomplete first, then enter text through the keyboard path—using `locator.pressSequentially` or `keyboard.type`—so the app receives the key events for each character. Do not set the field’s value directly without keystrokes. If no editable field has focus, a custom e2e engine must throw `NOT_ACTIONABLE`; it must not silently send the keystrokes to the document body.",C3_D042_0009;C3_D060_0007;C3_D042_0008;C3_D060_0001;C3_D038_0011;C3_D016_0003,2647,87
+Q022,C3,`locator.nth()` throws a test error with code `INVALID_LOCATOR` when the index is negative or not an integer.,C3_D042_0026;C3_D044_0011;C3_D050_0006;C3_D045_0015;C3_D042_0025,2382,29
+Q023,C3,"A fixture can fail during setup before any user `beforeEach` hook runs. For example, a fixture definition that throws before calling `use`, or one that returns without calling `use`, is reported in the `beforeEach` phase as an attempt setup failure (`TEST_SETUP_FAILED` or the thrown error). The phase label therefore refers to test setup, not necessarily to a `beforeEach` hook having executed.",C3_D052_0010;C3_D052_0005;C3_D044_0010;C3_D042_0010;C3_D060_0005,2615,86
+Q024,C3,"A shared, closed `Role` vocabulary provides the consistency. Each engine maps its platform’s element types to those common role names, so the same role query has the same meaning across browser and device engines. Aliases such as `img` are rewritten to a `Role` before the query reaches an engine.",C3_D042_0041;C3_D042_0001;C3_D050_0017;C3_D050_0003;C3_D060_0001;C3_D005_0013,2856,65
+Q025,C3,"An `agent.act` instruction must be **1–8,192 UTF-8 bytes after NFC normalization**.",C3_D059_0009;C3_D038_0003;C3_D007_0006;C3_D041_0021;C3_D051_0003;C3_D016_0009;C3_D042_0039;C3_D051_0012;C3_D002_0003;C3_D001_0001,2565,26
+Q026,C3,"`expect(locator).toBeVisible()` polls until the locator matches exactly one **visible** element or the timeout expires. If the element is currently absent or hidden, it keeps waiting, so it can pass if the element appears and becomes visible in time.
+
+`locator.isVisible()` is a current-state read, not a wait. The excerpts don’t specify its exact behavior for an absent locator, but it does not poll for a delayed element. For a hidden element, it reports the current visibility rather than waiting for it to become visible.",C3_D045_0003;C3_D050_0014;C3_D033_0009;C3_D045_0015,2812,111
+Q027,C3,"A screenshot written earlier in the same run is not treated as a usable baseline:
+
+- **Without `--update-snapshots`:** A positive `toHaveScreenshot()` fails with `ASSERTION_FAILED` rather than comparing against that screenshot. This applies if it was written by a retry, repeat, or another test using the same name. The comparison can work on the next run.
+- **With `--update-snapshots`:** A positive matcher compares against the screenshot and may write it again; if the stored screenshot is missing or different, it writes a stable screenshot and passes.
+- **With `.not`:** It always fails with `ASSERTION_FAILED` when the only baseline was written earlier in the same run—even with `--update-snapshots`. Ordinarily, `.not` passes once the screen differs from a stored screenshot, but fails if no screenshot is stored.",C3_D058_0004;C3_D058_0002;C3_D045_0005;C3_D058_0001;C3_D058_0003;C3_D045_0021;C3_D058_0006;C3_D058_0005,2487,181
+Q028,C3,"The e2e integration returns these numeric process statuses:
+
+- **Client disconnects:** the excerpts don’t specify a status for this case.
+- **Unhandled error:** **1** for an unclassified error thrown from test code (`ERROR`); the excerpts don’t specify a general status for other unhandled errors.
+- **Invalid launch arguments:** **2** for configuration or CLI validation errors, such as `INVALID_CONFIG`.
+- **Startup fails:** **3** for infrastructure startup failures such as `APP_UNREACHABLE`.",C3_D044_0004;C3_D044_0011;C3_D044_0007,2396,109
+Q029,C3,"- **`f`** reruns tests that did not pass in the last run.
+- **`u`** reruns the current selection with screenshot baselines updated.
+- **`p`** prompts for a file, name, or glob to filter by; **`t`** prompts for a title pattern. Empty input clears that filter.",C3_D040_0017;C3_D040_0016;C3_D040_0012;C3_D040_0011,2922,74
+Q030,C3,"A `Secret` is only an opaque handle: it carries no plaintext value, and e2e does not allow that handle to be serialized into JSON. If it reaches a JSON sink, e2e rejects the call with **`POLICY_DENIED`**.",C3_D051_0008;C3_D046_0008;C3_D060_0009;C3_D051_0005;C3_D041_0019;C3_D041_0030;C3_D054_0002;C3_D004_0006;C3_D054_0001,2636,57
+Q031,C3,"`@e2e-dev/github` uses these GitHub Actions variables for the purposes you asked about:
+
+- **Identify a pull request:** `GITHUB_EVENT_PATH` provides the pull request number and head commit from the event payload; `GITHUB_REF` can provide the number from a ref such as `refs/pull/42/merge`.
+- **Update its comment on reruns:** `GITHUB_WORKFLOW` and `GITHUB_JOB` are combined in a marker used to find the reporter’s existing comment. The run ID is deliberately not used for this, so a rerun can find the old comment.
+- **Construct artifact links:** `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` are used to build the artifacts link.",C3_D043_0009;C3_D020_0001;C3_D012_0006;C3_D020_0002;C3_D043_0006;C3_D043_0008;C3_D012_0001;C3_D048_0003;C3_D041_0022,2456,156
+Q032,C3,"Under `on-all-retries`, a **trace page** is kept for each test that was retried; it summarizes the test’s steps and failure context. A **video** is recorded for every attempt after the first retry-triggering attempt—that is, each retry attempt, not the initial attempt.
+
+If a test is never retried, neither a trace page nor a video is recorded under this mode. This includes tests with `retries: 0` and failures the runner does not retry.",C3_D041_0014;C3_D015_0003;C3_D013_0005;C3_D041_0013;C3_D015_0006,2537,103
+Q033,C3,"Configure these budgets on each named entry under `agents` in `e2e.config.ts`:
+
+```ts
+agents: {
+  buyer: {
+    model: /* ... */,
+    maxObservationBytes: 12000,
+    maxInputTokens: 8000,
+  },
+  admin: {
+    model: /* ... */,
+    maxObservationBytes: 16000,
+    maxInputTokens: 10000,
+  },
+}
+```
+
+Use the actual limits appropriate for your run; the excerpts don’t specify their defaults or allowed ranges. Agent entries do not inherit from `default`, so set the budgets on every named agent that needs them. Per-call options may only lower an agent’s configured budgets.
+
+The report’s `run.limits` block records the run-wide ceilings: `maxObservationBytes` is the largest `agents.<name>.maxObservationBytes`, and `maxModelTokensPerCall` is the largest `agents.<name>.maxInputTokens`. These are reported alongside runner-fixed limits; there is no `limits` key.",C3_D038_0008;C3_D041_0021;C3_D002_0002;C3_D051_0003;C3_D036_0011;C3_D015_0010;C3_D002_0007;C3_D002_0001,2274,213
+Q034,C3,"A live `ModelInstance` has a `doGenerate` function—the generate call implemented by AI SDK language models. An object with only `specificationVersion`, `provider`, and `modelId` contains identification metadata but lacks that function, so it is not a live model instance.",C3_D041_0036;C3_D036_0001;C3_D029_0002;C3_D041_0015;C3_D056_0007;C3_D054_0001,2090,60
+Q035,C3,Add the custom artifacts directory to `.gitignore`. The excerpts don’t specify a command or exact ignore pattern; they only note that `e2e init` ignores the default `.e2e/cache/` directory.,C3_D007_0010;C3_D051_0016;C3_D041_0011;C3_D020_0002;C3_D015_0006;C3_D009_0005;C3_D007_0009;C3_D008_0003;C3_D043_0005,2456,47
+Q036,C3,"The excerpts don’t describe custom stores for saved agent actions or how their instances are shared across workers, so they don’t establish whether multiple workers can rely on one constructed store instance.",C3_D002_0002;C3_D002_0006;C3_D005_0013;C3_D021_0002;C3_D004_0008,2064,39
+Q037,C3,"The target config is JavaScript/TypeScript, so its `app` fields can use expressions such as `process.env.APP_URL ?? 'http://localhost:3000'` directly. The docs show this in the target fragment; they don’t describe a separate environment-variable substitution mechanism for those fields.",C3_D059_0002;C3_D043_0012;C3_D059_0004;C3_D033_0003;C3_D041_0007;C3_D027_0004,2300,64
+Q038,C3,"`WORKER_EXIT` records the unexpected worker termination while it was running a file. The test in flight is reported as `WORKER_CRASH`; the file’s remaining tests are skipped. Tests that finished before the exit remain in the report, including earlier retry attempts and completed members of a serial group. The crash is recorded as an attempt after those results—or on the last attempt if it happened afterward, such as during `afterAll`.
+
+`WORKER_CRASH` is the infrastructure error attached to the specific test whose execution was interrupted by the worker’s exit. If an unhandled rejection caused the worker to end, the rejection is recorded as the run error instead of `WORKER_EXIT`.",C3_D044_0010;C3_D044_0011;C3_D040_0025;C3_D027_0007;C3_D040_0014,2505,142
+Q039,C3,Call `browser.keyboard.down(key)` twice with the same key. The first call holds it; a repeated `down` call sends a key-repeat event. Call `browser.keyboard.up(key)` when you want to release it.,C3_D060_0007;C3_D053_0012;C3_D033_0008;C3_D042_0009;C3_D053_0020;C3_D042_0008,2674,48
+Q040,C3,"`smol()` contacts `mcr.microsoft.com` to pull the Playwright image. When `e2e init` installs dependencies, it contacts the package registry.",C3_D027_0002;C3_D051_0017;C3_D027_0001;C3_D054_0006;C3_D033_0003;C3_D049_0011;C3_D040_0004,2918,37
+Q041,C3,"Register a handler with `browser.onDialog` **before** triggering the action that opens the dialog, then call the returned unsubscribe function when finished:
+
+```ts
+const off = await browser.onDialog('accept');
+await screen.getByRole('button', 'Delete').tap();
+await off();
+```
+
+A custom function handler receives the `Dialog` and must call `dialog.accept(text?)` or `dialog.dismiss()`. If it does neither, the dialog is dismissed, as with an unhandled dialog; the failure surfaces on the next step (or at the end of the attempt if there is no next step).",C3_D005_0003;C3_D053_0012;C3_D005_0001;C3_D025_0006;C3_D025_0007;C3_D053_0011,2943,126
+Q042,C3,"Call `device.setPermission()` before `app.open()` because permissions must be set before the app launches. Changing a permission can terminate a running app on iOS or revoke it on Android, so setting it first avoids changing permissions while the app is already open. The configured `app.permissions` are applied before every fresh launch, including `app.open()` and `app.restart()`. `app.clearState()` resets permissions along with app data, then applies the configured permissions again.",C3_D035_0004;C3_D047_0005;C3_D047_0004;C3_D032_0009;C3_D035_0008,2703,98
+Q043,C3,"If a device action (such as a tap, fill, key press, swipe, or `back`) exceeds its timeout, the step fails with `ACTION_FAILED` and is **not retried**, because the input may already have reached the device. The next test attempt is not guaranteed to start from an unchanged state. The excerpts don’t specify any automatic reset or retry behavior for that next attempt.",C3_D028_0005;C3_D035_0019;C3_D013_0005;C3_D048_0007;C3_D044_0005,2272,83
+Q044,C3,"Only `NODE_STALE` and `FRAME_NOT_FOUND` are permitted to be retryable. The excerpts don’t explain why those two were chosen. If another code claims retryability, the documentation doesn’t specify the exact handling; it only says that unknown errors become infrastructure failures.",C3_D044_0010;C3_D044_0004;C3_D060_0011;C3_D044_0011,2489,59
+Q045,C3,"`actions` and `location` both need `observation` because they operate on the screen state that `observe` provides. Actions act on nodes from an observation, while location finds nodes in the observed screen. Without observation, the engine lacks the screen information needed to identify or act on those nodes.",C3_D060_0004;C3_D042_0007;C3_D046_0004;C3_D018_0004,2792,64
+Q046,C3,Provisioning has no time budget because it may involve a first-run download whose duration depends on the network. Timing it out could interrupt provisioning and fail every test that depends on the provisioned resources. The hook’s `AbortSignal` is for interrupts only.,C3_D042_0010;C3_D042_0011;C3_D060_0005;C3_D052_0005;C3_D042_0012;C3_D028_0005,2688,54
+Q047,C3,"For a **web target**, `prepare()` and `init()` receive the app’s URL **site** as `info.app.site`; the URL itself is handled separately through `session.open`. For a **device target**, they receive the declared device fields—`bundleId`, `appPath`, `launchArguments`, and `permissions`—as `info.app`. The URL is not passed as app info to the engine surface.
+
+During device warm-up, the harness may bring up the target app, but it passes **no launch arguments and does not change permissions**. Those settings apply to fresh launches; use `app.open()` to start a test with the configured arguments and permissions.",C3_D035_0004;C3_D047_0005;C3_D035_0017;C3_D042_0023;C3_D047_0004;C3_D042_0022,2933,140
+Q048,C3,"For a Chromium test where e2e starts the web app, choose **Next.js** or **Astro**: both examples are started by the runner and tested in Chromium.
+
+The examples’ **locator tests need no model**. Their agent tests use Vercel AI Gateway and are skipped unless `AI_GATEWAY_API_KEY` is set, so you can run the examples without a key and still run the locator tests.",C3_D017_0001;C3_D017_0002;C3_D037_0003;C3_D017_0003;C3_D055_0002;C3_D021_0004;C3_D037_0002,2779,89

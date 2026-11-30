@@ -1,0 +1,91 @@
+{
+  "label": "explorativ",
+  "time": "2026-11-30T15:19:08.248829+00:00",
+  "luna_changed": false,
+  "judge_changed": false,
+  "runs": [
+    "c3tok-luna",
+    "c3tok-mini",
+    "judge2-main",
+    "repeat-gen",
+    "repeat-rate"
+  ],
+  "done": [],
+  "dropped": [],
+  "dropped_models": {},
+  "created": {
+    "gpt-6-luna": {
+      "main_run": "2026-09-14T17:15:02+00:00",
+      "now": "2026-09-14T17:15:02+00:00"
+    },
+    "gpt-6-sol": {
+      "main_run": "2026-09-14T17:12:17+00:00",
+      "now": "2026-09-14T17:12:17+00:00"
+    },
+    "gpt-4o-mini-2024-07-18": {
+      "main_run": "2024-07-16T23:31:57+00:00",
+      "now": "2024-07-16T23:31:57+00:00"
+    },
+    "gpt-4.1-2025-04-14": {
+      "main_run": null,
+      "now": "2025-04-10T20:09:06+00:00"
+    },
+    "text-embedding-3-small": {
+      "main_run": null,
+      "now": "2024-01-22T18:43:17+00:00"
+    }
+  },
+  "estimate": {
+    "rows": [
+      {
+        "run": "repeat-rate",
+        "generation_usd": 0.0,
+        "rater_usd": 1.0156080000000014,
+        "embedding_usd": 0.0,
+        "total_usd": 1.0156080000000014
+      },
+      {
+        "run": "repeat-gen",
+        "generation_usd": 0.1082418,
+        "rater_usd": 1.0156080000000014,
+        "embedding_usd": 0.0,
+        "total_usd": 1.1238498000000015
+      },
+      {
+        "run": "c3tok-luna",
+        "generation_usd": 0.036786599999999996,
+        "rater_usd": 0.35263533333333336,
+        "embedding_usd": 0.0,
+        "total_usd": 0.38942193333333336
+      },
+      {
+        "run": "c3tok-mini",
+        "generation_usd": 0.04780709999999999,
+        "rater_usd": 0.35263533333333336,
+        "embedding_usd": 0.0,
+        "total_usd": 0.40044243333333335
+      },
+      {
+        "run": "judge2-main",
+        "generation_usd": 0.0,
+        "rater_usd": 1.0906600000000013,
+        "embedding_usd": 0.0,
+        "total_usd": 1.0906600000000013
+      },
+      {
+        "run": "embed-small",
+        "generation_usd": 0.0,
+        "rater_usd": 0.0,
+        "embedding_usd": 0.021217439999999997,
+        "total_usd": 0.021217439999999997
+      }
+    ],
+    "raw_usd": 4.04119960666667,
+    "total_usd": 5.051499508333338
+  },
+  "estimate_usd": 5.051499508333338,
+  "spent_usd": 0.0,
+  "budget_usd": 9.0,
+  "over_budget": false,
+  "within_budget": true
+}

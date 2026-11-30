@@ -1,0 +1,25 @@
+\begin{table}[htbp]
+\caption{Retrieval und Antwort innerhalb der Fragen (explorativ)}
+\label{tab:explore_h2_within}
+\begin{tabular}{lrrrrrrrrrrrrrr}
+\toprule
+ &  & \multicolumn{3}{c}{ΔRecall < 0} & \multicolumn{3}{c}{ΔRecall = 0} & \multicolumn{3}{c}{ΔRecall > 0} & \multicolumn{3}{c}{Anteil bei ΔRecall ≠ 0} &  \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-11}\cmidrule(lr){12-14}
+Bedingung & n & − & 0 & + & − & 0 & + & − & 0 & + & folgt & gleich & gegen & ρ \\
+\midrule
+\multicolumn{15}{@{}l}{\textit{Hauptlauf, gemischter Satz}} \\
+k = 5 & 144 & 8 & 1 & 1 & 19 & 87 & 15 & 0 & 5 & 8 & 0,70 & 0,26 & 0,04 & 0,47 \\
+\addlinespace
+\multicolumn{15}{@{}l}{\textit{gpt-6-luna}} \\
+k = 1 & 144 & 14 & 1 & 0 & 23 & 62 & 19 & 1 & 2 & 22 & 0,90 & 0,07 & 0,03 & 0,70 \\
+k = 3 & 144 & 7 & 1 & 0 & 23 & 74 & 19 & 6 & 4 & 10 & 0,61 & 0,18 & 0,21 & 0,34 \\
+k = 5 & 144 & 8 & 1 & 1 & 24 & 85 & 12 & 3 & 2 & 8 & 0,70 & 0,13 & 0,17 & 0,39 \\
+\addlinespace
+\multicolumn{15}{@{}l}{\textit{gpt-4o-mini-2024-07-18}} \\
+k = 1 & 144 & 12 & 1 & 2 & 27 & 51 & 26 & 6 & 2 & 17 & 0,72 & 0,07 & 0,20 & 0,44 \\
+k = 3 & 144 & 5 & 2 & 1 & 30 & 60 & 26 & 7 & 5 & 8 & 0,46 & 0,25 & 0,29 & 0,17 \\
+k = 5 & 144 & 8 & 1 & 1 & 37 & 63 & 21 & 3 & 1 & 9 & 0,74 & 0,09 & 0,17 & 0,34 \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Je Frage und Strategiepaar (3 Paare je Frage, erste minus zweite Strategie) die Differenz im Recall bei dem k der Zeile (Präfix der Rangliste des Hauptlaufs) und im Gesamtwert; n: Zahl dieser Paare. Spalten −/0/+ unter ΔRecall: Vorzeichen der Differenz des Gesamtwerts (volle Vorzeichentafel). Anteile unter den Paaren mit unterschiedlichem Recall (Nenner: alle diese Paare): Antwort folgt dem Retrieval (gleiche Richtung), bleibt gleich oder geht gegenläufig. ρ: Spearmans Korrelation der beiden Differenzen, rein beschreibend, ohne p (die drei Paare einer Frage sind abhängig), nicht definiert bei konstanter Differenz. Ohne Paar mit unterschiedlichem Recall keine Anteile. Hauptlauf: gemischter Satz; Stresstest: nur Werte des Sprachmodells je Generator.}
+\end{table}
