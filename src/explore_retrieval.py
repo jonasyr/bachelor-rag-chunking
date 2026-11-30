@@ -133,7 +133,8 @@ def within_budget(chunks: list[dict], budget: int, rule: str = "whole") -> tuple
     ``rule`` (``config.EXPLORE_BUDGET_RULES``): ``"whole"`` drops that chunk; ``"truncate"``
     appends a copy of it cut to the remaining budget (``end_token = start_token + remaining``,
     only if something remains), so a first chunk longer than the budget is cut, never dropped.
-    The copy's ``text`` is its own token slice (ADR 0019/0021); the original stays.
+    The copy carries no ``text``: relevance reads only the token span, and a re-tokenised prefix
+    could differ from the document slice of the span (ADR 0019/0021); the original stays.
     """
     if rule not in EXPLORE_BUDGET_RULES:
         raise ValueError(f"unknown budget rule {rule!r}; expected one of {EXPLORE_BUDGET_RULES}")
@@ -143,8 +144,8 @@ def within_budget(chunks: list[dict], budget: int, rule: str = "whole") -> tuple
         if used + n > budget:
             remaining = budget - used
             if rule == "truncate" and remaining > 0:
-                cut = tokens.decode(tokens.encode(c["text"])[:remaining])
-                taken.append({**c, "end_token": c["start_token"] + remaining, "text": cut})
+                cut = {k: v for k, v in c.items() if k != "text"}
+                taken.append(cut | {"end_token": c["start_token"] + remaining})
             return taken, True
         taken.append(c)
         used += n
