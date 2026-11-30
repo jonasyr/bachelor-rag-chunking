@@ -46,13 +46,16 @@ from evaluate_answers import HYBRID_SCORES_HEADER, SCORES_HEADER
 from explore_report import (
     BUDGET_RULE_LABELS,
     FIGURE_NAMES,
+    P_VALUES,
     STRESS_FIGURE_NAMES,
     STRESS_TABLE_NAMES,
     TABLE_NAMES,
     build_reanalysis,
     first_relevant_rank,
+    holm_family,
     write_figures,
     write_json,
+    write_stress_figures,
     write_tables,
 )
 from explore_stats import paired, tost, win_loss
@@ -189,6 +192,52 @@ def test_budget_table_shows_both_rules(block, tmp_path):
     for label in BUDGET_RULE_LABELS.values():
         assert label in text
     assert "erste Chunk" in text and "über dem Budget" in text
+
+
+def test_holm_family_adjusts_testable_entries_only():
+    entries = [{"p": 0.01}, {"p": None}, {"p": 0.04}, {"kendalls_w": None}, {"p": 0.03}]
+    assert holm_family(entries) == 3
+    assert [e["p_holm"] for e in entries] == pytest.approx([0.03, None, 0.06, None, 0.06])
+    assert holm_family([{"p": None}]) == 0
+
+
+def _check_family(entries: list[dict], size: int) -> None:
+    """p_holm is Holm over the testable entries (input order kept), >= p, <= 1, monotone in
+    the order of p, None for the untestable."""
+    testable = [e for e in entries if e.get("p") is not None]
+    assert len(testable) == size
+    expected = stats.holm({str(i): e["p"] for i, e in enumerate(testable)})
+    assert [e["p_holm"] for e in testable] == [expected[str(i)] for i in range(len(testable))]
+    for e in entries:
+        if e.get("p") is None:
+            assert e["p_holm"] is None
+        else:
+            assert e["p"] <= e["p_holm"] <= 1
+    ordered = [e["p_holm"] for e in sorted(testable, key=lambda e: e["p"])]
+    assert ordered == sorted(ordered)
+
+
+def test_reanalysis_holm_families(block):
+    r = block["retrieval"]
+    assert block["p_values"] == P_VALUES == "unkorrigiert; Holm je Familie in p_holm"
+    tests = [r["tests"][m][k] for m in r["tests"] for k in r["ks"]]
+    assert len(tests) == 4 * len(r["ks"])
+    _check_family(tests, r["holm"]["retrieval"])
+    for k in r["ks"]:
+        assert r["friedman"][k]["p_holm"] == r["tests"]["recall"][k]["p_holm"]
+    for rule, values in r["budget_rules"].items():
+        _check_family([values["friedman"][b] for b in r["budgets"]], r["holm"]["budget"][rule])
+    for b in r["budgets"]:
+        assert (
+            r["friedman_budget"][b]["p_holm"] == r["budget_rules"]["whole"]["friedman"][b]["p_holm"]
+        )
+
+
+def test_reanalysis_tables_show_holm(block, tmp_path):
+    write_tables(block, tmp_path)
+    for name in ("explore_retrieval_k.tex", "explore_budget.tex"):
+        text = (tmp_path / name).read_text(encoding="utf-8")
+        assert "p (Holm)" in text and "Familie" in text, name
 
 
 def test_figures_written(block, tmp_path):
@@ -432,7 +481,31 @@ def test_stress_block_has_all_conditions(tmp_path):
         assert set(k0["rag_minus_k0"][1]) == set(STRATEGY_IDS)
     # the effect over k: Kendall's W per generator and k
     assert block["effect"]["mini"][1] == block["conditions"]["mini-k1"]["friedman"]["kendalls_w"]
-    assert block["p_values"] == "unkorrigiert"
+    assert block["p_values"] == "unkorrigiert; Holm je Familie in p_holm"
+
+
+def test_stress_holm_families(tmp_path):
+    block, *_ = _analyse(tmp_path)
+    cells = [c for c in block["conditions"].values() if not c["missing"]]
+    assert len(cells) == 6
+    _check_family([c["friedman"] for c in cells], block["holm"]["answers"])
+    for metric, size in block["holm"]["ragas"].items():
+        _check_family([c["ragas"][metric]["friedman"] for c in cells if metric in c["ragas"]], size)
+    assert set(block["holm"]["ragas"]) == {"faithfulness", "response_relevancy"}
+    for metric, size in block["holm"]["context"].items():
+        entries = [v[metric]["friedman"] for v in block["context"].values() if metric in v]
+        _check_family(entries, size)
+
+
+def test_stress_effect_figure_ignores_holm(tmp_path):
+    """The effect figure fills its markers by the uncorrected p: p_holm changes no byte."""
+    block, *_ = _analyse(tmp_path)
+    before = write_stress_figures(block, tmp_path / "a", [])[1].read_bytes()
+    for c in block["conditions"].values():
+        if not c["missing"]:
+            c["friedman"]["p_holm"] = 1.0
+    after = write_stress_figures(block, tmp_path / "b", [])[1].read_bytes()
+    assert before == after
 
 
 def test_rag_minus_k0_on_the_four_shared_criteria(tmp_path):
@@ -544,7 +617,7 @@ def test_stress_outputs_labelled_explorativ(tmp_path):
     data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
     assert data["reanalysis"] == {"label": "explorativ"}  # the other block stays
     assert data["stress"]["label"] == "explorativ"
-    assert data["stress"]["p_values"] == "unkorrigiert"
+    assert data["stress"]["p_values"] == "unkorrigiert; Holm je Familie in p_holm"
     for name in STRESS_TABLE_NAMES:
         text = (out / "tables" / name).read_text(encoding="utf-8")
         title = re.search(r"\\caption\{([^}]*)\}", text).group(1)
@@ -552,7 +625,7 @@ def test_stress_outputs_labelled_explorativ(tmp_path):
         assert not set(title) & set("ÄÖÜ"), name
         assert "Explorativ, nicht vorregistriert" in text, name
     answers = (out / "tables" / "explore_stress_answers.tex").read_text(encoding="utf-8")
-    assert "unkorrigiert" in answers
+    assert "unkorrigiert" in answers and "p (Holm)" in answers
     for name in STRESS_FIGURE_NAMES:
         assert (out / "figures" / name).read_bytes().startswith(b"%PDF")
     # no absolute path of this machine in the public JSON

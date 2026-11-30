@@ -3,7 +3,8 @@
 ``build_reanalysis`` computes every number once (retrieval curves of ``explore_retrieval``,
 equivalence, sensitivity and per-question views of ``explore_stats``); the table, figure and JSON
 writers only format it. Everything here is exploratory and outside the pre-registered tests of
-ADR 0044: every table and figure says "explorativ", p-values are uncorrected. Tables follow
+ADR 0044: every table and figure says "explorativ"; p-values are uncorrected, with Holm per
+exploratory test family beside them (``p_holm``, ``holm_family``). Tables follow
 ``report_tables.latex_table`` (German, decimal comma), figures the style of ``report_figures``
 (final size, Arial, class palette, controls grey and dashed, byte-reproducible PDFs).
 """
@@ -114,7 +115,7 @@ from explore_stats import min_detectable_diff, paired, spread, tost, win_loss  #
 from relevance import is_relevant  # noqa: E402
 from report_figures import CM, SEQUENTIAL, WIDTH, _de_axis, _save, _style, _ygrid  # noqa: E402
 from report_tables import DASH, MINUS, fmt_de, fmt_p, latex_table  # noqa: E402
-from stats import friedman, mean_diff_ci  # noqa: E402
+from stats import friedman, holm, mean_diff_ci  # noqa: E402
 
 (K1,) = CONTROL_STRATEGIES  # "K1"
 STRATEGIES = [*STRATEGY_IDS, K1]
@@ -134,6 +135,7 @@ SCORE_SETS = {
 SCORE_SET_SHORT = {"hybrid": "Gemischter Satz", "llm": "Nur Sprachmodell"}
 METRIC_LABELS = {"recall": "Recall@k", "hit": "Hit@k", "reciprocal_rank": "MRR@k", "ndcg": "nDCG@k"}
 EXPLORATIVE = "Explorativ, nicht vorregistriert (ADR 0052)"
+P_VALUES = "unkorrigiert; Holm je Familie in p_holm"  # every exploratory p-value
 BUDGET_RULE_LABELS = {"whole": "Nur ganze Chunks", "truncate": "Letzter Chunk gekürzt"}
 
 
@@ -142,6 +144,17 @@ def pair_key(a: str, b: str) -> str:
 
 
 # ---------------------------------------------------------------- computation
+
+
+def holm_family(entries: list[dict]) -> int:
+    """Holm (``stats.holm``) over one test family: every entry with a ``p`` gets ``p_holm``, an
+    untestable one (``p`` None or absent) gets ``p_holm: None`` and stays out of the family.
+    Returns the family size (the number of testable entries)."""
+    testable = {str(i): e["p"] for i, e in enumerate(entries) if e.get("p") is not None}
+    adjusted = holm(testable)
+    for i, e in enumerate(entries):
+        e["p_holm"] = adjusted.get(str(i))
+    return len(testable)
 
 
 def first_relevant_rank(ranked: Rankings, wanted: dict[str, list[dict]]) -> dict:
@@ -211,6 +224,20 @@ def build_reanalysis(
         for rule in EXPLORE_BUDGET_RULES
     }
     block["first_over_budget"] = first_over_budget(ranked, EXPLORE_TOKEN_BUDGETS)
+    ks, budgets = block["ks"], block["budgets"]
+    block["holm"] = {
+        "retrieval": holm_family([block["tests"][m][k] for m in METRICS for k in ks]),
+        "budget": {
+            rule: holm_family([values["friedman"][b] for b in budgets])
+            for rule, values in block["budget_rules"].items()
+        },
+    }
+    for k in ks:  # the recall test of retrieval_block is the one of the family
+        block["friedman"][k]["p_holm"] = block["tests"]["recall"][k]["p_holm"]
+    for b in budgets:
+        block["friedman_budget"][b]["p_holm"] = block["budget_rules"]["whole"]["friedman"][b][
+            "p_holm"
+        ]
     qids = block["question_ids"]
     ranks = first_relevant_rank(ranked, wanted)
     answers = {}
@@ -228,6 +255,7 @@ def build_reanalysis(
             row["first_rank"] = {s: ranks[s][row["question_id"]] for s in STRATEGY_IDS}
     return {
         "label": LABEL,
+        "p_values": P_VALUES,
         "retrieval": block,
         "first_rank": ranks,
         "answers": answers,
@@ -263,7 +291,7 @@ def _int_de(n: int) -> str:
 
 def _retrieval_table(block: dict) -> str:
     r = block["retrieval"]
-    columns = 3 + len(STRATEGIES)
+    columns = 4 + len(STRATEGIES)
     rows: list = []
     for i, m in enumerate(METRICS):
         rows.append(report_tables._group(METRIC_LABELS[m], columns, i == 0))
@@ -271,18 +299,21 @@ def _retrieval_table(block: dict) -> str:
             test = r["tests"][m][k]
             label = f"{k} (Hauptlauf)" if k == TOP_K else str(k)
             rows.append(
-                [label, *(_f(r["means"][s][k][m]) for s in STRATEGIES), _w(test), fmt_p(test["p"])]
-            )
+                [label, *(_f(r["means"][s][k][m]) for s in STRATEGIES), _w(test), fmt_p(test["p"]),
+                 fmt_p(test["p_holm"])]
+            )  # fmt: skip
     return latex_table(
         "explore_retrieval_k",
         "Retrieval-Qualität über k je Strategie (explorativ)",
-        ["k", *STRATEGIES, "W", "p"],
+        ["k", *STRATEGIES, "W", "p", "p (Holm)"],
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Mittelwerte über {r['n_questions']} Fragen, Hauptregel der Relevanz, "
         f"exakte Kosinus-Suche über alle Chunks; bei k = {TOP_K} dieselben Werte wie die "
         "Hauptauswertung. "
-        "W: Kendalls W des Friedman-Tests über C1 bis C3, p unkorrigiert; K1 ist die Kontrolle.",
+        "W: Kendalls W des Friedman-Tests über C1 bis C3, p unkorrigiert; p (Holm): Holm über "
+        f"die Familie aller Tests dieser Tabelle ({len(METRICS)} Metriken mal {len(r['ks'])} k, "
+        f"davon {r['holm']['retrieval']} testbar); K1 ist die Kontrolle.",
     )
 
 
@@ -293,7 +324,7 @@ def _rule_lower(rule: str) -> str:
 
 def _budget_table(block: dict) -> str:
     r = block["retrieval"]
-    columns = 3 + len(STRATEGIES)
+    columns = 4 + len(STRATEGIES)
     rows: list = []
     for i, rule in enumerate(EXPLORE_BUDGET_RULES):
         rows.append(report_tables._group(BUDGET_RULE_LABELS[rule], columns, i == 0))
@@ -302,17 +333,20 @@ def _budget_table(block: dict) -> str:
             test = values["friedman"][b]
             rows.append(
                 [_int_de(b), *(_f(values["means"][s][b]) for s in STRATEGIES), _w(test),
-                 fmt_p(test["p"])]
+                 fmt_p(test["p"]), fmt_p(test["p_holm"])]
             )  # fmt: skip
     over = "Fragen, deren erster Chunk länger als das Budget ist"
     rows.append(report_tables._group(over, columns, False))
     for b in r["budgets"]:
-        rows.append([_int_de(b), *(str(r["first_over_budget"][s][b]) for s in STRATEGIES), "", ""])
+        rows.append(
+            [_int_de(b), *(str(r["first_over_budget"][s][b]) for s in STRATEGIES), "", "", ""]
+        )
     whole, cut = (BUDGET_RULE_LABELS[rule] for rule in ("whole", "truncate"))
+    holm_sizes = ", ".join(f"{_rule_lower(rule)} {n}" for rule, n in r["holm"]["budget"].items())
     return latex_table(
         "explore_budget",
         "Recall bei festem Kontextbudget je Strategie (explorativ)",
-        ["Budget (Tokens)", *STRATEGIES, "W", "p"],
+        ["Budget (Tokens)", *STRATEGIES, "W", "p", "p (Holm)"],
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget "
@@ -320,8 +354,10 @@ def _budget_table(block: dict) -> str:
         f"Chunk länger, bleibt der Kontext leer. {cut}: dieser Chunk wird auf das Restbudget "
         "gekürzt und zählt als relevant, wenn sein gekürzter Teil die relevante Spanne trifft "
         f"(Abbildung: {_rule_lower(EXPLORE_BUDGET_FIGURE_RULE)}). Mittelwerte über "
-        f"{r['n_questions']} Fragen; W und p (unkorrigiert): Friedman über C1 bis C3. Letzter "
-        "Block: Zahl der Fragen, bei denen der erste Chunk über dem Budget liegt.",
+        f"{r['n_questions']} Fragen; W und p (unkorrigiert): Friedman über C1 bis C3; p (Holm): "
+        f"Holm je Regel über die Familie ihrer {len(r['budgets'])} Budgets (testbar: "
+        f"{holm_sizes}). Letzter Block: Zahl der Fragen, bei denen der erste Chunk über dem "
+        "Budget liegt.",
     )
 
 
@@ -677,7 +713,7 @@ STRESS_TABLE_NAMES = [
 ]  # fmt: skip
 STRESS_FIGURE_NAMES = ["explore_stress_heatmap.pdf", "explore_stress_effect.pdf"]
 MISSING_MARK = "\u2013"  # a missing cell in a figure (DASH is LaTeX's "--")
-STRESS_P_VALUES = "unkorrigiert"  # stress-test p-values: no correction over the conditions
+STRESS_P_VALUES = P_VALUES  # stress-test p-values: uncorrected, Holm per family in p_holm
 TOTAL_COLUMNS = [*RUBRIC_CRITERIA, "total_score"]
 
 
@@ -772,7 +808,9 @@ def build_stress(inputs: dict) -> dict:
     """The ``stress`` block from `explore.load_stress`: per cell (generator x k) the LLM-only
     answer statistics and the RAGAS answer metrics, the context metrics once per k, K0 and RAG
     minus K0 per generator, Kendall's W over k per generator (the effect curve). A missing cell
-    is marked ``missing`` and noted; every p-value is uncorrected (``p_values``)."""
+    is marked ``missing`` and noted. Every p-value is uncorrected, with ``p_holm`` beside it
+    (``p_values``): Holm over the cells' answer tests, per RAGAS answer metric over the cells,
+    per context metric over k; ``holm`` holds the family sizes."""
     notes = list(inputs["notes"])
     ks = inputs["ks"]
     conditions = {}
@@ -797,6 +835,20 @@ def build_stress(inputs: dict) -> dict:
             else _k0_block(values, inputs["answers"], generator, ks) | {"missing": False}
         )
         k0[generator]["source"] = inputs["sources"]["k0"][generator]
+    contexts = {k: _ragas_cells(v) for k, v in inputs["context"].items()}
+    holm_sizes = {
+        "answers": holm_family([c["friedman"] for c in conditions.values() if not c["missing"]]),
+        "ragas": {
+            m: holm_family(
+                [c["ragas"][m]["friedman"] for c in conditions.values() if m in c["ragas"]]
+            )
+            for m in STRESS_RAGAS_ANSWER_METRICS
+        },
+        "context": {
+            m: holm_family([v[m]["friedman"] for v in contexts.values() if m in v])
+            for m in STRESS_RAGAS_CONTEXT_METRICS
+        },
+    }
     effect = {
         g: {
             k: None
@@ -809,13 +861,14 @@ def build_stress(inputs: dict) -> dict:
     return {
         "label": LABEL,
         "p_values": STRESS_P_VALUES,
+        "holm": holm_sizes,
         "ci_level": ANALYSIS_CI_LEVEL,
         "rater": LLM_RATER_MODEL,
         "preflight": inputs["preflight"],
         "generators": inputs["generators"],
         "ks": ks,
         "conditions": conditions,
-        "context": {k: _ragas_cells(v) for k, v in inputs["context"].items()},
+        "context": contexts,
         "context_sources": inputs["sources"]["context"],
         "k0": k0,
         "effect": effect,
@@ -868,11 +921,11 @@ def _pct() -> str:
 def _stress_answers_table(block: dict) -> str:
     pair_names = [f"{a}{MINUS}{b}" for a, b in PAIRS]
     n = len(STRATEGY_IDS)
-    columns = 1 + n + 2 + len(PAIRS) + 1
+    columns = 1 + n + 3 + len(PAIRS) + 1
     header = _two_level(
-        [("", 1), ("Gesamtwert", n), ("Friedman", 2), (f"Differenz ({_pct()}-%-KI)", len(PAIRS)),
+        [("", 1), ("Gesamtwert", n), ("Friedman", 3), (f"Differenz ({_pct()}-%-KI)", len(PAIRS)),
          ("", 1)],
-        ["k", *STRATEGY_IDS, "W", "p", *pair_names, "n"],
+        ["k", *STRATEGY_IDS, "W", "p", "p (Holm)", *pair_names, "n"],
     )  # fmt: skip
     rows: list = []
     for i, (g, model) in enumerate(block["generators"].items()):
@@ -886,9 +939,9 @@ def _stress_answers_table(block: dict) -> str:
             pairs = [c["pairs"][pair_key(a, b)] for a, b in PAIRS]
             rows.append(
                 [str(k), *(_f(c["means"][s]["total_score"]) for s in STRATEGY_IDS), _w(test),
-                 fmt_p(test.get("p")), *map(_diff, pairs), str(c["n"])]
+                 fmt_p(test.get("p")), fmt_p(test["p_holm"]), *map(_diff, pairs), str(c["n"])]
             )  # fmt: skip
-            rows.append(["", *[""] * (n + 2), *map(_ci, pairs), ""])
+            rows.append(["", *[""] * (n + 3), *map(_ci, pairs), ""])
     reps = _int_de(ANALYSIS_BOOTSTRAP_REPS)
     return latex_table(
         "explore_stress_answers",
@@ -898,8 +951,9 @@ def _stress_answers_table(block: dict) -> str:
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Nur Werte des Sprachmodells ({block['rater']}), in jeder Zelle dasselbe "
         f"Messinstrument; Mittelwerte über n gepaarte Fragen (Skala 0 bis {RUBRIC_MAX_SCORE}). "
-        "W: Kendalls W des Friedman-Tests über C1 bis C3; p unkorrigiert, ohne Korrektur für die "
-        "Zahl der Bedingungen. Differenz: erste minus zweite Strategie mit "
+        "W: Kendalls W des Friedman-Tests über C1 bis C3; p unkorrigiert; p (Holm): Holm über die "
+        f"Familie der {block['holm']['answers']} Bedingungen mit Test. Differenz: erste minus "
+        "zweite Strategie mit "
         f"{_pct()}-%-Bootstrap-Intervall über die Fragen ({reps} Wiederholungen). "
         f"{_k5_source(block)}.",
     )
@@ -947,7 +1001,8 @@ def _stress_ragas_table(block: dict) -> str:
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. RAGAS mit dem Richter und den Einstellungen des Hauptlaufs (ADR 0047); "
         "Mittelwerte über die Fragen mit Werten aller drei Strategien. W: Kendalls W des "
-        "Friedman-Tests über C1 bis C3 (p unkorrigiert in explore.json). Die Kontextmetriken "
+        "Friedman-Tests über C1 bis C3 (p unkorrigiert und nach Holm je Metrik über die "
+        "Bedingungen in explore.json). Die Kontextmetriken "
         f"hängen nur vom Retrieval ab und wurden je k einmal gemessen (mit "
         f"{block['generators']['luna']}). {_k5_source(block)}.",
     )
