@@ -173,7 +173,8 @@ CANARY_PROBE_POSITIONS = (
     0.5,
     1.0,
 )  # relative positions of re-embedded texts: first, middle, last
-ID_SEPARATOR = ";"  # several IDs in one ground_truth.csv field
+# several IDs in one field of ground_truth.csv and in the sources of generated_answers*.csv
+ID_SEPARATOR = ";"
 
 # A chunk counts as relevant if its token span overlaps a relevant section by at least
 # this many tokens (D19).
@@ -508,6 +509,16 @@ FIGURE_SEQUENTIAL = [
     "#184F95",
 ]  # one hue, light to dark (FigBlue); 0 stays visible
 FIGURE_HISTOGRAM_BINS = 20  # bins of the chunk-length histograms
+# sizes of single main-run figures (cm; shares of FIGURE_WIDTH_CM); the others use the defaults
+FIGURE_DISTRIBUTION_HEIGHT_CM = 7.5  # answers_distribution.pdf: room for the dot rows and legend
+FIGURE_HEATMAP_WIDTH_SHARE = 0.6  # heatmap.pdf: three columns need less than the full width
+FIGURE_HEATMAP_BASE_CM = 2.5  # its height beyond the question rows (axis labels)
+FIGURE_HEATMAP_ROW_CM = 0.42  # its height per question
+FIGURE_COMPOSITION_WIDTH_SHARE = 0.75  # catalogue_composition.pdf: a count table, not full width
+FIGURE_COMPOSITION_BASE_CM = 2.5  # its height beyond the type rows (column heads)
+FIGURE_COMPOSITION_ROW_CM = 0.9  # its height per question type
+FIGURE_HISTOGRAM_BASE_CM = 2.2  # chunk_lengths.pdf: height beyond the panels (x axis)
+FIGURE_HISTOGRAM_PANEL_CM = 2.6  # its height per strategy panel
 # panels of retrieval.pdf (metric column -> panel title)
 FIGURE_RETRIEVAL_METRICS = {"recall": "Recall@5", "reciprocal_rank": "MRR"}
 FIGURE_INTERVAL_CAP = 4  # half width of the interval caps in the main-run dot plots (points)
@@ -542,7 +553,7 @@ FIGURE_EXPLORE_MARGIN_LABEL_ROOM = 0.15  # rows of room below the last pair for 
 FIGURE_EXPLORE_MARGIN_LABEL_GAP = (0.005, 0.05)  # margin labels: x gap to the margin (points), rise
 FIGURE_EXPLORE_FOREST_TOP_PAD = 0.6  # rows of room above the first pair of the equivalence figure
 FIGURE_EXPLORE_DIFF_MARKER = "o"  # marker of the mean difference
-FIGURE_EXPLORE_VALUE_LABEL_OFFSET = (0, 5)  # difference and interval label above its marker
+FIGURE_EXPLORE_VALUE_LABEL_OFFSET = (0, 5)  # mean-difference label above its marker (pt)
 FIGURE_EXPLORE_BAR_HEIGHT = 0.62  # bar height of the win/loss figure (rows)
 FIGURE_EXPLORE_BAR_EDGE_WIDTH = 1.0  # white separator between its segments
 FIGURE_EXPLORE_ROW_PAD = 0.5  # rows of room above the first and below the last bar
@@ -556,7 +567,7 @@ FIGURE_STRESS_HEAT_TICK = 0.2  # tick step of its colour bar (points)
 FIGURE_STRESS_CELL_GAP = 1.5  # white gap between heatmap cells (points)
 FIGURE_STRESS_CELL_DECIMALS = 2  # decimals of the value in each cell
 FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour bar of the heatmap
-FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
+FIGURE_STRESS_MARKER_EDGE = 1.2  # edge of a hollow marker in the difference figures (diff_row)
 FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
 # paired-difference (forest) figures: equivalence, stress effect, noise, judges, C3tok (30.11.2026)
 FIGURE_DIFF_LIMIT = 0.35  # one x range +-this for all of them (points), so they compare by eye
@@ -642,11 +653,12 @@ STRESS_WEAK_PRICE_OUTPUT_PER_MTOK = 0.60  # USD per 1M output tokens, same page 
 STRESS_WEAK_FALLBACK_PRICE_INPUT_PER_MTOK = 0.40  # USD per 1M input tokens, same page and date
 STRESS_WEAK_FALLBACK_PRICE_OUTPUT_PER_MTOK = 1.60  # USD per 1M output tokens, same page and date
 STRESS_SEED = 20261129  # sampling seed of the weak model; fixed, never tuned (D52)
-# surcharge on the preflight cost estimate (D52): covers what its upper bounds miss, e.g. longer
+# surcharge on every cost estimate of the stress test (preflight and the re-estimate before
+# generate, rate, ragas; D52): covers what the estimates capture only on average, e.g. longer
 # answers of the weak model that lengthen the rater and RAGAS prompts
 STRESS_COST_MARGIN = 1.25
-# spending limit of the stress test (D52, ~30 USD credits): before any judge spend (LLM rater,
-# RAGAS) the set's re-estimate (x STRESS_COST_MARGIN) plus what the sets' records spent must fit
+# spending limit of the stress test (D52, ~30 USD credits): before generation and before any judge
+# spend (LLM rater, RAGAS) the estimate (x STRESS_COST_MARGIN) plus what the sets spent must fit
 STRESS_BUDGET_USD = 30.0
 # planned order in which conditions are dropped when the preflight estimate exceeds the budget
 # (D52, `--mode preflight --drop N` drops the first N, recorded in preflight.json): never luna-k1,

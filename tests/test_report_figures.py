@@ -154,3 +154,26 @@ def test_superseded_figures_are_removed(tmp_path):
     _run(tmp_path)
     assert not any((tmp_path / name).exists() for name in SUPERSEDED_FIGURES)
     assert (tmp_path / "retrieval.pdf").exists()
+
+
+def test_figure_sizes_come_from_config():
+    """No figure size is hard-coded in report_figures.py (AGENTS.md: sizes live in config.py):
+    every figsize argument is built from names, never from a number literal."""
+    import ast
+    from pathlib import Path
+
+    import report_figures
+
+    tree = ast.parse(Path(report_figures.__file__).read_text(encoding="utf-8"))
+    literals = [
+        f"{node.lineno}: {ast.unparse(kw.value)}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        for kw in node.keywords
+        if kw.arg == "figsize"
+        and any(
+            isinstance(n, ast.Constant) and isinstance(n.value, int | float)
+            for n in ast.walk(kw.value)
+        )
+    ]
+    assert not literals, literals

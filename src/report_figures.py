@@ -36,14 +36,23 @@ from config import (  # noqa: E402
     CONTROL_CRITERIA,
     CONTROL_STRATEGIES,
     FIGURE_COLORS,
+    FIGURE_COMPOSITION_BASE_CM,
+    FIGURE_COMPOSITION_ROW_CM,
+    FIGURE_COMPOSITION_WIDTH_SHARE,
+    FIGURE_DISTRIBUTION_HEIGHT_CM,
     FIGURE_DPI,
     FIGURE_FONT_FILE,
     FIGURE_FONT_SIZE,
     FIGURE_GRID,
     FIGURE_HATCHES,
+    FIGURE_HEATMAP_BASE_CM,
+    FIGURE_HEATMAP_ROW_CM,
+    FIGURE_HEATMAP_WIDTH_SHARE,
     FIGURE_HEIGHT_CM,
+    FIGURE_HISTOGRAM_BASE_CM,
     FIGURE_HISTOGRAM_BINS,
     FIGURE_HISTOGRAM_HEADROOM,
+    FIGURE_HISTOGRAM_PANEL_CM,
     FIGURE_INK,
     FIGURE_INTERVAL_CAP,
     FIGURE_MARKERS,
@@ -317,7 +326,7 @@ def distribution_series(data: AnalysisData, qids: list[str]) -> list[tuple[str, 
 def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Path:
     """Answer total per question as a dot plot, with median (bar) and mean (white diamond)."""
     series = distribution_series(data, qids)
-    fig, ax = plt.subplots(figsize=(WIDTH, 7.5 * CM))
+    fig, ax = plt.subplots(figsize=(WIDTH, FIGURE_DISTRIBUTION_HEIGHT_CM * CM))
     for x, (key, _, values) in enumerate(series):
         offsets = _dot_offsets(values)
         ax.scatter(
@@ -352,8 +361,8 @@ def _heatmap(data: AnalysisData, qids: list[str], path: Path) -> Path:
     scores["total_score"] = pd.to_numeric(scores["total_score"])
     wide = _wide(scores, "total_score", list(STRATEGY_IDS), qids)
     matrix = np.array([wide[s] for s in STRATEGY_IDS]).T
-    height = max(FIGURE_HEIGHT_CM, 2.5 + 0.42 * len(qids))
-    fig, ax = plt.subplots(figsize=(WIDTH * 0.6, height * CM))
+    height = max(FIGURE_HEIGHT_CM, FIGURE_HEATMAP_BASE_CM + FIGURE_HEATMAP_ROW_CM * len(qids))
+    fig, ax = plt.subplots(figsize=(WIDTH * FIGURE_HEATMAP_WIDTH_SHARE, height * CM))
     image = _cells(ax, matrix, RUBRIC_MAX_SCORE)
     for (i, j), v in np.ndenumerate(matrix):  # the value in each cell: colour is never alone
         ax.text(j + 0.5, i + 0.5, fmt_de(v, 1), ha="center", va="center",
@@ -393,7 +402,9 @@ def _scatter(data: AnalysisData, qids: list[str], results: dict, path: Path) -> 
     ret = data.retrieval[data.retrieval["rule"] == ANALYSIS_RULE]
     recall = _wide(ret, "recall", list(STRATEGY_IDS), qids)
     total = _wide(scores, "total_score", list(STRATEGY_IDS), qids)
-    fig, axes = plt.subplots(1, len(STRATEGY_IDS), sharey=True, figsize=(WIDTH, 6.5 * CM))
+    fig, axes = plt.subplots(
+        1, len(STRATEGY_IDS), sharey=True, figsize=(WIDTH, FIGURE_HEIGHT_CM * CM)
+    )
     corr = results.get("correlation", {}).get("recall", {})
     largest = 1
     for ax, s in zip(axes, STRATEGY_IDS, strict=True):
@@ -431,7 +442,8 @@ def _composition(data: AnalysisData, path: Path) -> Path:
     table = pd.crosstab(data.questions["type"], data.questions["difficulty"])
     table = table.reindex(sorted(table.index), axis=0).reindex(sorted(table.columns), axis=1)
     matrix = table.to_numpy()
-    fig, ax = plt.subplots(figsize=(WIDTH * 0.75, (2.5 + 0.9 * len(table)) * CM))
+    height = FIGURE_COMPOSITION_BASE_CM + FIGURE_COMPOSITION_ROW_CM * len(table)
+    fig, ax = plt.subplots(figsize=(WIDTH * FIGURE_COMPOSITION_WIDTH_SHARE, height * CM))
     top = max(1, int(matrix.max()))
     shown = np.where(matrix == 0, np.nan, matrix)  # empty cells stay visibly empty (grid colour)
     ax.set_facecolor(FIGURE_GRID)
@@ -452,7 +464,10 @@ def _chunk_lengths(chunks: dict[str, list[int]], path: Path) -> Path:
     """Chunk length distribution per strategy, shared bins and axis, median marked."""
     keys = [k for k in STRATEGIES if k in chunks]
     fig, axes = plt.subplots(
-        len(keys), 1, sharex=True, figsize=(WIDTH, (2.2 + 2.6 * len(keys)) * CM)
+        len(keys),
+        1,
+        sharex=True,
+        figsize=(WIDTH, (FIGURE_HISTOGRAM_BASE_CM + FIGURE_HISTOGRAM_PANEL_CM * len(keys)) * CM),
     )
     top = max(max(chunks[k]) for k in keys)
     edges = np.linspace(0, top, FIGURE_HISTOGRAM_BINS + 1)
