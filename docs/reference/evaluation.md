@@ -369,8 +369,8 @@ sind byte-reproduzierbar.
 
 Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
 [Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
-[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 29.11.2026:
-Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`, Fragegruppen `--mode classes`; Ablauf:
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 30.11.2026:
+Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`, Fragegruppen `--mode classes`, Robustheit `--mode robustness`; Ablauf:
 [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest)).
 
 **Warum explorativ:** Die Analysen dieses Abschnitts wurden erst nach Sicht der Ergebnisse des Hauptlaufs geplant
@@ -387,7 +387,7 @@ den Vektoren berechnet werden, müssen zusätzlich Chunk-, Vektor- und Anfrageda
 | Analyse | Verfahren |
 |---|---|
 | Retrieval-Kurven | Recall, Hit, MRR und nDCG (binäre Relevanz, log2-Diskont) über `config.EXPLORE_KS`, je Strategie C1–C3 und K1, mit derselben Relevanzregel wie [Retrieval-Evaluation](#retrieval-evaluation); bei k = 5 dieselben Werte wie `retrieval.main` in `analysis.json`; Friedman mit Kendalls W über C1–C3 je k |
-| Recall bei Kontextbudget | Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget (`config.EXPLORE_TOKEN_BUDGETS`) ergeben; ist schon der erste Chunk größer, zählt kein Chunk (Recall 0) |
+| Recall bei Kontextbudget | zwei Regeln (`config.EXPLORE_BUDGET_RULES`): „ganz“ nimmt Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget (`config.EXPLORE_TOKEN_BUDGETS`) ergeben, ist schon der erste Chunk größer, zählt kein Chunk (Recall 0); „gekürzt“ kürzt den ersten Chunk, der nicht mehr passt, auf das Restbudget und prüft seine Relevanz nur über diese Spanne ([Nachtrag 30.11.2026 (Robustheit)](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-robustheit-der-explorativen-auswertung)) |
 | Äquivalenztest (TOST) | gepaarte Differenzen des Gesamtwerts je Paar, Bootstrap-Intervall zum Niveau `config.EXPLORE_TOST_LEVEL`; gleichwertig, wenn es ganz innerhalb von ± jeder Grenze aus `config.EXPLORE_TOST_MARGINS` liegt (Grenzen nachträglich gewählt); auf dem gemischten Satz (`scores.csv`) und als Gegenprobe nur mit den Werten des Sprachmodells |
 | Sensitivitätsanalyse | kleinster nachweisbarer mittlerer Unterschied bei n gepaarten Fragen, α = `config.ANALYSIS_ALPHA`, Teststärke `config.EXPLORE_POWER` (Normalapproximation des gepaarten t-Tests, auch mit Bonferroni über drei Paare) |
 | Gewinne, Verluste, Gleichstände | je Strategiepaar die Zahl der Fragen, in denen die erste Strategie einen höheren, niedrigeren oder gleichen Gesamtwert hat |
@@ -414,6 +414,28 @@ Hauptlaufs: die LLM-Ausgaben des letzten `hybrid_summarise`-Eintrags), und verwe
 (`llm_rater`, `llm_rater_control`, `ragas`) eine andere Erstellzeit hat als die gespeicherte Vorabprüfung. Fehlt eine
 Datei, weil eine Bedingung nicht lief, wird das als Hinweis in `explore.json` vermerkt und die übrigen Bedingungen
 werden ausgewertet; eine geänderte Datei bricht ab.
+
+### Robustheit
+
+`--mode robustness` und Korrekturen der Nachauswertung ([Nachtrag 30.11.2026 (Robustheit)](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-robustheit-der-explorativen-auswertung)):
+
+- **p-Werte:** neben jedem unkorrigierten p das Holm-korrigierte je Familie (`p_holm`): Retrieval-Kurven (Metrik × k),
+  Budget je Regel, Friedman des Stresstests über die Zellen, RAGAS des Stresstests je Metrik über die Zellen,
+  Kontextmetriken je Metrik über k.
+- **Äquivalenz:** gleichwertig, wenn das 90-%-Intervall strikt innerhalb von ±m liegt, geprüft an den auf
+  `config.JSON_DECIMALS` gerundeten Grenzen; „kleinste Grenze“ ist max(|untere|, |obere|) dieser Grenzen, auf
+  `config.EXPLORE_MARGIN_DECIMALS` Stellen abgerundet; gleichwertig für jede größere Grenze. ±0,2 entspricht einer Stufe in einem der fünf Kriterien.
+- **H2 innerhalb der Fragen:** je Frage und Paar ΔRecall (bei dem k der Zelle) und ΔGesamtwert; Vorzeichentafel; unter
+  den Paaren mit ΔRecall ≠ 0 die Anteile „folgt“ (gleiche Richtung), „gleich“ (Antwort unverändert), „gegenläufig“;
+  Spearmans ρ der Differenzen rein beschreibend (die drei Paare einer Frage sind abhängig). Gemischter Satz bei k = 5
+  und die sechs Zellen des Stresstests.
+- **Richter:** auf den 72 von beiden bewerteten Antworten je Prüffrage die Vierfeldertafel und die
+  Positivübereinstimmung 2·beide/(Mensch + Sprachmodell) (`null`, wenn keiner das Ereignis meldet); dreistufige
+  Prüffragen auf das kritische Ereignis (nicht voll belegt; Halluzination vorhanden), Kernpunkte gepoolt (Ereignis
+  „fehlt“). Je Strategie Sprachmodell minus Mensch und je Paar die Differenz der Strategiedifferenzen, jeweils mit
+  Bootstrap-Intervall auf den Fragen, die beide für alle Strategien bewertet haben.
+- **Feineres Maß:** je Antwort der Anteil abgedeckter Kernpunkte (eine Ablehnung zählt 0) und die Ablehnungsquote je
+  Strategie; je Paar der exakte zweiseitige Vorzeichentest über die Fragen mit unterschiedlichem Gesamtwert.
 
 ### Fragegruppen (H3)
 

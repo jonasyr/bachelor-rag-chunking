@@ -2,9 +2,10 @@
 
 Everything here is exploratory and outside the pre-registered tests of D44. Pure functions:
 ``tost`` checks whether the bootstrap CI of the paired mean difference lies inside an equivalence
-margin, ``min_detectable_diff`` gives the smallest paired difference the sample could detect,
-``win_loss`` counts per-question wins, and ``spread`` lists the questions where the strategies
-differ most. ``paired`` aligns two per-question mappings on their common questions.
+margin (``smallest_margin``: the smallest margin the CI still allows), ``min_detectable_diff``
+gives the smallest paired difference the sample could detect, ``win_loss`` counts per-question
+wins, and ``spread`` lists the questions where the strategies differ most.
+``paired`` aligns two per-question mappings on their common questions.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import math
 import numpy as np
 from scipy.stats import norm
 
-from config import ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_DIFF_DECIMALS, ANALYSIS_SEED
+from config import ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_DIFF_DECIMALS, ANALYSIS_SEED, JSON_DECIMALS
 from stats import mean_diff_ci
 
 
@@ -38,21 +39,41 @@ def tost(
     """Equivalence test of the paired differences a - b via the percentile bootstrap CI.
 
     Two one-sided tests at alpha correspond to a ``1 - 2 alpha`` CI (level 0.90 for alpha 0.05);
-    the pair counts as equivalent for a margin m iff the CI lies inside (-m, m). The bootstrap is
-    the one of the main analysis (``stats.mean_diff_ci``, same reps and seed).
+    the pair counts as equivalent for a margin m iff the CI lies strictly inside (-m, m). The
+    bounds are compared rounded to ``JSON_DECIMALS``, so float noise never decides a tie: totals
+    are multiples of 0.2 and a bound can lie exactly on a margin, which is not equivalent. The
+    bootstrap is the one of the main analysis (``stats.mean_diff_ci``, same reps and seed).
     """
     ci = mean_diff_ci(a, b, reps, level, seed)
     low, high = ci["low"], ci["high"]
-    equivalent = {
-        m: bool(low is not None and high is not None and -m < low and high < m) for m in margins
-    }
+    smallest = smallest_margin(ci)
+    equivalent = {m: bool(smallest is not None and smallest < m) for m in margins}
     return {
         "mean_diff": ci["mean_diff"],
         "low": low,
         "high": high,
         "n": ci["n"],
         "equivalent": equivalent,
+        "smallest_margin": smallest,
     }
+
+
+def smallest_margin(ci: dict) -> float | None:
+    """The smallest equivalence margin the CI supports: ``max(|low|, |high|)`` of the bounds
+    rounded to ``JSON_DECIMALS``; the pair is equivalent (``tost``) for every margin strictly
+    above it. ``None`` when the CI is undefined."""
+    if ci["low"] is None or ci["high"] is None:
+        return None
+    return max(abs(round(ci["low"], JSON_DECIMALS)), abs(round(ci["high"], JSON_DECIMALS)))
+
+
+def margin_from(smallest: float | None, decimals: int) -> float | None:
+    """The smallest margin on the grid of ``decimals`` places strictly above ``smallest``: the
+    pair is equivalent at a margin m of that grid exactly when this value is <= m."""
+    if smallest is None:
+        return None
+    step = 10**-decimals
+    return (math.floor(round(smallest / step, JSON_DECIMALS)) + 1) * step
 
 
 def min_detectable_diff(diffs: list[float], power: float, alpha: float, tests: int = 1) -> float:

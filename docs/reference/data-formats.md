@@ -687,7 +687,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 30.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
+Stand 30.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`, `robustness`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
 und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
@@ -697,17 +697,21 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 
 | Name | Inhalt | Modus |
 |---|---|---|
-| `explore_retrieval_k` | Retrieval-Metriken je Strategie über `config.EXPLORE_KS` | `reanalyse` |
-| `explore_budget` | Recall bei Kontextbudget je Strategie | `reanalyse` |
-| `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, Urteil je Grenze; Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
+| `explore_retrieval_k` | Retrieval-Metriken je Strategie über `config.EXPLORE_KS`, Friedman mit p und p (Holm über alle Metriken und k) | `reanalyse` |
+| `explore_budget` | Recall bei Kontextbudget je Strategie, beide Regeln („ganz“, „gekürzt“) in Zeilengruppen, Friedman mit p und p (Holm), Zahl der Fragen, deren erster Chunk das Budget übersteigt | `reanalyse` |
+| `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, „kleinste Grenze“ (max(|untere|, |obere|), auf drei Stellen abgerundet; gleichwertig für jede größere Grenze), Urteil je Grenze (Intervall strikt innerhalb, an gerundeten Grenzen); Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
 | `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
-| `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W und p (unkorrigiert), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
+| `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W, p und p (Holm über die Zellen), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
 | `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
 | `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
 | `explore_classes` | je Fragetyp und Konstruktionsklasse (n): C3 − C1 und C3 − C2 in der Hauptzelle und im gemischten Satz mit 90-%-Intervall, vorn/hinten über die sechs Zellen; Quellenzeile mit den vier globalen Tests und dem Richtereffekt | `classes` |
 | `explore_classes_retrieval` | Langformat je Gruppe und Strategie: R@1, R@3, R@5, Tokens bei k = 1 und k = 5 | `classes` |
 | `explore_classes_criteria` | Langformat je Gruppe und Strategie: die fünf Kriterien und der Gesamtwert, Mittel über die Zellen | `classes` |
+| `explore_h2_within` | je Bedingung (gemischter Satz k = 5, sechs Zellen): Vorzeichentafel ΔRecall × ΔGesamtwert über alle Paare, Anteile folgt/gleich/gegenläufig bei ΔRecall ≠ 0, ρ | `robustness` |
+| `explore_judge_checks` | je Prüffrage: Ereignis, beide/nur Mensch/nur Sprachmodell/keiner, Positivübereinstimmung, n (72 Antworten); Kernpunkte gepoolt | `robustness` |
+| `explore_judge_strategy` | Sprachmodell minus Mensch je Strategie und Differenz der Strategiedifferenzen je Paar mit 90-%-Intervall | `robustness` |
+| `explore_finer` | je Satz: Anteil abgedeckter Kernpunkte und Ablehnungsquote je Strategie; je Paar Gewinne, Verluste, Gleichstände und exakter Vorzeichentest | `robustness` |
 | `explore_router` | je Zelle und gemischter Satz: C1, C2, C3, Router nach Typ und nach Klasse, Orakel, Router minus beste Einzelstrategie mit 90-%-Intervall | `classes` |
 
 **Abbildungen** (`output/explore/figures/<Name>.pdf`):
@@ -715,7 +719,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | Name | Inhalt | Modus |
 |---|---|---|
 | `explore_recall_k` | Recall@k je Strategie (C1–C3, K1 gestrichelt), k = 5 markiert | `reanalyse` |
-| `explore_budget` | Recall bei Kontextbudget je Strategie | `reanalyse` |
+| `explore_budget` | Recall bei Kontextbudget je Strategie nach der Regel `config.EXPLORE_BUDGET_FIGURE_RULE` („gekürzt“, in der Achsenbeschriftung genannt) | `reanalyse` |
 | `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25; gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
 | `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator, Werte beschriftet, eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
@@ -726,21 +730,21 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
 Fallbeispiele; `--mode reanalyse`) und `stress` (je Bedingung Mittel, Friedman mit W, p und n, Paardifferenzen, RAG
-gegen K0, RAGAS; `--mode analyse`) und `classes` (Fragegruppen, `--mode classes`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
+gegen K0, RAGAS; `--mode analyse`) `classes` (Fragegruppen, `--mode classes`) und `robustness` (`--mode robustness`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
 Hinweis darin. Ein Modus ersetzt nur seinen eigenen Schlüssel.
 
-`reanalysis` im Einzelnen: `label` (`"explorativ"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
-`means` (Strategie → k → `recall`/`hit`/`reciprocal_rank`/`ndcg`), `budget` (Strategie → Budget → Recall),
-`friedman` (je k, Recall), `friedman_budget` (je Budget) und `tests` (Metrik → k → `kendalls_w`, `p` unkorrigiert,
+`reanalysis` im Einzelnen: `label` (`"explorativ"`), `p_values` (`"unkorrigiert; Holm je Familie in p_holm"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
+`means` (Strategie → k → `recall`/`hit`/`reciprocal_rank`/`ndcg`), `budget` (Strategie → Budget → Recall, Regel „ganz“), `budget_rules` (Regel → `means`, `friedman` je Budget mit `p_holm`), `first_over_budget` (Strategie → Budget → Zahl der Fragen, deren erster Chunk das Budget übersteigt), `holm` (Größe je Familie),
+`friedman` (je k, Recall), `friedman_budget` (je Budget) und `tests` (Metrik → k → `kendalls_w`, `p` unkorrigiert, `p_holm` (Holm über alle Metriken und k),
 `n`; Friedman über C1–C3, `null` wenn nicht testbar); `first_rank` (Strategie → Frage → Rang des ersten relevanten
 Chunks in der vollständigen Rangliste, `null` ohne relevanten Chunk); `answers` mit `hybrid` (gemischter Satz
 `scores.csv`) und `llm` (`llm_rater/scores.csv`; fehlt mit Hinweis, wenn die Datei fehlt), je Paar `C1-C2`, `C1-C3`,
-`C2-C3`: `tost` (`mean_diff`, `low`, `high`, `n`, `equivalent` je Grenze), `min_detectable` (`single`,
+`C2-C3`: `tost` (`mean_diff`, `low`, `high`, `n`, `equivalent` je Grenze, an den gerundeten Grenzen strikt geprüft, `smallest_margin` = max(|low|, |high|) der gerundeten Grenzen), `min_detectable` (`single`,
 `bonferroni`), `win_loss` (`wins`, `losses`, `ties`); `cases` (die `config.EXPLORE_CASES` Fragen mit der größten
 Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je Strategie) mit `cases_source`;
 `notes`.
 
-`stress` im Einzelnen (`--mode analyse`): `label` (`"explorativ"`), `p_values` (`"unkorrigiert"`), `ci_level`
+`stress` im Einzelnen (`--mode analyse`): `label` (`"explorativ"`), `p_values` (`"unkorrigiert; Holm je Familie in p_holm"`), `ci_level`
 (`config.ANALYSIS_CI_LEVEL`), `rater` (`config.LLM_RATER_MODEL`), `preflight` (`time`, `luna_changed`,
 `judge_changed`, `rerate_main_k5`, `weak_model` der gespeicherten Vorabprüfung), `generators` (`luna` →
 `config.LLM_MODEL`, `mini` → das schwache Modell), `ks`; `conditions` je Zelle `luna-k1` … `mini-k5` (die Zelle
@@ -753,7 +757,8 @@ Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je St
 Context Recall wie `ragas`) mit `context_sources`; `k0` je Generator: `missing`, `source`, `n`, `means` (Kriterien,
 `total_score`, `total_four`), `rag_minus_k0` (k → Strategie → `mean_diff`, `low`, `high`, `n` über `total_four`)
 und `criteria_diff` (k → Strategie → Kriterium → mittlere Differenz); `effect` (Generator → k → Kendalls W, `null`
-bei fehlender Bedingung); `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
+bei fehlender Bedingung); `holm` (Größe je Familie: `answers`, `ragas` je Metrik, `context` je Metrik); jedes `friedman`
+der Zellen, ihrer RAGAS-Metriken und der Kontextmetriken trägt `p_holm`; `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
 
 `classes` im Einzelnen (`--mode classes`): `label`, `p_values` („unkorrigiert; Holm über die vier globalen Tests“),
 `ci_level`, `cells` (die sechs Zellen), `generators`, `groups` (Gliederung → Gruppe → n), `differences` (Gliederung →
@@ -765,6 +770,16 @@ Gruppe → `n`, `comparisons` → `C3-C1`/`C3-C2` → `cells` (Zelle → Mittel 
 `choices`, `router_minus_best`, `oracle_minus_best`, `n`; `null` bei fehlender Zelle), `judge_effect` (Vergleich →
 `mean_diff`, `low`, `high`, `n`; `null` ohne Werte beider Bewerter), `sources` (Dateien des Stresstests und unter
 `main` die des Hauptlaufs, relativ zum Checkout), `notes`.
+
+`robustness` im Einzelnen (`--mode robustness`): `label`, `ci_level`, `generators`; `h2_within` mit `mixed`
+(gemischter Satz, k = 5) und `cells` (Zelle → dasselbe oder `null`): `k`, `n_pairs`, `signs` (ΔRecall `-`/`0`/`+` →
+ΔGesamtwert `-`/`0`/`+` → Zahl), `differing`, `follows`, `same_answer`, `opposite`, `shares`, `rho`, `pairs` (je Paar
+dasselbe); `judge_checks` mit `n_answers`, `checks` (Prüffrage → `event`, `both`, `human_only`, `llm_only`,
+`neither`, `positive_agreement`, `n`) und `points` (gepoolt); `judge_strategy` mit `n_questions`, `strategies`
+(Strategie → Sprachmodell minus Mensch: `mean_diff`, `low`, `high`, `n`) und `pairs` (Differenz der
+Strategiedifferenzen); `finer` je Satz (`hybrid`, `llm`): `strategies` (Strategie → Kernpunkt-Anteil,
+Ablehnungsquote, n) und `pairs` (Gewinne, Verluste, Gleichstände, `p` des exakten Vorzeichentests); `sources`,
+`notes`. Kein Eintrag enthält einen verblindeten Code.
 
 **Set-Ordner des Stresstests** (`config.EXPLORE_DIR` = `data/explore/<Bedingung>/`, Bedingungen `luna-k1`, `luna-k3`,
 `mini-k1`, `mini-k3`, `mini-k5`; `luna-k5` nur, wenn die Vorabprüfung ein geändertes `gpt-6-luna` meldet, `main-k5`

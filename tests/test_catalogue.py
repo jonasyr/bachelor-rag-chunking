@@ -695,8 +695,7 @@ def test_shared_passages_longest_shared_text_first(tmp_path):
             "# One {#one}\n\n## Short {#short}\n\none two three four five six seven eight\n"
         ),
         "b/two.md": (
-            "# Two {#two}\n\n## Long {#long}\n\n"
-            "red green blue cyan teal pink gold gray navy lime\n"
+            "# Two {#two}\n\n## Long {#long}\n\nred green blue cyan teal pink gold gray navy lime\n"
         ),
         "c/three.md": (
             "# Three {#three}\n\n## Seed {#seed}\n\n"
