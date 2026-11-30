@@ -91,3 +91,19 @@ def test_pairs_drop_missing():
     result = es.tost(xs, ys, margins=(0.2,), level=0.90)
     assert result["n"] == 2
     assert result["mean_diff"] == pytest.approx(-0.5)
+
+
+def test_smallest_margin_is_the_larger_bound():
+    assert es.smallest_margin({"low": -0.07, "high": 0.01}) == pytest.approx(0.07)
+    assert es.smallest_margin({"low": 0.02, "high": 0.15}) == pytest.approx(0.15)
+    assert es.smallest_margin({"low": None, "high": None}) is None
+
+
+def test_tost_carries_smallest_margin():
+    a = [0.0, 1.0, 2.0, 1.0, 2.0, 0.0]
+    b = [x + 0.5 for x in a]
+    result = es.tost(a, b, margins=(0.2, 0.25), level=0.90)
+    assert result["smallest_margin"] == es.smallest_margin(result)
+    # equivalent exactly at the margins above it
+    for m, flag in result["equivalent"].items():
+        assert flag is (m > result["smallest_margin"])

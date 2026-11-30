@@ -2,9 +2,10 @@
 
 Everything here is exploratory and outside the pre-registered tests of D44. Pure functions:
 ``tost`` checks whether the bootstrap CI of the paired mean difference lies inside an equivalence
-margin, ``min_detectable_diff`` gives the smallest paired difference the sample could detect,
-``win_loss`` counts per-question wins, and ``spread`` lists the questions where the strategies
-differ most. ``paired`` aligns two per-question mappings on their common questions.
+margin (``smallest_margin``: the smallest margin the CI still allows), ``min_detectable_diff``
+gives the smallest paired difference the sample could detect, ``win_loss`` counts per-question
+wins, and ``spread`` lists the questions where the strategies differ most.
+``paired`` aligns two per-question mappings on their common questions.
 """
 
 from __future__ import annotations
@@ -52,7 +53,16 @@ def tost(
         "high": high,
         "n": ci["n"],
         "equivalent": equivalent,
+        "smallest_margin": smallest_margin(ci),
     }
+
+
+def smallest_margin(ci: dict) -> float | None:
+    """The smallest equivalence margin the CI supports: ``max(|low|, |high|)``; the pair is
+    equivalent (``tost``) for every margin above it. ``None`` when the CI is undefined."""
+    if ci["low"] is None or ci["high"] is None:
+        return None
+    return max(abs(ci["low"]), abs(ci["high"]))
 
 
 def min_detectable_diff(diffs: list[float], power: float, alpha: float, tests: int = 1) -> float:

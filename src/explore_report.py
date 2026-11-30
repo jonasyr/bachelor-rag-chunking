@@ -375,14 +375,14 @@ def _margin(m: float) -> str:
 
 def _equivalence_table(block: dict) -> str:
     margins = EXPLORE_TOST_MARGINS
-    columns = 4 + len(margins) + 2
+    columns = 5 + len(margins) + 2
     level = fmt_de(100 * EXPLORE_TOST_LEVEL, EXPLORE_LEVEL_DECIMALS)
     header = (
-        rf"& & & \multicolumn{{{len(margins)}}}{{c}}{{Gleichwertig bei}} & "
+        rf"& & & & \multicolumn{{{len(margins)}}}{{c}}{{Gleichwertig bei}} & "
         r"\multicolumn{2}{c}{MDE} & \\"
         "\n"
-        rf"\cmidrule(lr){{4-{3 + len(margins)}}}\cmidrule(lr){{{4 + len(margins)}-"
-        rf"{5 + len(margins)}}}"
+        rf"\cmidrule(lr){{5-{4 + len(margins)}}}\cmidrule(lr){{{5 + len(margins)}-"
+        rf"{6 + len(margins)}}}"
         "\n"
         + " & ".join(
             report_tables.latex_escape(c)
@@ -390,6 +390,7 @@ def _equivalence_table(block: dict) -> str:
                 "Paar",
                 "Differenz",
                 f"{level}-%-KI",
+                "kleinste Grenze",
                 *map(_margin, margins),
                 "einzeln",
                 "Bonferroni",
@@ -409,6 +410,7 @@ def _equivalence_table(block: dict) -> str:
                     f"{a}–{b}",
                     _f(t["mean_diff"]),
                     _ci(t),
+                    _f(t["smallest_margin"]),
                     *(_yes(t["equivalent"][m]) for m in margins),
                     _f(p["min_detectable"]["single"]),
                     _f(p["min_detectable"]["bonferroni"]),
@@ -417,6 +419,7 @@ def _equivalence_table(block: dict) -> str:
             )
     power = fmt_de(EXPLORE_POWER, EXPLORE_PARAM_DECIMALS)
     alpha = fmt_de(ANALYSIS_ALPHA, EXPLORE_PARAM_DECIMALS)
+    n_criteria = len(RUBRIC_CRITERIA)
     return latex_table(
         "explore_equivalence",
         "Gleichwertigkeitstest (TOST) des Gesamtwerts (explorativ)",
@@ -426,7 +429,11 @@ def _equivalence_table(block: dict) -> str:
         f"{EXPLORATIVE}. Differenz: Mittel der gepaarten Differenzen erste minus zweite Strategie "
         f"(Skala 0 bis {RUBRIC_MAX_SCORE}) mit {level}-%-Bootstrap-Intervall; gleichwertig, wenn "
         "das Intervall ganz innerhalb der Grenze liegt (zwei einseitige Tests bei α = "
-        f"{alpha}; Grenzen nachträglich gewählt). MDE: kleinster nachweisbarer mittlerer "
+        f"{alpha}; Grenzen nachträglich gewählt). Kleinste Grenze: max(|untere|, |obere|) des "
+        "Intervalls, gleichwertig bei jeder größeren Grenze. Die Grenze "
+        f"{_margin(min(margins))} ist eine Rubrikstufe in einem der {n_criteria} Kriterien (der "
+        f"Gesamtwert ist ihr Mittel, eine Stufe also 1/{n_criteria} Punkt). MDE: kleinster "
+        "nachweisbarer mittlerer "
         f"Unterschied bei Teststärke {power} und α = {alpha}, einzeln und mit Bonferroni über "
         f"{len(PAIRS)} Paare.",
     )

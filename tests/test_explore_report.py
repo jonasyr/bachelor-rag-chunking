@@ -31,6 +31,7 @@ from config import (
     RAGAS_JUDGE_MODEL,
     RAGAS_METRICS,
     RAGAS_SCORES_FILE,
+    REPORT_DECIMALS,
     ROOT,
     RUBRIC_CRITERIA,
     SCORES_CONTROL_FILE,
@@ -60,6 +61,7 @@ from explore_report import (
 )
 from explore_stats import paired, tost, win_loss
 from ragas_eval import RAGAS_HEADER
+from report_tables import fmt_de
 from run_log import append_step_run
 
 QIDS = sorted(WANTED)  # Q1, Q2, Q3
@@ -169,6 +171,9 @@ def test_equivalence_table_has_both_score_sets(block, tmp_path):
     text = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8")
     assert "Gemischter Satz" in text and "Nur Sprachmodell" in text
     assert "gleichwertig" in text
+    assert "kleinste Grenze" in text and "Rubrikstufe" in text
+    tost_block = block["answers"]["hybrid"]["pairs"]["C1-C2"]["tost"]
+    assert fmt_de(tost_block["smallest_margin"], REPORT_DECIMALS) in text
 
 
 def test_block_has_both_budget_rules(block):
