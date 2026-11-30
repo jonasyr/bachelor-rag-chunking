@@ -851,6 +851,9 @@ EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI pricing: ch
 # characters of an unusable answer (cut off, empty, not the schema) shown when a robustness step
 # stops on it (ADR 0053)
 UNUSABLE_SHOWN_CHARS = 80
+REASK_LIMIT = (
+    2  # paid answers per item at most: the first and one re-ask of an unusable one (ADR 0053)
+)
 # usage of every embedding call of the check (D50), in its folder below ROBUST_DIR
 EMBED_SMALL_JOURNAL_FILE_NAME = "embedding_journal.jsonl"
 # C3 token-matched (B): per question the k of C3 (1..C3TOK_MAX_K, full ranking) whose token sum

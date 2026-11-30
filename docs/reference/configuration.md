@@ -353,6 +353,7 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `JUDGE2_PRICE_INPUT_PER_MTOK`, `JUDGE2_PRICE_OUTPUT_PER_MTOK` | `2.0`, `8.0` | Preise des zweiten Richters (am Tag des Laufs prüfen) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `EMBED_SMALL_MODEL`, `EMBED_SMALL_DIMENSIONS`, `EMBED_SMALL_PRICE_PER_MTOK`, `EMBED_SMALL_JOURNAL_FILE_NAME` | `"text-embedding-3-small"`, `1536`, `0.02`, `embedding_journal.jsonl` | kleines Embedding-Modell der Prüfung E | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `C3TOK_STRATEGY`, `C3TOK_REFERENCE`, `C3TOK_MAX_K`, `C3TOK_CONTEXT_FILE_NAME` | `"C3"`, `"C1"`, `max(EXPLORE_KS)`, `c3tok_context.csv` | C3 tokengleich: Strategie, Bezug, Obergrenze von k je Frage, Kontextdatei | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `REASK_LIMIT` | `2` | höchstens so viele bezahlte Antworten je Element: die erste und eine Neu-Anfrage einer unbrauchbaren | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `UNUSABLE_SHOWN_CHARS` | `80` | Zeichen einer unbrauchbaren Antwort in der Abbruchmeldung | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 
 ## Korpusauswahl

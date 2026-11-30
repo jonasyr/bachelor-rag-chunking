@@ -50,6 +50,7 @@ from config import (
     LLM_SEED,
     PILOT_RUNS_FILE_NAME,
     QUESTIONS_FILE,
+    REASK_LIMIT,
     RETRIEVED_RESULTS_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
@@ -332,6 +333,8 @@ def generate(
         session=environment(),
     )
     done = {(e["question_id"], e["strategy"]): e for e in journal.of("item")}
+    # paid answers per job: an unusable one is asked once more, never a third time (ADR 0053)
+    asked = Counter((e["question_id"], e["strategy"]) for e in journal.of("item"))
     answers: dict[tuple[str, str], Completion] = {}
     models: set[str] = set()
     fingerprints: set[str] = set()
@@ -346,6 +349,11 @@ def generate(
                     "was written (ADR 0050)"
                 )
             if entry is not None and reask_unusable and unusable(entry):
+                if asked[(qid, key)] >= REASK_LIMIT:
+                    raise RuntimeError(
+                        f"{qid}/{key}: unusable again after it was asked once more; a further "
+                        "paid call is refused (ADR 0053). Look at the journal before going on."
+                    )
                 entry = None  # paid, journaled and unusable: asked once more
             if entry is None:  # not yet paid for: ask the API and journal the answer at once
                 answer = ask(msgs)

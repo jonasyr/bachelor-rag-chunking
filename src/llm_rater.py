@@ -57,6 +57,7 @@ from config import (
     LLM_RATER_TEMPERATURE,
     LLM_RATER_USER_TEMPLATE,
     QUESTIONS_FILE,
+    REASK_LIMIT,
     SCORING_CHECKS_CONTROL_FILE,
     SCORING_CHECKS_FILE,
     SCORING_ITEMS_CONTROL_FILE,
@@ -360,6 +361,8 @@ def run(
         session=environment(),
     )
     done = {e["code"]: e for e in journal.of("item")}
+    # paid answers per code: an unusable one is asked once more, never a third time (ADR 0053)
+    asked = Counter(e["code"] for e in journal.of("item"))
     results: dict[str, dict] = {}
     models: set[str] = set()
     fingerprints: set[str] = set()
@@ -378,6 +381,11 @@ def run(
                     "written (ADR 0050)"
                 )
             if entry is not None and reask_unusable and unusable(entry, n_points, control):
+                if asked[code] >= REASK_LIMIT:
+                    raise RuntimeError(
+                        f"{code}: unusable again after it was asked once more; a further paid "
+                        "call is refused (ADR 0053). Look at the journal before going on."
+                    )
                 entry = None  # paid, journaled and unusable: asked once more
             if entry is None:  # not yet paid for: ask the API and journal the answer at once
                 answer = completer(msgs, fmt)

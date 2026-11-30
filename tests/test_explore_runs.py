@@ -328,7 +328,7 @@ def main_root(tmp_path):
 class FakeClient:
     """Only `models.retrieve` exists; touching anything else (a paid call) fails the test."""
 
-    def __init__(self, **changed: int):
+    def __init__(self, missing: tuple[str, ...] = (), **changed: int):
         created = {
             LLM_MODEL: LUNA_CREATED,
             LLM_RATER_MODEL: SOL_CREATED,
@@ -338,12 +338,21 @@ class FakeClient:
         }
         names = {"luna": LLM_MODEL, "sol": LLM_RATER_MODEL, "weak": STRESS_WEAK_MODEL}
         created |= {names[k]: v for k, v in changed.items()}
+        gone = {names[k] for k in missing}
         self.log: list = []
         log = self.log
 
         class Models:
             def retrieve(self, model):
                 log.append(model)
+                if model in gone:
+                    import httpx
+                    import openai
+
+                    request = httpx.Request("GET", f"https://api.openai.com/v1/models/{model}")
+                    raise openai.NotFoundError(
+                        "model not found", response=httpx.Response(404, request=request), body=None
+                    )
                 return type("Model", (), {"created": created[model]})()
 
         self.models = Models()
@@ -874,3 +883,19 @@ def test_judge_rule_compares_with_the_c1_c3_rating(main_root, tmp_path):
     # the judge now equals only the K0 record's snapshot: changed for C1-C3
     result, _ = _pre(main_root, tmp_path, FakeClient(sol=SOL_CREATED - 5))
     assert result["judge_changed"] is True and "repeat-rate" in result["dropped_models"]
+
+
+def test_preflight_retired_answer_model_drops_only_its_runs(main_root, tmp_path):
+    """Codex P1: a main model the Models API no longer lists counts as changed; the preflight
+    drops the dependent runs instead of aborting."""
+    result, _ = _pre(main_root, tmp_path, FakeClient(missing=("luna",)))
+    assert result["luna_changed"] is True
+    assert sorted(result["dropped_models"]) == ["c3tok-luna", "repeat-gen"]
+
+
+def test_preflight_retired_judge_keeps_judge2_and_embedding(main_root, tmp_path):
+    result, _ = _pre(main_root, tmp_path, FakeClient(missing=("sol",)))
+    assert result["judge_changed"] is True and result["runs"] == ["judge2-main"]
+    assert {r["run"] for r in result["estimate"]["rows"]} == {
+        "judge2-main", config.ROBUST_EMBED_RUN,
+    }  # fmt: skip

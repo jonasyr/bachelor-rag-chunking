@@ -398,7 +398,8 @@ git add output/explore/ && git commit -m "chore(output): robustness runs analysi
 
 - **Unbrauchbare Antwort** (der Schritt bricht mit Modell, `finish_reason` und den ersten Zeichen ab): erst das
   teilweise Journal des Sets committen (der Schritt verlangt einen sauberen Arbeitsbaum), dann den Befehl erneut
-  ausführen; die unbrauchbare Antwort wird genau einmal neu angefragt, alles andere kommt aus dem Journal.
+  ausführen; die unbrauchbare Antwort wird genau einmal neu angefragt, alles andere kommt aus dem Journal; ist auch die
+  Neu-Anfrage unbrauchbar, verweigert der nächste Start weitere Aufrufe (`config.REASK_LIMIT`).
   Scheitert schon der erste Aufruf eines Laufs, kostet das etwa 0,01 USD; dann anhalten und Jonas fragen.
 - **Budget verweigert:** nichts ausgegeben; anhalten und Jonas fragen (Lauf weglassen mit `--drop N` in einer neuen
   Vorabprüfung, oder Budget per Pull Request mit Nachtrag in ADR 0053 erhöhen).

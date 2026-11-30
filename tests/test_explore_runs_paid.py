@@ -951,3 +951,26 @@ def test_embed_run_checks_the_preflight_creation_time(main_root, tmp_path):  # n
         _embed(robust_dir, main_root, changed)
     assert changed.embedded == []
     assert not (robust_dir / E / config.EMBED_SMALL_JOURNAL_FILE_NAME).exists()
+
+
+def test_rating_reasks_an_unusable_answer_only_once(main_root, robust):  # noqa: F811
+    """Codex P1: if the one re-ask is unusable too, a further start refuses without paying."""
+    with pytest.raises(RuntimeError):
+        _rate("judge2-main", robust, main_root, FakeAPI(bad={1: "length"}))
+    with pytest.raises(RuntimeError):  # the re-ask is unusable as well
+        _rate("judge2-main", robust, main_root, FakeAPI(bad={1: "length"}))
+    third = FakeAPI()
+    with pytest.raises(RuntimeError, match="once"):
+        _rate("judge2-main", robust, main_root, third)
+    assert third.judged == [] and third.requests == []
+
+
+def test_generation_reasks_an_unusable_answer_only_once(main_root, robust):  # noqa: F811
+    with pytest.raises(RuntimeError):
+        _gen("repeat-gen", robust, main_root, FakeAPI(bad={1: "length"}))
+    with pytest.raises(RuntimeError):
+        _gen("repeat-gen", robust, main_root, FakeAPI(bad={1: "length"}))
+    third = FakeAPI()
+    with pytest.raises(RuntimeError, match="once"):
+        _gen("repeat-gen", robust, main_root, third)
+    assert third.requests == []

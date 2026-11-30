@@ -117,14 +117,17 @@ def test_paid_modes_call_their_step_and_print_the_spending(
     monkeypatch.setattr(
         explore_runs,
         "rate_run",
-        lambda name, client, robust_dir, root: calls.append(("rate", name, client))
-        or {"run": name, "answers": 6, "control_answers": 2},
+        lambda name, client, robust_dir, root: (
+            calls.append(("rate", name, client))
+            or {"run": name, "answers": 6, "control_answers": 2}
+        ),
     )
     monkeypatch.setattr(
         explore_runs,
         "embed_run",
-        lambda client, root, robust_dir: calls.append(("embed", client))
-        or {"input_tokens": 100, "cost_usd": 0.002},
+        lambda client, root, robust_dir: (
+            calls.append(("embed", client)) or {"input_tokens": 100, "cost_usd": 0.002}
+        ),
     )
     robust = ["--robust", str(tmp_path / "robust")]
     assert explore.main(["--mode", "runs-generate", "--run", "repeat-gen", *robust]) == 0

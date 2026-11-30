@@ -83,7 +83,6 @@ def embed_texts(
     vectors = np.asarray(rows, dtype=np.float32).reshape(len(rows), -1)
     if len(rows) != len(texts) or (rows and vectors.shape[1] != dimensions):
         raise ValueError(
-            f"expected {len(texts)} vectors of {dimensions} dimensions, "
-            f"got shape {vectors.shape}"
+            f"expected {len(texts)} vectors of {dimensions} dimensions, got shape {vectors.shape}"
         )
     return EmbeddingResult(vectors, input_tokens)

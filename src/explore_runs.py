@@ -692,11 +692,11 @@ def runs_preflight(
     created = {
         LLM_MODEL: {
             "main_run": luna_then,
-            "now": created_iso(explore_sets._lookup(client, LLM_MODEL)),
+            "now": _created(client, LLM_MODEL),  # None if retired: counts as changed
         },
         LLM_RATER_MODEL: {
             "main_run": judge_then,
-            "now": created_iso(explore_sets._lookup(client, LLM_RATER_MODEL)),
+            "now": _created(client, LLM_RATER_MODEL),
         },
         STRESS_WEAK_MODEL: {
             "main_run": _weak_reference(root),
