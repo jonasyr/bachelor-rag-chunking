@@ -1,0 +1,43 @@
+\begin{table}[htbp]
+\caption{Rauschen bei Wiederholung von Bewertung und Generierung (explorativ)}
+\label{tab:explore_noise}
+\begin{tabular}{lrrrr}
+\toprule
+Paar/Strategie & Änderung & 90-\%-KI & Bezug & n \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Nur Richter: Wiederholung der Bewertung minus Hauptlauf}} \\
+C1−C2 & 0,02 & [−0,02; 0,06] & −0,04 & 48 \\
+C1−C3 & 0,00 & [−0,04; 0,05] & −0,08 & 48 \\
+C2−C3 & −0,02 & [−0,05; 0,02] & −0,04 & 48 \\
+C1 & 0,00 & [−0,04; 0,03] &  & 48 \\
+C2 & −0,02 & [−0,04; 0,00] &  & 48 \\
+C3 & 0,00 & [−0,03; 0,02] &  & 48 \\
+Gleicher Gesamtwert (Anteil) & 0,85 &  &  & 144 \\
+Mittlere absolute Differenz & 0,04 &  &  & 144 \\
+Gwets AC2 & 0,99 & [0,98; 0,99] &  & 144 \\
+\addlinespace
+\multicolumn{5}{@{}l}{\textit{Generierung und Richter: Wiederholung der Generierung minus Hauptlauf}} \\
+C1−C2 & 0,05 & [−0,03; 0,13] & −0,04 & 48 \\
+C1−C3 & 0,05 & [−0,01; 0,13] & −0,08 & 48 \\
+C2−C3 & 0,01 & [−0,05; 0,08] & −0,04 & 48 \\
+C1 & 0,02 & [−0,02; 0,07] &  & 48 \\
+C2 & −0,02 & [−0,08; 0,03] &  & 48 \\
+C3 & −0,03 & [−0,08; 0,01] &  & 48 \\
+Gleicher Gesamtwert (Anteil) & 0,78 &  &  & 144 \\
+Mittlere absolute Differenz & 0,08 &  &  & 144 \\
+Gwets AC2 & 0,97 & [0,95; 0,98] &  & 144 \\
+\addlinespace
+\multicolumn{5}{@{}l}{\textit{Nur Generierung: Wiederholung der Generierung minus Wiederholung der Bewertung}} \\
+C1−C2 & 0,03 & [−0,05; 0,11] & −0,02 & 48 \\
+C1−C3 & 0,05 & [0,00; 0,11] & −0,08 & 48 \\
+C2−C3 & 0,03 & [−0,03; 0,09] & −0,05 & 48 \\
+C1 & 0,02 & [−0,02; 0,07] &  & 48 \\
+C2 & 0,00 & [−0,06; 0,05] &  & 48 \\
+C3 & −0,03 & [−0,07; 0,01] &  & 48 \\
+Gleicher Gesamtwert (Anteil) & 0,79 &  &  & 144 \\
+Mittlere absolute Differenz & 0,08 &  &  & 144 \\
+Gwets AC2 & 0,97 & [0,95; 0,98] &  & 144 \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0053). Nur Werte des Sprachmodells (gpt-6-sol), Skala 0 bis 2. Je Strategiepaar: Änderung der gepaarten Differenz zwischen den beiden Läufen, (erste minus zweite Strategie im ersten Lauf) minus (dieselbe Differenz im zweiten Lauf), mit 90-\%-Bootstrap-Intervall über die Fragen (2.000 Wiederholungen); das Intervall ist das Rauschband, zu lesen gegen den Bezug (die Strategie-Differenz im zweiten Lauf: Hauptlauf beziehungsweise Wiederholung der Bewertung) und die Grenzen ±0,2 und ±0,25. Je Strategie: mittlerer Gesamtwert erster minus zweiter Lauf. Je Antwort (n: Antworten): Anteil gleicher Gesamtwerte, mittlere absolute Differenz und Gwets AC2 mit ordinalen Gewichten über die Stufen des Gesamtwerts, Intervall über die Fragen. Nur Richter: dieselben Antworten zweimal bewertet; Generierung und Richter: neue Antworten mit Prompt, Modell, Seed und Kontext des Hauptlaufs, neu bewertet; nur Generierung: beide Läufe vom heutigen Richter bewertet. --: Lauf fehlt.}
+\end{table}
