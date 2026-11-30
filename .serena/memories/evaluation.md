@@ -17,4 +17,4 @@ Metrics, rubric, rule-based scoring, K0, RAGAS, second rater, statistics: `docs/
   test isolation (autouse fixtures): `docs/reference/tooling.md#tests`.
 - Exploratory statistics (TOST equivalence, minimum detectable difference, win/loss, stress-test cells scored by the
   LLM only): ADR 0052, `docs/reference/evaluation.md`; the confirmatory tests of ADR 0044 stay unchanged and are never
-  re-run with exploratory data. Budget recall has two rules (whole/truncate; truncate is fair to the up-to-800-token C3 chunks), every exploratory p has a Holm `p_holm` per family, equivalence is decided on rounded bounds (ADR 0052 addendum "Robustheit").
+  re-run with exploratory data. Budget recall has two rules (whole/truncate; truncate is fair to the up-to-800-token C3 chunks), every p of the re-analysis and the stress test has a Holm `p_holm` per family (the sign tests of explore_finer stay uncorrected), equivalence is decided on rounded bounds (ADR 0052 addendum "Robustheit").

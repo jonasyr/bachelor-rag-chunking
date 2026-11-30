@@ -369,7 +369,7 @@ sind byte-reproduzierbar.
 
 Entscheidung: [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md); Parameter:
 [Konfiguration](configuration.md#explorative-auswertung-und-stresstest), Dateien:
-[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 29.11.2026:
+[Datenformate](data-formats.md#explorative-auswertung-outputexplore). Umgesetzt in `src/explore.py` (Stand 30.11.2026:
 Nachauswertung `--mode reanalyse`, Stresstest `--mode preflight` bis `--mode analyse`, Fragegruppen `--mode classes`, Robustheit `--mode robustness`; Ablauf:
 [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest)).
 
@@ -423,8 +423,8 @@ werden ausgewertet; eine geänderte Datei bricht ab.
   Budget je Regel, Friedman des Stresstests über die Zellen, RAGAS des Stresstests je Metrik über die Zellen,
   Kontextmetriken je Metrik über k.
 - **Äquivalenz:** gleichwertig, wenn das 90-%-Intervall strikt innerhalb von ±m liegt, geprüft an den auf
-  `config.JSON_DECIMALS` gerundeten Grenzen; „gleichwertig ab“ ist der kleinste Wert auf dem 0,01-Raster, ab dem das
-  gilt. ±0,2 entspricht einer Stufe in einem der fünf Kriterien.
+  `config.JSON_DECIMALS` gerundeten Grenzen; „kleinste Grenze“ ist max(|untere|, |obere|) dieser Grenzen, auf
+  `config.EXPLORE_MARGIN_DECIMALS` Stellen abgerundet; gleichwertig für jede größere Grenze. ±0,2 entspricht einer Stufe in einem der fünf Kriterien.
 - **H2 innerhalb der Fragen:** je Frage und Paar ΔRecall (bei dem k der Zelle) und ΔGesamtwert; Vorzeichentafel; unter
   den Paaren mit ΔRecall ≠ 0 die Anteile „folgt“ (gleiche Richtung), „gleich“ (Antwort unverändert), „gegenläufig“;
   Spearmans ρ der Differenzen rein beschreibend (die drei Paare einer Frage sind abhängig). Gemischter Satz bei k = 5

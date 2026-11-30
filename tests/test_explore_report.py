@@ -172,26 +172,27 @@ def test_equivalence_table_has_both_score_sets(block, tmp_path):
     text = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8")
     assert "Gemischter Satz" in text and "Nur Sprachmodell" in text
     assert "gleichwertig" in text
-    assert "kleinste Grenze" in text and "Rubrikstufe" in text and "ab" in text
+    assert "kleinste Grenze" in text and "Rubrikstufe" in text and "abgerundet" in text
     assert "genau auf der Grenze" in text
 
 
 def test_shown_margin_agrees_with_the_equivalence_columns(block, tmp_path):
-    """In every row: shown margin <= m exactly when the pair is equivalent at m."""
+    """In every row: the pair is equivalent at m exactly when the shown smallest margin is
+    strictly below m, and the shown value is the one in the table row."""
     write_tables(block, tmp_path)
     lines = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8").splitlines()
     for name, answers in block["answers"].items():
         for pair, values in answers["pairs"].items():
             t = values["tost"]
-            shown = margin_from(t["smallest_margin"], EXPLORE_PARAM_DECIMALS)
+            text = explore_report._from(t["smallest_margin"])
+            shown = float(text.lstrip("±").replace(",", "."))
             for m in EXPLORE_TOST_MARGINS:
-                ok = round(shown, EXPLORE_PARAM_DECIMALS) <= m
-                assert ok == t["equivalent"][m], (name, pair, m)
+                assert (shown < m) == t["equivalent"][m], (name, pair, m)
             a, b = pair.split("-")
             cells = [
                 c.strip() for line in lines if line.startswith(f"{a}–{b} ") for c in line.split("&")
             ]
-            assert explore_report._margin(shown) in cells
+            assert text in cells
     # the fixture's tie: LLM C1-C2 has an upper bound of exactly 0.2 (3/15)
     t = block["answers"]["llm"]["pairs"]["C1-C2"]["tost"]
     assert t["smallest_margin"] == 0.2
@@ -828,6 +829,18 @@ def test_equivalence_from_column_keeps_its_decimals():
     never reads as ±0,1 next to ±0,08 (the header margins ±0,2/±0,25 stay short)."""
     import explore_report
 
-    assert explore_report._from(0.095) == "±0,10"
-    assert explore_report._from(0.07) == "±0,08"
     assert explore_report._margin(0.2) == "±0,2"
+
+
+@pytest.mark.parametrize("smallest", [0.108333, 0.175, 0.07, 0.1999996, 0.2, 0.0])
+def test_smallest_margin_shown_agrees_with_every_verdict(smallest):
+    """The shown smallest margin read as a number decides every margin exactly like the
+    verdict (equivalent iff the margin is strictly larger), and it agrees with an interval
+    printed with two decimals (0.108333 is shown as 0,108, not as a step above 0,11)."""
+    import explore_report
+
+    shown = explore_report._from(smallest)
+    value = float(shown.lstrip("±").replace(",", "."))
+    for m in (0.2, 0.25, 0.11, 0.18):
+        assert (value < m) == (smallest < m), (smallest, shown, m)
+    assert abs(value - smallest) < 0.001

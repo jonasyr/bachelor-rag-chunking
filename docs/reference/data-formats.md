@@ -697,12 +697,12 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 
 | Name | Inhalt | Modus |
 |---|---|---|
-| `explore_retrieval_k` | Retrieval-Metriken je Strategie über `config.EXPLORE_KS` | `reanalyse` |
+| `explore_retrieval_k` | Retrieval-Metriken je Strategie über `config.EXPLORE_KS`, Friedman mit p und p (Holm über alle Metriken und k) | `reanalyse` |
 | `explore_budget` | Recall bei Kontextbudget je Strategie, beide Regeln („ganz“, „gekürzt“) in Zeilengruppen, Friedman mit p und p (Holm), Zahl der Fragen, deren erster Chunk das Budget übersteigt | `reanalyse` |
-| `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, „gleichwertig ab“ (kleinster Wert auf dem 0,01-Raster), Urteil je Grenze (Intervall strikt innerhalb, an gerundeten Grenzen); Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
+| `explore_equivalence` | TOST je Paar: mittlere Differenz, 90-%-Intervall, „kleinste Grenze“ (max(|untere|, |obere|), auf drei Stellen abgerundet; gleichwertig für jede größere Grenze), Urteil je Grenze (Intervall strikt innerhalb, an gerundeten Grenzen); Zeilen gemischter Satz und nur Sprachmodell | `reanalyse` |
 | `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
 | `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
-| `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W und p (unkorrigiert), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
+| `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W, p und p (Holm über die Zellen), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
 | `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
 | `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
 | `explore_classes` | je Fragetyp und Konstruktionsklasse (n): C3 − C1 und C3 − C2 in der Hauptzelle und im gemischten Satz mit 90-%-Intervall, vorn/hinten über die sechs Zellen; Quellenzeile mit den vier globalen Tests und dem Richtereffekt | `classes` |
@@ -733,7 +733,7 @@ Fallbeispiele; `--mode reanalyse`) und `stress` (je Bedingung Mittel, Friedman m
 gegen K0, RAGAS; `--mode analyse`) `classes` (Fragegruppen, `--mode classes`) und `robustness` (`--mode robustness`); jeder Block kennzeichnet sich als explorativ, fehlende Bedingungen stehen als
 Hinweis darin. Ein Modus ersetzt nur seinen eigenen Schlüssel.
 
-`reanalysis` im Einzelnen: `label` (`"explorativ"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
+`reanalysis` im Einzelnen: `label` (`"explorativ"`), `p_values` (`"unkorrigiert; Holm je Familie in p_holm"`); `retrieval` mit `question_ids`, `n_questions`, `ks`, `budgets`,
 `means` (Strategie → k → `recall`/`hit`/`reciprocal_rank`/`ndcg`), `budget` (Strategie → Budget → Recall, Regel „ganz“), `budget_rules` (Regel → `means`, `friedman` je Budget mit `p_holm`), `first_over_budget` (Strategie → Budget → Zahl der Fragen, deren erster Chunk das Budget übersteigt), `holm` (Größe je Familie),
 `friedman` (je k, Recall), `friedman_budget` (je Budget) und `tests` (Metrik → k → `kendalls_w`, `p` unkorrigiert, `p_holm` (Holm über alle Metriken und k),
 `n`; Friedman über C1–C3, `null` wenn nicht testbar); `first_rank` (Strategie → Frage → Rang des ersten relevanten
@@ -757,7 +757,8 @@ Spannweite: `question_id`, `range`, `scores`, `recall` (R@5), `first_rank` je St
 Context Recall wie `ragas`) mit `context_sources`; `k0` je Generator: `missing`, `source`, `n`, `means` (Kriterien,
 `total_score`, `total_four`), `rag_minus_k0` (k → Strategie → `mean_diff`, `low`, `high`, `n` über `total_four`)
 und `criteria_diff` (k → Strategie → Kriterium → mittlere Differenz); `effect` (Generator → k → Kendalls W, `null`
-bei fehlender Bedingung); `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
+bei fehlender Bedingung); `holm` (Größe je Familie: `answers`, `ragas` je Metrik, `context` je Metrik); jedes `friedman`
+der Zellen, ihrer RAGAS-Metriken und der Kontextmetriken trägt `p_holm`; `notes` (fehlende Dateien je Bedingung, RAGAS oder K0).
 
 `classes` im Einzelnen (`--mode classes`): `label`, `p_values` („unkorrigiert; Holm über die vier globalen Tests“),
 `ci_level`, `cells` (die sechs Zellen), `generators`, `groups` (Gliederung → Gruppe → n), `differences` (Gliederung →

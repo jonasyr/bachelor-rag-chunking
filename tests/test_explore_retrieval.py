@@ -341,3 +341,20 @@ def test_reproduces_main_run_at_k5():
     for s in [*STRATEGY_IDS, *CONTROL_STRATEGIES]:
         for metric in ("recall", "reciprocal_rank", "hit"):
             assert round(float(np.mean(result[s][TOP_K][metric])), 6) == main[s][metric]
+
+
+def test_truncated_copy_text_is_the_exact_token_slice():
+    """The cut copy keeps the chunk invariant of ADR 0019/0021: its text is the slice of its
+    own tokens, as long as end_token - start_token."""
+    import tokens
+    from explore_retrieval import within_budget
+
+    text = " ".join(f"word{i}" for i in range(200))
+    ids = tokens.encode(text)
+    chunk = {"chunk_id": "C3_D1_0001", "doc_id": "D1", "text": text, "start_token": 0,
+             "end_token": len(ids)}  # fmt: skip
+    taken, _ = within_budget([chunk], 50, "truncate")
+    cut = taken[0]
+    assert cut["end_token"] - cut["start_token"] == 50
+    assert tokens.encode(cut["text"]) == ids[:50]
+    assert chunk["text"] == text  # original unchanged

@@ -304,7 +304,8 @@ Richters je Prüffrage und je Strategie, ein feineres Antwortmaß.
   Die Effekt-Abbildung füllt ihre Marker weiter nach dem unkorrigierten p.
 - **Äquivalenz:** Gleichwertig heißt, das 90-%-Intervall liegt *strikt* innerhalb von ±m; die Grenzen werden vor dem
   Vergleich auf `config.JSON_DECIMALS` gerundet, damit Rundungsfehler bei Werten auf dem 0,2-Raster nicht entscheiden.
-  Neue Spalte „gleichwertig ab“: der kleinste Wert auf dem 0,01-Raster, ab dem das Paar gleichwertig ist. Die Grenze
+  Neue Spalte „kleinste Grenze“: max(|untere|, |obere|) der gerundeten Intervallenden, auf drei Stellen abgerundet
+  (`config.EXPLORE_MARGIN_DECIMALS`); das Paar ist für jede größere Grenze gleichwertig. Die Grenze
   ±0,2 entspricht einer Stufe in einem der fünf Kriterien (Gesamtwert = Mittel der fünf); ein Test hält das fest.
 - **`--mode robustness`** (ohne API): H2 innerhalb der Fragen (Vorzeichentafel ΔRecall × ΔGesamtwert je Paar, Anteile
   „folgt“, „gleich“, „gegenläufig“ unter den Paaren mit unterschiedlichem Retrieval, ρ ohne p), im gemischten Satz bei
@@ -319,17 +320,20 @@ Richters je Prüffrage und je Strategie, ein feineres Antwortmaß.
 | Größe | vorher | jetzt |
 |---|---|---|
 | Recall bei 500 Tokens, C1/C2/C3 | 0,375 / 0,474 / 0,258 („ganz“) | 0,396 / 0,495 / 0,559 („gekürzt“) |
-| Friedman bei 500 Tokens | „ganz“: W 0,101, p 0,0077 (Holm 0,031) | „gekürzt“: p 0,0175, Holm über vier Budgets 0,070 |
+| Friedman bei 500 Tokens | „ganz“: W 0,101, p 0,0077 (Holm 0,031) | „gekürzt“: W 0,084, p 0,0175, Holm über vier Budgets 0,070 |
 | Recall@1, Friedman | p 0,047 | Holm über 32 Tests 1,0 |
-| Gleichwertig ab (gemischter Satz, C1–C2 / C1–C3 / C2–C3) | – | ±0,08 / ±0,14 / ±0,11 |
+| Kleinste Grenze der Gleichwertigkeit (C1–C2 / C1–C3 / C2–C3) | – | gemischter Satz ±0,075 / ±0,133 / ±0,108; nur Sprachmodell ±0,091 / ±0,175 / ±0,133 |
 
-Bei „gekürzt“ kommen 15 der Treffer von C3 nur über den gekürzten letzten Chunk zustande; dessen Rest ist dreimal
-kurz (5, 52, 98 Tokens), sonst mindestens 133 Tokens lang. Mit fairer Regel liegt C3 bei knappem Budget also vorn
-statt hinten. Nach Holm-Korrektur ist unter der fairen Regel kein Retrieval-Unterschied signifikant; nur die alte Regel
+Bei 500 Tokens gewinnt C3 mit „gekürzt“ bei 20 der 48 Fragen Recall hinzu; bei 15 davon stammt der Treffer nur aus dem
+gekürzten letzten Chunk, dessen Rest dreimal kurz ist (5, 52, 98 Tokens) und sonst mindestens 133 Tokens lang. Weil
+die Relevanzregel schon einen gemeinsamen Token zählt (`config.RELEVANCE_MIN_OVERLAP` = 1), zählt auch der
+5-Token-Rest. Mit fairer Regel liegt C3 bei knappem Budget beschreibend vorn statt hinten (nicht signifikant nach
+Holm). Nach Holm-Korrektur ist unter der fairen Regel kein Retrieval-Unterschied signifikant; nur die alte Regel
 „ganz“ bleibt bei 500 Tokens signifikant (Holm 0,031), und genau dieser Unterschied ist das Artefakt der Regel.
 
 **Konsequenzen.** Positiv: Kein explorativer Befund der Arbeit beruht mehr auf einer Regel, die eine Strategie
-konstruktionsbedingt benachteiligt; jede p-Angabe hat ihre korrigierte Fassung daneben; H2 und die Gültigkeit des
+konstruktionsbedingt benachteiligt; jede p-Angabe der Nachauswertung und des Stresstests hat ihre korrigierte Fassung daneben (die
+sechs Vorzeichentests von `explore_finer` bleiben unkorrigiert und sind so benannt); H2 und die Gültigkeit des
 Richters sind so belegt, wie ein Prüfer sie fragen würde. Negativ: Die Vorab-Rechnungen, auf die sich der Anfang
 dieses ADR stützt (Recall@1 p = 0,047), sind nach Korrektur nicht signifikant; der Text der Arbeit nennt beide Werte.
 
