@@ -91,3 +91,20 @@ def test_hybrid_distribution_leaves_out_k0(tmp_path):
     results = build_results(data, 0.05)
     write_figures(data, results, tmp_path)
     assert any("K0" in n and "answers_distribution" in n for n in results["notes"])
+
+
+def test_answers_distribution_labels_its_x_axis(tmp_path, monkeypatch):
+    """Without an axis label the tick labels C1-C3 (no descenders) leave their font descent as
+    empty space under the figure, which PaperLab's check flags as figure-to-source gap."""
+    import report_figures
+
+    labels = {}
+    save = report_figures._save
+
+    def spy(fig, path):
+        labels[path.name] = fig.axes[0].get_xlabel()
+        return save(fig, path)
+
+    monkeypatch.setattr(report_figures, "_save", spy)
+    _run(tmp_path)
+    assert labels["answers_distribution.pdf"] == "Strategie"

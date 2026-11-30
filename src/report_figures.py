@@ -61,6 +61,7 @@ FIGURE_NAMES = [
 PDF_METADATA = {"CreationDate": None, "ModDate": None, "Producer": None, "Creator": None}
 STRATEGIES = [*STRATEGY_IDS, K1]
 LABEL_TOTAL = "Gesamtwert (0 bis 2)"
+LABEL_STRATEGY = "Strategie"
 CM = 1 / 2.54
 WIDTH = FIGURE_WIDTH_CM * CM
 SEQUENTIAL = LinearSegmentedColormap.from_list("figblue", FIGURE_SEQUENTIAL)
@@ -255,6 +256,7 @@ def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Pa
     ax.set_xlim(-0.6, len(series) - 0.35)
     ax.set_ylim(-0.08, RUBRIC_MAX_SCORE + 0.08)
     _score_axis(ax.yaxis)
+    ax.set_xlabel(LABEL_STRATEGY)  # also closes the descent gap under C1-C3 (PaperLab check)
     ax.set_ylabel(LABEL_TOTAL)
     _ygrid(ax)
     ax.plot([], [], color=FIGURE_INK, linewidth=1.2, label="Median")
@@ -277,7 +279,7 @@ def _heatmap(data: AnalysisData, qids: list[str], path: Path) -> Path:
                 color="white" if v / RUBRIC_MAX_SCORE > 0.6 else FIGURE_INK)  # fmt: skip
     ax.set_xticks(np.arange(len(STRATEGY_IDS)) + 0.5, list(STRATEGY_IDS))
     ax.set_yticks(np.arange(len(qids)) + 0.5, qids)
-    ax.set_xlabel("Strategie")
+    ax.set_xlabel(LABEL_STRATEGY)
     ax.set_ylabel("Frage")
     bar = fig.colorbar(image, ax=ax, shrink=0.6, aspect=25)
     bar.set_label(LABEL_TOTAL)
