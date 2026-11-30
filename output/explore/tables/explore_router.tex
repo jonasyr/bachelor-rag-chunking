@@ -1,0 +1,30 @@
+\begin{table}[htbp]
+\caption{Adaptive Strategie je Fragetyp (explorativ)}
+\label{tab:explore_router}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Zelle & C1 & C2 & C3 & Router (Typ) & Router (Klasse) & Orakel & Router − beste \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{gpt-6-luna}} \\
+k = 1 & 1,35 & 1,43 & 1,39 & 1,29 & 1,42 & 1,61 & −0,14 \\
+ &  &  &  &  &  &  & [−0,21; −0,07] \\
+k = 3 & 1,67 & 1,69 & 1,68 & 1,76 & 1,67 & 1,83 & 0,07 \\
+ &  &  &  &  &  &  & [0,00; 0,13] \\
+k = 5 & 1,70 & 1,74 & 1,78 & 1,82 & 1,70 & 1,88 & 0,04 \\
+ &  &  &  &  &  &  & [−0,01; 0,10] \\
+\addlinespace
+\multicolumn{8}{@{}l}{\textit{gpt-4o-mini-2024-07-18}} \\
+k = 1 & 1,13 & 1,09 & 1,10 & 1,17 & 1,06 & 1,37 & 0,03 \\
+ &  &  &  &  &  &  & [−0,06; 0,12] \\
+k = 3 & 1,33 & 1,43 & 1,36 & 1,37 & 1,37 & 1,55 & −0,06 \\
+ &  &  &  &  &  &  & [−0,12; 0,00] \\
+k = 5 & 1,33 & 1,40 & 1,49 & 1,45 & 1,41 & 1,64 & −0,05 \\
+ &  &  &  &  &  &  & [−0,13; 0,03] \\
+\addlinespace
+\multicolumn{8}{@{}l}{\textit{Gemischter Satz des Hauptlaufs}} \\
+k = 5 & 1,73 & 1,76 & 1,77 & 1,80 & 1,75 & 1,88 & 0,03 \\
+ &  &  &  &  &  &  & [−0,04; 0,10] \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052); Gruppen nach Sicht der Daten ausgewertet; Richtung vorab in H3. Mittlerer Gesamtwert je Zelle des Stresstests (nur Werte des Sprachmodells, gpt-6-sol) und im gemischten Satz. Router: für jede Frage die Strategie, die bei den anderen Fragen desselben Fragetyps (bzw. derselben Konstruktionsklasse) im Mittel am besten war (Leave-one-question-out; Gleichstand: C1 vor C2 vor C3). Der Fragetyp ist hier aus dem Katalog bekannt; ein echter Router müsste ihn zur Laufzeit erkennen, der Wert ist also optimistisch. Orakel: je Frage die beste der drei Strategien, nur eine Grenze, nicht erreichbar. Router − beste: Router (Typ) minus beste Einzelstrategie der Zelle, darunter das 90-\%-Bootstrap-Intervall.}
+\end{table}
