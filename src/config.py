@@ -827,3 +827,74 @@ LLM_RATER_CONTROL_USER_TEMPLATE = (
 )
 LLM_RATER_POINT_TEMPLATE = "{n}. {text}"  # one line per key point in the user message
 LLM_RATER_EXCERPT_TEMPLATE = "### Excerpt {n}\n{text}"  # excerpts 1-5 in rank order
+
+# ---------------------------------------------------------------------------
+# Exploratory robustness runs (ADR 0053, spec 2026-11-30): noise (repeat the rating and the
+# generation), C3 with as many tokens as C1, a second judge, a smaller embedding. Own folder and
+# own budget; never conditions of the stress test (explore_sets.CONDITIONS)
+# ---------------------------------------------------------------------------
+ROBUST_DIR = EXPLORE_DIR / "robust"  # one set folder per run; only these count for its budget
+ROBUST_BUDGET_USD = 9.0  # spending limit (credit 9.57 USD on 30.11.2026), margin STRESS_COST_MARGIN
+ROBUST_PREFLIGHT_FILE = ROBUST_DIR / "preflight.json"  # result of the robustness preflight
+ROBUST_EMBED_RUN = "embed-small"  # folder of the embedding check E below ROBUST_DIR (no answers)
+# second judge (C): dated snapshot of the same provider, no reasoning model (no reasoning_effort)
+JUDGE2_MODEL = "gpt-4.1-2025-04-14"
+JUDGE2_PRICE_INPUT_PER_MTOK = 2.0  # USD per 1M input tokens, OpenAI pricing: check on the run day
+JUDGE2_PRICE_OUTPUT_PER_MTOK = 8.0  # USD per 1M output tokens, same page: check on the run day
+# embedding check (E): smaller model, local exact retrieval with the main relevance rule
+EMBED_SMALL_MODEL = "text-embedding-3-small"
+EMBED_SMALL_DIMENSIONS = 1536  # model default
+EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI pricing: check on the run day
+# C3 token-matched (B): per question the k of C3 (1..C3TOK_MAX_K, full ranking) whose token sum
+# is closest to the top-TOP_K token sum of C3TOK_REFERENCE (ties: smaller k)
+C3TOK_STRATEGY = "C3"
+C3TOK_REFERENCE = "C1"
+C3TOK_MAX_K = max(EXPLORE_KS)
+# the runs: "rate" re-rates the main answers, "generate" writes new answers of `strategies` with
+# `generator` (context: main top-TOP_K or C3 token-matched) that `judge` then rates; with_control
+# adds the main K0 answers to the rating
+ROBUST_RUNS = {
+    "repeat-rate": {  # A2: the main answers C1-C3 rated again by the same judge
+        "kind": "rate",
+        "strategies": tuple(STRATEGY_IDS),
+        "generator": None,
+        "judge": LLM_RATER_MODEL,
+        "with_control": False,
+        "context": None,
+    },
+    "repeat-gen": {  # A1: the main answers C1-C3 generated again, rated by the same judge
+        "kind": "generate",
+        "strategies": tuple(STRATEGY_IDS),
+        "generator": LLM_MODEL,
+        "judge": LLM_RATER_MODEL,
+        "with_control": False,
+        "context": "main-top5",
+    },
+    "c3tok-luna": {  # B: C3 with C1's tokens, answer model of the main run
+        "kind": "generate",
+        "strategies": (C3TOK_STRATEGY,),
+        "generator": LLM_MODEL,
+        "judge": LLM_RATER_MODEL,
+        "with_control": False,
+        "context": "c3tok",
+    },
+    "c3tok-mini": {  # B: C3 with C1's tokens, weak model of the stress test
+        "kind": "generate",
+        "strategies": (C3TOK_STRATEGY,),
+        "generator": STRESS_WEAK_MODEL,
+        "judge": LLM_RATER_MODEL,
+        "with_control": False,
+        "context": "c3tok",
+    },
+    "judge2-main": {  # C: the main answers C1-C3 and K0 rated by the second judge
+        "kind": "rate",
+        "strategies": tuple(STRATEGY_IDS),
+        "generator": None,
+        "judge": JUDGE2_MODEL,
+        "with_control": True,
+        "context": None,
+    },
+}
+# order in which runs are dropped when the estimate exceeds the budget (`--drop N`): C, B mini,
+# B luna, A1, A2; E (a few cents) is never dropped
+ROBUST_DROP_ORDER = ("judge2-main", "c3tok-mini", "c3tok-luna", "repeat-gen", "repeat-rate")
