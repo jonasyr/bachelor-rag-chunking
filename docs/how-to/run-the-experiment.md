@@ -23,16 +23,18 @@ entstehen Chunks und Index ohne API-Aufruf neu ([Auf zwei Rechnern arbeiten](wor
 ## Hauptlauf auf einen Blick
 
 Der Hauptlauf beginnt mit dem eingefrorenen Katalog. Jeder Schritt ab `retrieve.py` prüft den Freeze-Datensatz vor
-jedem API-Aufruf und bricht sonst ab. `retrieve.py`, `generate.py` und `ragas_eval.py` rufen die API außerdem nur
-bei committetem Code-Stand auf (Änderungen in `data/` und `output/` zählen nicht), damit der Laufeintrag den Commit nennt
+jedem API-Aufruf und bricht sonst ab. `retrieve.py` (bei jedem Lauf), `generate.py`, `llm_rater.py`,
+`ragas_eval.py` und die bezahlten Modi von `explore.py` laufen außerdem nur bei committetem Code-Stand (Änderungen in
+`data/` und `output/` zählen nicht), damit der Laufeintrag den Commit nennt
 ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)). Der ganze Lauf geschieht auf einem eigenen Branch `run/hauptlauf`, nie auf
 `main` ([AGENTS.md](../../AGENTS.md#conventions)); nach Schritt 10 wird er per Pull Request zusammengeführt
 ([Ergebnisse in die Arbeit übernehmen](deliver-results-to-thesis.md)). Nach jedem Schritt die versionierten Dateien committen
 ([Datenformate](../reference/data-formats.md#versioniert-und-ignoriert)), auch Fragevektoren und Retrieval-Ergebnisse
-([ADR 0045](../adr/0045-retrieval-ergebnisse-versioniert.md)). **Pushen** (auf `run/hauptlauf`): mit R2 von Schritt 6 bis zum Abschluss der
-Zweitbewertung in Schritt 9 nichts pushen; das Repo ist öffentlich, und R2 darf Jonas' Prüfantworten nicht sehen
-([Zweitbewertung](#zweitbewertung)). Gilt stattdessen die hybride Bewertung (keine zweite Person,
-[ADR 0051](../adr/0051-hybride-bewertung.md)), ist Pushen jederzeit erlaubt.
+([ADR 0045](../adr/0045-retrieval-ergebnisse-versioniert.md)). Im Hauptlauf gilt die hybride Bewertung
+([ADR 0051](../adr/0051-hybride-bewertung.md)); Pushen (auf `run/hauptlauf`) ist jederzeit erlaubt. Die mit „nur mit
+R2“ markierten Befehle gehören zum Rückfallweg mit zweiter Person (nur Pilot / Rückfallweg,
+[ADR 0046](../adr/0046-zweitbewertung.md)); dort von Schritt 6 bis zum Abschluss in Schritt 9 nichts pushen
+([Zweitbewertung](#zweitbewertung)).
 
 ```bash
 # 0. Katalog eingefroren: der Freeze-Commit existiert; Lauf-Branch anlegen
@@ -65,13 +67,16 @@ git add data/evaluation/retrieval_scores.csv data/evaluation/retrieval_scores_co
   data/processed/embedding_runs.jsonl
 git commit -m "chore(data): Retrieval-Metriken des Hauptlaufs"
 
-# 5. Bewertungsbogen, Kernpunkte und Satz für R2
+# 5. Bewertungsbogen und Kernpunkte
 uv run python src/evaluate_answers.py --mode scaffold
 #    App, Seite „Scoring“, Schritt „Key points“: Kernpunkte prüfen und einfrieren (siehe Bewerten)
-uv run python src/second_rater.py --mode export
 git add data/evaluation/scoring_sheet.csv data/evaluation/scoring_key.csv data/evaluation/key_points.csv \
-  data/evaluation/generation_runs.jsonl data/evaluation/second_rater/
-git commit -m "chore(data): Bewertungsbogen, Kernpunkte und Satz der Zweitbewertung"
+  data/evaluation/generation_runs.jsonl
+git commit -m "chore(data): Bewertungsbogen und Kernpunkte"
+#    nur mit R2 (Rückfallweg, ADR 0046): Satz für R2 exportieren
+uv run python src/second_rater.py --mode export
+git add data/evaluation/second_rater/
+git commit -m "chore(data): Satz der Zweitbewertung"
 
 # 6. Eigene Bewertung C1–C3, hybrid (ADR 0051): zuerst die 12 Zusatzfragen ziehen und committen, vor jeder
 #    eigenen Bewertung einer Frage außerhalb der Stichprobe (die Ziehung bricht sonst ab)
@@ -108,7 +113,7 @@ git add data/evaluation/ragas_scores.csv data/evaluation/ragas_scores_journal.js
   data/evaluation/generation_runs.jsonl
 git commit -m "chore(data): RAGAS des Hauptlaufs"
 
-# 9. Nur mit R2: Zweitbewertung abschließen (R2 bewertet ab Schritt 5 an Jonas' Rechner, siehe Zweitbewertung)
+# 9. Nur mit R2 (Rückfallweg, ADR 0046): Zweitbewertung abschließen (R2 bewertet ab Schritt 5 an Jonas' Rechner)
 SCORING_RATER=R2 uv run streamlit run app/catalogue_editor.py --server.address localhost
 uv run python src/second_rater.py --mode close
 git add data/evaluation/second_rater/
@@ -122,8 +127,8 @@ git commit -m "chore(data): Auswertung des Hauptlaufs"
 ```
 
 Danach Pull Request von `run/hauptlauf` und Submodul-Zeiger: [Ergebnisse in die Arbeit übernehmen](deliver-results-to-thesis.md).
-Ohne zweite Person gilt die hybride Bewertung ([unten](#hybride-bewertung-ohne-zweite-person)); Schritt 9 entfällt
-dann. Die Intra-Rater-Wiederholung (`second_rater.py --mode mark`, `--mode repeat`) gehört nicht mehr zum Hauptlauf
+Ohne zweite Person gilt die hybride Bewertung ([unten](#hybride-bewertung-ohne-zweite-person)); Export in Schritt 5
+und Schritt 9 entfallen dann. Die Intra-Rater-Wiederholung (`second_rater.py --mode mark`, `--mode repeat`) gehört nicht mehr zum Hauptlauf
 ([ADR 0051](../adr/0051-hybride-bewertung.md)); der Code bleibt für Pilot-Sets.
 Bricht ein Schritt ab, nennt die Meldung den Befehl, der den fehlenden oder veralteten Laufeintrag schreibt.
 `retrieve.py` schreibt seine Ergebnisdateien bei jedem Lauf neu; weicht eine neue `retrieved_results.csv` von der ab,
@@ -132,14 +137,7 @@ deshalb nicht neu retrieven. Der Probelauf dieser Befehlsfolge ist im
 [Experiment-Protokoll](../reference/experiment-record.md#probelauf-hauptlauf-21102026) festgehalten, die Generalprobe
 mit Störungen ebenda ([Generalprobe](../reference/experiment-record.md#generalprobe-hauptlauf-16112026)).
 
-**Kosten** (geschätzt aus dem Pilot e2e mit 16 Fragen, mal 3 für 48 Fragen; Pilotwerte:
-[Experiment-Protokoll](../reference/experiment-record.md#pilot-e2e-1920102026)): Generierung C1–C3 und K0 etwa
-0,04 USD; Fragevektoren und Modellstand-Prüfung zusammen unter 0,01 USD; RAGAS etwa 6 USD für die Antworten C1–C3
-([RAGAS-Pilot](../reference/experiment-record.md#ragas-pilot-e2e-21102026), 2,02 USD je Lauf mit 48 Antworten). Es
-sind Schätzungen, keine Messwerte. Die LLM-Gegenprobe über 144 Antworten liegt nach der Schätzung im ADR bei unter
-1 USD ([ADR 0046](../adr/0046-zweitbewertung.md#nachtrag-17112026-ersatzverfahren-ausgelöst)); ihr Laufeintrag zählt
-alle Eingabe-Tokens zum vollen Eingabepreis, auch zwischengespeicherte (wie die Kosten der Generierung), und
-überschätzt die Kosten daher leicht.
+Gemessene Kosten des Hauptlaufs: [Experiment-Protokoll](../reference/experiment-record.md#hauptlauf-16112026).
 
 ## Wenn ein Schritt abbricht
 
@@ -147,8 +145,8 @@ Generierung und RAGAS schreiben jede API-Antwort sofort in ein Journal
 ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)); nichts Bezahltes geht verloren, und ein Neustart
 erzeugt keine zweite Stichprobe.
 
-- **Netz weg, Timeout, Ratenlimit:** Das SDK wiederholt eine Anfrage bis zu `OPENAI_MAX_RETRIES` Mal (RAGAS:
-  `RAGAS_MAX_RETRIES`), jede Wiederholung steht als `INFO openai: Retrying …` auf der Konsole. Scheitert sie danach,
+- **Netz weg, Timeout, Ratenlimit:** Das SDK wiederholt eine Anfrage bis zu `config.OPENAI_MAX_RETRIES` Mal (RAGAS:
+  `config.RAGAS_MAX_RETRIES`), jede Wiederholung steht als `INFO openai: Retrying …` auf der Konsole. Scheitert sie danach,
   bricht der Schritt ab, schreibt `abort` ins Journal und keine Ergebnisdatei. Denselben Befehl wieder ausführen,
   sobald das Netz wieder da ist: Er übernimmt alle journalisierten Antworten und fragt nur die fehlenden an.
 - **Prozess getötet, Akku leer:** genauso; eine halb geschriebene letzte Journalzeile wird verworfen und diese eine
@@ -210,8 +208,8 @@ Quellenbezug: `llm_rater.py --control`, dann `hybrid.py --mode summarise-control
 
 Eine zweite Person (Pseudonym R2) bewertet eine Stichprobe der Antworten C1–C3 nach denselben Regeln
 ([ADR 0046](../adr/0046-zweitbewertung.md)); was gemessen und wo es berichtet wird:
-[Evaluation](../reference/evaluation.md#zweitbewertung). Gibt es keine zweite Person, gilt die hybride Bewertung
-([unten](#hybride-bewertung-ohne-zweite-person)). Die Schritte im Hauptlauf:
+[Evaluation](../reference/evaluation.md#zweitbewertung). Nur Pilot / Rückfallweg (ADR 0046); im Hauptlauf hybride
+Bewertung (ADR 0051, [unten](#hybride-bewertung-ohne-zweite-person)). Die Schritte mit R2:
 
 1. **Ziehen** (Schritt 1, `--mode draw`): direkt nach dem Einfrieren und vor jedem eigenen Wert. Die Ziehung bricht ab,
    sobald Bogen oder Prüfantworten des Hauptlaufs Werte enthalten, und überschreibt keine vorhandene Stichprobe. Findet
@@ -238,7 +236,8 @@ Eine zweite Person (Pseudonym R2) bewertet eine Stichprobe der Antworten C1–C3
 
 [ADR 0051](../adr/0051-hybride-bewertung.md) (ändert das Ersatzverfahren von
 [ADR 0046, Nachtrag 17.11.2026](../adr/0046-zweitbewertung.md#nachtrag-17112026-ersatzverfahren-ausgelöst)): Jonas
-bewertet 24 Fragen, das Sprachmodell alle Antworten; Schritt 9 und die Wiederholung entfallen. Dieselbe Stichprobe
+bewertet 24 Fragen, das Sprachmodell alle Antworten; der Export in Schritt 5, Schritt 9 und die Wiederholung
+entfallen. Dieselbe Stichprobe
 (Schritt 1).
 
 1. **Zusatzfragen ziehen** (Schritt 6, `src/hybrid.py --mode draw`): 12 Fragen aus den 36 außerhalb der Stichprobe,
@@ -268,10 +267,10 @@ bewertet 24 Fragen, das Sprachmodell alle Antworten; Schritt 9 und die Wiederhol
 ## Auswertung (Schritt 10)
 
 Als Letztes, wenn alle Ergebnisdateien zu den aktuellen Läufen gehören ([ADR 0044](../adr/0044-statistische-auswertung.md)).
-`analyse.py` schreibt `output/tables/*.tex`, `output/figures/*.pdf`, `output/analysis.json` und
-`output/second_rater_disagreements.csv` (alle versioniert) und bricht ab, wenn der Katalog nicht eingefroren ist oder
-eine Ergebnisdatei nicht zum letzten Laufeintrag passt (dann den Schritt wiederholen); entfallene Teile meldet es als
-`note:`. Die Retrieval-Metriken aus Schritt 4 nur dann erneut berechnen, wenn sie älter sind als das letzte Retrieval.
+`analyse.py` schreibt nach `output/` (Dateien: [Datenformate](../reference/data-formats.md#auswertung-output);
+im hybriden Hauptlauf mit `llm_rater_disagreements.csv`, mit R2 stattdessen `second_rater_disagreements.csv`) und
+bricht ab, wenn der Katalog nicht eingefroren ist oder eine Ergebnisdatei nicht zum letzten Laufeintrag passt (dann den
+Schritt wiederholen); entfallene Teile meldet es als `note:`. Die Retrieval-Metriken aus Schritt 4 nur dann erneut berechnen, wenn sie älter sind als das letzte Retrieval.
 
 ## Explorativer Stresstest
 
@@ -287,6 +286,11 @@ Ergebnis sofort gesichert ist (`scoring_packet.md` und `scoring_items.jsonl` der
 versioniert).
 
 ```bash
+# 00. Nachauswertung des Hauptlaufs ohne API (u. a. Effizienz, ADR 0054); Tabellen, Abbildungen, explore.json
+uv run python src/explore.py --mode reanalyse
+git add output/explore/
+git commit -m "chore(output): exploratory re-analysis"
+
 # 0. Vorabprüfung, kostenlos (nur Abfragen der Erstellzeit): gpt-6-luna, gpt-6-sol und das schwache Modell gegen
 #    den Hauptlauf, dazu die Kostenschätzung; schreibt data/explore/preflight.json. Ausgabe Jonas zeigen: Schätzung
 #    mit Aufschlag (config.STRESS_COST_MARGIN) gegen config.STRESS_BUDGET_USD, gemeldeter Modellwechsel,
@@ -301,7 +305,7 @@ uv run python src/explore.py --mode preflight
 #        dem die Urteilszeile "im Budget" sagt (ADR 0052 nennt die Schätzungen je Fall).
 #    Die alte Datei bleibt jeweils als preflight.<Zeitpunkt>.json erhalten.
 uv run python src/explore.py --mode preflight --drop 1   # nur im Fall (b), N nach Jonas' Entscheidung
-git add data/explore/preflight.json data/explore/preflight.*.json
+git add data/explore/   # preflight.json und archivierte preflight.<Zeitpunkt>.json
 git commit -m "chore(data): stress-test preflight"
 
 # 1. Set-Ordner aller Bedingungen der Vorabprüfung anlegen (ohne API)
@@ -367,7 +371,8 @@ git commit -m "chore(output): exploratory robustness analysis"
 
 Nach Stresstest, Klassen- und Robustheitsauswertung, explorativ ([ADR 0053](../adr/0053-explorative-robustheitslaeufe.md); Dateien:
 [Datenformate](../reference/data-formats.md#robustheitsläufe-dataexplorerobust)). Läuft auf `run/hauptlauf`,
-nachdem der Code über `main` dort angekommen ist. Budget `config.ROBUST_BUDGET_USD` = 9,0 USD mit Aufschlag 1,25; es
+nachdem der Code über `main` dort angekommen ist. Budget `config.ROBUST_BUDGET_USD` mit Aufschlag `config.STRESS_COST_MARGIN`
+([Konfiguration](../reference/configuration.md)); es
 zählen nur die Läufe unter `data/explore/robust/` und das Ausgaben-Protokoll `spending.jsonl`. Jeder bezahlte Schritt
 verlangt einen sauberen Arbeitsbaum, prüft Budget und Modellstand vor dem ersten Aufruf und vor jedem weiteren, setzt
 aus seinem Journal fort und überschreibt nie. Nach **jedem** Schritt committen. Einen kaputten Set-Ordner nie löschen,

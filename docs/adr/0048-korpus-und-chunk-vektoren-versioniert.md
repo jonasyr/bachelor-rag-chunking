@@ -4,7 +4,8 @@
 
 Angenommen (26.10.2026; von Jonas entschieden; ändert die Archivierung der Vektordateien in
 [ADR 0024](0024-referenzvektoren-und-exakte-suche.md) und die Konsequenz „Chunk-Vektoren bleiben ignoriert“ in
-[ADR 0045](0045-retrieval-ergebnisse-versioniert.md))
+[ADR 0045](0045-retrieval-ergebnisse-versioniert.md)); ergänzt durch [ADR 0053](0053-explorative-robustheitslaeufe.md) (Vektoren des kleinen
+Embedding-Modells)
 
 ## Kontext
 

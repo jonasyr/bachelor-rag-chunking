@@ -16,7 +16,7 @@ codebase-memory project name is the path form `home-jonas-Documents-Code-PaperLa
 ## Memories
 - Step order, refusals, catalogue, closed-book screen, MDX/embedding/corpus gotchas, analysis: `mem:pipeline`
 - C1/C2/C3 and the controls K1/K0 (ADR 0021, 0026, 0041): `mem:chunking`
-- Scoring guards, K0, RAGAS and second-rater pointers: `mem:evaluation`
+- Scoring guards, hybrid scoring, K0, RAGAS, exploratory analysis pointers and figure gotchas: `mem:evaluation`
 - Research question, hypotheses, literature pointers: `mem:research`
 - Where decisions live and how to add one: `mem:decisions`
 - Stack and model pinning: `mem:tech_stack`

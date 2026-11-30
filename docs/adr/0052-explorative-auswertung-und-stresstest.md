@@ -13,7 +13,10 @@ und [ADR 0051](0051-hybride-bewertung.md) (Instrument der explorativen Vergleich
 [Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md). Umsetzung des Stresstests:
 [Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests); Fragegruppen (H3):
 [Nachtrag 30.11.2026](#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse); Robustheit:
-[Nachtrag 30.11.2026](#nachtrag-30112026-robustheit-der-explorativen-auswertung).
+[Nachtrag 30.11.2026](#nachtrag-30112026-robustheit-der-explorativen-auswertung). Ergänzt durch [ADR 0053](0053-explorative-robustheitslaeufe.md)
+(Robustheitsläufe). Abbildungen geändert durch [ADR 0054](0054-abbildungen-mit-unsicherheit.md): `explore_stress_effect` zeigt Paardifferenzen statt
+Kendalls W (damit entfällt `FIGURE_STRESS_DODGE` aus dem Nachtrag 29.11.2026), der Mechanismus der Fragegruppen eine
+einheitliche Kodierung.
 
 ## Kontext
 

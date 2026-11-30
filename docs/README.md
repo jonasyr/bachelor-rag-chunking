@@ -23,10 +23,10 @@ Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „
 | [how-to/set-up.md](how-to/set-up.md) | Einrichten: Voraussetzungen, Abhängigkeiten, API-Schlüssel, pre-commit |
 | [how-to/create-corpus-snapshot.md](how-to/create-corpus-snapshot.md) | e2e-Snapshot erstellen, aufbereiten, Manifest erzeugen |
 | [how-to/build-the-question-catalogue.md](how-to/build-the-question-catalogue.md) | Fragenkatalog schreiben, annotieren, Closed-Book-Prüfung, prüfen und einfrieren |
-| [how-to/run-the-experiment.md](how-to/run-the-experiment.md) | Vorbereitung (Chunking, Embeddings) und Hauptlauf in Reihenfolge auf dem Branch `run/hauptlauf`: Retrieval, Antworten, Bewertung, Zweitbewertung, RAGAS, Auswertung; Prüfliste |
+| [how-to/run-the-experiment.md](how-to/run-the-experiment.md) | Vorbereitung (Chunking, Embeddings) und Hauptlauf in Reihenfolge auf dem Branch `run/hauptlauf`: Retrieval, Antworten, hybride Bewertung (Zweitbewertung als Rückfallweg), RAGAS, Auswertung; explorativer Stresstest und Robustheitsläufe; Prüfliste |
 | [how-to/deliver-results-to-thesis.md](how-to/deliver-results-to-thesis.md) | Ergebnisse aus `output/` per Pull Request und Submodul-Zeiger an die Arbeit (PaperLab) übergeben |
 | [how-to/work-on-two-machines.md](how-to/work-on-two-machines.md) | Laptop und PC: einen Rechner einrichten, wechseln, was nur auf einem Rechner läuft |
-| [how-to/reproduce-the-results.md](how-to/reproduce-the-results.md) | Für Begutachtende: Korpus, Index, Retrieval und Auswertung ohne API-Schlüssel nachrechnen und vergleichen |
+| [how-to/reproduce-the-results.md](how-to/reproduce-the-results.md) | Für Begutachtende: Korpus, Index, Retrieval, Auswertung und explorative Auswertung ohne API-Schlüssel nachrechnen und vergleichen |
 
 ## Nachschlagen (reference)
 
@@ -38,10 +38,10 @@ Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „
 | [reference/data-formats.md](reference/data-formats.md) | Formate aller Datenartefakte, Laufprotokoll, Auswertung, Pilot-Sets; versioniert und ignoriert |
 | [reference/question-catalogue.md](reference/question-catalogue.md) | Fragenkatalog: Umfang, Typen, Konstruktionsklassen, Regeln für Annotation und Aufbau |
 | [reference/question-writing-guide.md](reference/question-writing-guide.md) | Schreibleitfaden (englisch): Fragetypen, Klassen, Frage- und Referenzantwort-Regeln, Checkliste vor dem Speichern |
-| [reference/evaluation.md](reference/evaluation.md) | Metriken, Kontrollen K1 und K0, Rubrik, regelbasierte und blinde Bewertung, Triangulation mit RAGAS, Zweitbewertung, Kosten, Statistik, Abbildungen |
+| [reference/evaluation.md](reference/evaluation.md) | Metriken, Kontrollen K1 und K0, Rubrik, regelbasierte und blinde Bewertung, Zweitbewertung, hybride Bewertung, Triangulation mit RAGAS, Effizienz/Kosten, Statistik, Abbildungen, explorative Auswertung |
 | [reference/prompts.md](reference/prompts.md) | Prompt-Vorlagen (mit Kontext; Closed-Book für Prüfung und K0) und Parameter |
 | [reference/literature.md](reference/literature.md) | Literaturbasis, technische Webquellen, Methodenquellen der Bewertung |
-| [reference/experiment-record.md](reference/experiment-record.md) | Gemessene Zahlen der e2e-Läufe: Snapshot, Chunking, Embedding, Pilot, Probelauf, RAGAS-Pilot, Modellversionen |
+| [reference/experiment-record.md](reference/experiment-record.md) | Gemessene Zahlen der e2e-Läufe: Snapshot, Modellversionen, Chunking, Embedding, Stichprobenplan, Generalprobe, Einfrieren, Hauptlauf, hybride Bewertung, Stresstest, Fragegruppen, Robustheit und Robustheitsläufe, Pilot, Probelauf, RAGAS-Pilot |
 | [reference/experiment-record-vue.md](reference/experiment-record-vue.md) | Historie: gemessene Zahlen des Vue.js-Korpus bis 18.10.2026 |
 | [reference/tooling.md](reference/tooling.md) | Tech-Stack, Repository-Struktur, Skript-Optionen, Umgebungsvariablen, Qualitätswerkzeuge, Tests |
 | [corpus_manifest.csv](corpus_manifest.csv) | Korpusmanifest (eine Zeile je Seite, erzeugt von `src/preprocess.py`) |

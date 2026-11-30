@@ -12,8 +12,8 @@ Der Snapshot auf `ef977f4` ist versioniert ([ADR 0048](../adr/0048-korpus-und-ch
 `snapshot.py` dient nur noch dazu, ihn gegen das Original zu prüfen (es schreibt dieselben Bytes) oder einen neuen
 Snapshot anzulegen.
 
-`snapshot.py`, `ingest.py` und `preprocess.py` kennen keine Optionen: auch `--help` führt den Schritt aus
-(`snapshot.py` holt den Korpus und ersetzt den Inhalt von `data/raw/e2e_docs_snapshot/`).
+Achtung: `snapshot.py`, `ingest.py` und `preprocess.py` führen auch mit `--help` den Schritt aus
+([Skripte und Optionen](../reference/tooling.md#skripte-und-optionen)).
 
 1. `uv run python src/snapshot.py` holt den Commit aus `config.CORPUS_COMMIT`, kopiert alle `*.mdx` unter
    `config.CORPUS_ROOT` sowie `config.CORPUS_SUPPORT_FILES` (`docs.json`, `snippets/model-provider.jsx`) nach

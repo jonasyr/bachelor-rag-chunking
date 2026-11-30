@@ -9,7 +9,8 @@ eigene Kostenrechnung unter `data/explore/robust/` und das Ausgaben-Protokoll si
 [ADR 0052](0052-explorative-auswertung-und-stresstest.md) (explorative Auswertung), [ADR 0033](0033-antwortmodell.md)
 (Fingerabdruck beim zweiten Richter), [ADR 0048](0048-korpus-und-chunk-vektoren-versioniert.md) (Vektoren des kleinen
 Embedding-Modells) und [ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md) (Journal der neuen Schritte).
-Entwurf: [Spec](../superpowers/specs/2026-11-30-explore-robustness-runs-design.md).
+Entwurf: [Spec](../superpowers/specs/2026-11-30-explore-robustness-runs-design.md). Abbildungen der Läufe ergänzt durch
+[ADR 0054](0054-abbildungen-mit-unsicherheit.md).
 
 ## Kontext
 

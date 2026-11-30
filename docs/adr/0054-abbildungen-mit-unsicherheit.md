@@ -4,10 +4,11 @@
 
 Angenommen (30.11.2026; Umfang (alle Abbildungen prüfen, vier neue), die vier Formänderungen und kurze Modellnamen
 von Jonas entschieden am 30.11.2026; Gestaltung im Einzelnen, gemeinsame x-Spanne und Werte nur ohne Gedränge sind
-Vorschläge von Claude); ändert [ADR 0044](0044-statistische-auswertung.md) (Abbildungen `recall.pdf`/`mrr.pdf`),
+Vorschläge von Claude); ändert [ADR 0044](0044-statistische-auswertung.md) (`recall.pdf`/`mrr.pdf` ersetzt durch `retrieval.pdf`),
 [ADR 0052](0052-explorative-auswertung-und-stresstest.md) (`explore_stress_effect`, Mechanismus der Fragegruppen);
 ergänzt [ADR 0053](0053-explorative-robustheitslaeufe.md) (Abbildungen der Robustheitsläufe). Entwurf:
-[Spec](../superpowers/specs/2026-11-30-figure-polish-design.md).
+[Spec](../superpowers/specs/2026-11-30-figure-polish-design.md). Effizienz (Abbildung und Tabelle
+`explore_efficiency`): [Nachtrag 30.11.2026](#nachtrag-30112026-effizienz).
 
 ## Kontext
 

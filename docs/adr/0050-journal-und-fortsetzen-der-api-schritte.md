@@ -3,7 +3,8 @@
 ## Status
 
 Angenommen (16.11.2026; von Jonas entschieden nach der Generalprobe des Hauptlaufs; ergänzt
-[ADR 0033](0033-antwortmodell.md) und [ADR 0047](0047-ragas-als-triangulation.md))
+[ADR 0033](0033-antwortmodell.md) und [ADR 0047](0047-ragas-als-triangulation.md)); ergänzt durch [ADR 0052](0052-explorative-auswertung-und-stresstest.md) und [ADR 0053](0053-explorative-robustheitslaeufe.md) (Journal der
+neuen Schritte)
 
 ## Kontext
 
