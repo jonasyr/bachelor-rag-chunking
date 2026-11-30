@@ -10,27 +10,82 @@ stress test (frozen-main checks, copies, run records, journal cost) are reused, 
 Budget: `spent_usd` counts only what the records and the uncovered journals below `ROBUST_DIR`
 cost (not the stress test's sets beside it); `require_budget` refuses a step unless that plus
 its estimate x STRESS_COST_MARGIN stays within ROBUST_BUDGET_USD.
+
+`runs_preflight` makes free lookups only (`client.models.retrieve`): the creation times of the
+answer model, the judge, the weak model and the second judge, compared with the main run's
+records (and the weak model with the stress test's generation at k = TOP_K, which c3tok-mini is
+compared with). A changed answer model drops the runs it generates (repeat-gen, c3tok-luna); a
+changed judge drops every run it rates (all but judge2-main), since their values would be
+compared with the old judge's; a changed weak model drops c3tok-mini. The second judge and E run
+in any case. `drop` N leaves out the first N runs of ROBUST_DROP_ORDER. The estimate per run
+uses the real contexts: the generation prompt is the main prompt with its top-TOP_K context
+swapped for the run's (C3 token-matched: k_q chunks per question), every completion at
+LLM_MAX_TOKENS; the judge's prompt is the main run's tokens per answer, longer or shorter by the
+excerpt tokens of the run's context over the main mean, at the prices of the run's judge; E is
+the token count of every chunk and question. The result is stored in `preflight.json` of the
+robustness folder; while it is over budget every paid step refuses (`require_runnable`).
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
+import openai
+
 import explore_sets
+import prompt
+import tokens
 from config import (
+    C3TOK_MAX_K,
+    C3TOK_REFERENCE,
+    C3TOK_STRATEGY,
+    CHUNK_FILES,
+    CONTROL_ANSWER_STRATEGIES,
+    CONTROL_CHUNK_FILES,
+    EMBED_SMALL_PRICE_PER_MTOK,
+    EMBEDDING_FILES,
+    EMBEDDING_RUNS_FILE,
+    EXPLORE_DIR,
+    GENERATED_ANSWERS_CONTROL_FILE,
+    GENERATED_ANSWERS_FILE,
+    GENERATION_RUNS_FILE,
     JUDGE2_MODEL,
     JUDGE2_PRICE_INPUT_PER_MTOK,
     JUDGE2_PRICE_OUTPUT_PER_MTOK,
+    LLM_MAX_TOKENS,
+    LLM_MODEL,
+    LLM_RATER_EXCERPT_TEMPLATE,
     LLM_RATER_MODEL,
     PILOT_RUNS_FILE_NAME,
+    QUERY_EMBEDDINGS_FILE,
+    QUESTIONS_FILE,
     RAGAS_JUDGE_PRICE_INPUT_PER_MTOK,
     RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK,
+    RETRIEVED_RESULTS_FILE,
     ROBUST_BUDGET_USD,
+    ROBUST_CONTEXT_C3TOK,
+    ROBUST_CONTEXT_MAIN,
     ROBUST_DIR,
+    ROBUST_DROP_ORDER,
+    ROBUST_EMBED_RUN,
+    ROBUST_PREFLIGHT_FILE,
+    ROBUST_RUNS,
+    ROOT,
+    STRATEGY_IDS,
     STRESS_COST_MARGIN,
+    STRESS_DROPPED_NOTE,
+    STRESS_WEAK_MODEL,
+    TOP_K,
 )
-from run_log import sha256_of
+from embed import load_jsonl
+from explore_retrieval import Rankings, rankings
+from explore_sets import _at
+from generate import ANSWERS_HEADER, created_iso
+from retrieve import HEADER, QUESTIONS_HEADER, QUESTIONS_REQUIRED, read_rows
+from run_log import latest_run, require_run, sha256_of
 
 LABEL = "explorativ"
 # USD per 1M input and output tokens of each judge (LLM_RATER_MODEL is priced as the RAGAS judge)
@@ -39,6 +94,9 @@ JUDGE_PRICES = {
     JUDGE2_MODEL: (JUDGE2_PRICE_INPUT_PER_MTOK, JUDGE2_PRICE_OUTPUT_PER_MTOK),
 }
 RATER_STEPS = ("llm_rater", "llm_rater_control")
+EXPERIMENT = ",".join(STRATEGY_IDS)
+(K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, rated only by judge2-main
+KNOWN = (*ROBUST_RUNS, ROBUST_EMBED_RUN)
 
 
 def _cost(prompt: float, completion: float, price: tuple[float, float]) -> float:
@@ -114,3 +172,478 @@ def require_budget(estimate_usd: float, robust_dir: Path = ROBUST_DIR, what: str
             "nichts ausgegeben (ADR 0053)"
         )
     return {"spent_usd": spent, "estimate_usd": planned, "budget_usd": ROBUST_BUDGET_USD}
+
+
+# ---------------------------------------------------------------------------
+# Contexts: the main top-TOP_K and C3 token-matched
+# ---------------------------------------------------------------------------
+
+
+def _tokens_of(chunk: dict) -> int:
+    """Tokens of a chunk in the shared token space (src/tokens.py, ADR 0019)."""
+    return chunk["end_token"] - chunk["start_token"]
+
+
+def c3tok_rows(ranked: Rankings, qids: list[str]) -> list[dict]:
+    """Per question the k (1..C3TOK_MAX_K) of C3TOK_STRATEGY whose token sum is closest to the
+    token sum of the top TOP_K of C3TOK_REFERENCE (ties: the smaller k), with both sums."""
+    out = []
+    for qid in qids:
+        target = sum(_tokens_of(c) for c in ranked[(qid, C3TOK_REFERENCE)][:TOP_K])
+        best_k, best_sum, total = 0, 0, 0
+        for k, chunk in enumerate(ranked[(qid, C3TOK_STRATEGY)][:C3TOK_MAX_K], start=1):
+            total += _tokens_of(chunk)
+            if best_k == 0 or abs(total - target) < abs(best_sum - target):
+                best_k, best_sum = k, total
+        if best_k == 0:
+            raise ValueError(f"{qid}: no {C3TOK_STRATEGY} chunk in the ranking")
+        out.append({"question_id": qid, "k": best_k, "c3_tokens": best_sum, "c1_tokens": target})
+    return out
+
+
+def c3tok_k(ranked: Rankings, qids: list[str]) -> dict[str, int]:
+    """Per question the k of C3 token-matched to the C1 top TOP_K (`c3tok_rows`)."""
+    return {r["question_id"]: r["k"] for r in c3tok_rows(ranked, qids)}
+
+
+def _chunks(root: Path, key: str) -> list[dict]:
+    return load_jsonl(_at(CHUNK_FILES[key], root), "run src/chunking.py")
+
+
+def _qids(root: Path) -> list[str]:
+    rows = read_rows(
+        _at(QUESTIONS_FILE, root), "question catalogue", QUESTIONS_HEADER, QUESTIONS_REQUIRED
+    )
+    return [r["question_id"] for r in rows]
+
+
+def _main_top(root: Path) -> dict[tuple[str, str], list[str]]:
+    """(question, strategy) -> chunk IDs of the main top-TOP_K ranking, by rank."""
+    rows = read_rows(
+        _at(RETRIEVED_RESULTS_FILE, root), "retrieval results", HEADER, HEADER, unique_ids=False
+    )
+    out: dict[tuple[str, str], list[tuple[int, str]]] = {}
+    for r in rows:
+        out.setdefault((r["question_id"], r["strategy"]), []).append(
+            (int(r["rank"]), r["chunk_id"])
+        )
+    return {key: [cid for _, cid in sorted(v)] for key, v in out.items()}
+
+
+def c3tok_ranking(root: Path) -> tuple[Rankings, list[str]]:
+    """The exact cosine ranking of C3TOK_REFERENCE and C3TOK_STRATEGY over every chunk, to depth
+    C3TOK_MAX_K (a prefix of `explore.rank_all`: the order is deterministic, ties by chunk ID),
+    from the vectors the latest main retrieval used; refused unless its top TOP_K is the main
+    ranking (`retrieved_results.csv`)."""
+    keys = (C3TOK_REFERENCE, C3TOK_STRATEGY)
+    chunk_files = {k: _at(CHUNK_FILES[k], root) for k in keys}
+    vector_files = {k: _at(EMBEDDING_FILES[k], root) for k in keys}
+    query_file = _at(QUERY_EMBEDDINGS_FILE, root)
+    require_run(
+        _at(EMBEDDING_RUNS_FILE, root),
+        "retrieve",
+        EXPERIMENT,
+        [query_file, *chunk_files.values(), *vector_files.values()],
+        [_at(RETRIEVED_RESULTS_FILE, root)],
+    )
+    qids = _qids(root)
+    ranked = rankings(chunk_files, vector_files, query_file, qids, C3TOK_MAX_K)
+    main = _main_top(root)
+    for qid in qids:
+        for key in keys:
+            if [c["chunk_id"] for c in ranked[(qid, key)][:TOP_K]] != main.get((qid, key)):
+                raise RuntimeError(
+                    f"{qid}/{key}: the exact ranking differs from {RETRIEVED_RESULTS_FILE.name} "
+                    "of the main run; the vectors are not those of the main retrieval"
+                )
+    return ranked, qids
+
+
+def contexts(root: Path) -> dict:
+    """The contexts a run can use, as chunk IDs per (question, strategy): ROBUST_CONTEXT_MAIN
+    (the main top TOP_K of every strategy) and ROBUST_CONTEXT_C3TOK (C3 only, its first k_q
+    chunks of the full ranking), and the rows of `c3tok_rows`."""
+    ranked, qids = c3tok_ranking(root)
+    rows = c3tok_rows(ranked, qids)
+    c3tok = {
+        (r["question_id"], C3TOK_STRATEGY): [
+            c["chunk_id"] for c in ranked[(r["question_id"], C3TOK_STRATEGY)][: r["k"]]
+        ]
+        for r in rows
+    }
+    return {ROBUST_CONTEXT_MAIN: _main_top(root), ROBUST_CONTEXT_C3TOK: c3tok, "c3tok_rows": rows}
+
+
+def _excerpts(ids: list[str], chunks: dict[str, dict]) -> int:
+    """Tokens of the excerpts section the judge reads for a context (llm_rater.messages)."""
+    return tokens.count(
+        "\n\n".join(
+            LLM_RATER_EXCERPT_TEMPLATE.format(n=n, text=chunks[cid]["text"])
+            for n, cid in enumerate(ids, start=1)
+        )
+    )
+
+
+def _all_chunks(root: Path) -> dict[str, dict]:
+    return {c["chunk_id"]: c for key in STRATEGY_IDS for c in _chunks(root, key)}
+
+
+def excerpt_tokens(root: Path, ctx: dict | None = None) -> dict:
+    """Excerpt tokens the judge reads: the mean over the main answers C1-C3 (`main_mean`) and,
+    per question, those of the C3 token-matched context (ROBUST_CONTEXT_C3TOK)."""
+    ctx = ctx or contexts(root)
+    chunks = _all_chunks(root)
+    main = [
+        _excerpts(ids, chunks)
+        for (_, s), ids in ctx[ROBUST_CONTEXT_MAIN].items()
+        if s in STRATEGY_IDS
+    ]
+    return {
+        "main_mean": sum(main) / len(main),
+        ROBUST_CONTEXT_C3TOK: {
+            q: _excerpts(ids, chunks) for (q, _), ids in ctx[ROBUST_CONTEXT_C3TOK].items()
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Cost estimate
+# ---------------------------------------------------------------------------
+
+
+def _per_answer(root: Path, step: str, strategy: str) -> tuple[float, float]:
+    """The main run's judge tokens per answer (prompt, completion) of record `step`."""
+    record = latest_run(_at(GENERATION_RUNS_FILE, root), step, strategy)
+    if record is None:
+        raise RuntimeError(f"the main run has no {step} record")
+    n = record["answers"]
+    return record["prompt_tokens"] / n, record["completion_tokens"] / n
+
+
+def _items(run: dict, ctx: dict, qids: list[str]) -> list[tuple[str, str, list[str]]]:
+    """(question, strategy, context chunk IDs) of every answer of `run`."""
+    source = ctx[run["context"] or ROBUST_CONTEXT_MAIN]
+    return [(q, s, source[(q, s)]) for s in run["strategies"] for q in qids]
+
+
+def _estimate_inputs(root: Path) -> dict:
+    ctx = contexts(root)
+    answers = read_rows(_at(GENERATED_ANSWERS_FILE, root), "answers", ANSWERS_HEADER, [], False)
+    control = read_rows(
+        _at(GENERATED_ANSWERS_CONTROL_FILE, root), "answers", ANSWERS_HEADER, [], False
+    )
+    return {
+        "ctx": ctx,
+        "qids": _qids(root),
+        "chunks": _all_chunks(root),
+        "prompt": {(r["question_id"], r["strategy"]): int(r["prompt_tokens"]) for r in answers},
+        "control": len(control),
+        "excerpts": excerpt_tokens(root, ctx),
+        "rater": _per_answer(root, "llm_rater", EXPERIMENT),
+        "rater_k0": _per_answer(root, "llm_rater_control", K0),
+    }
+
+
+def _generation_usd(run: dict, inp: dict) -> float:
+    """The main prompt of each answer with its top-TOP_K context swapped for the run's (tokens
+    of src/tokens.py), every completion at LLM_MAX_TOKENS, at the generator's prices."""
+    if run["kind"] != "generate":
+        return 0.0
+    main = inp["ctx"][ROBUST_CONTEXT_MAIN]
+    prompt_tokens = completion = 0
+    for q, s, ids in _items(run, inp["ctx"], inp["qids"]):
+        swapped = tokens.count(prompt.context(ids, inp["chunks"]))
+        prompt_tokens += inp["prompt"][(q, s)] + swapped
+        prompt_tokens -= tokens.count(prompt.context(main[(q, s)], inp["chunks"]))
+        completion += LLM_MAX_TOKENS
+    return _cost(prompt_tokens, completion, explore_sets.PRICES[run["generator"]])
+
+
+def _rater_usd(run: dict, inp: dict) -> float:
+    """The main judge's tokens per answer, the prompt longer or shorter by the excerpt tokens
+    of the run's context over the main mean (the answers' length as in the main run), plus K0
+    where the run rates it, at the prices of the run's judge."""
+    prompt_per, completion_per = inp["rater"]
+    excerpts = inp["excerpts"]
+    chunks = inp["chunks"]
+    prompt_tokens = completion = 0.0
+    for q, _, ids in _items(run, inp["ctx"], inp["qids"]):
+        if run["context"] == ROBUST_CONTEXT_C3TOK:
+            own = excerpts[ROBUST_CONTEXT_C3TOK][q]
+        else:
+            own = _excerpts(ids, chunks)
+        prompt_tokens += prompt_per + own - excerpts["main_mean"]
+        completion += completion_per
+    if run["with_control"]:
+        prompt_tokens += inp["rater_k0"][0] * inp["control"]
+        completion += inp["rater_k0"][1] * inp["control"]
+    return _cost(max(prompt_tokens, 0.0), completion, JUDGE_PRICES[run["judge"]])
+
+
+def embedding_usd(root: Path) -> float:
+    """USD of embedding every chunk (C1-C3 and the control chunks) and every question with
+    EMBED_SMALL_MODEL: their token count (src/tokens.py) at EMBED_SMALL_PRICE_PER_MTOK."""
+    files = [*CHUNK_FILES.values(), *CONTROL_CHUNK_FILES.values()]
+    texts = [c["text"] for f in files for c in load_jsonl(_at(f, root), "run src/chunking.py")]
+    questions = read_rows(
+        _at(QUESTIONS_FILE, root), "question catalogue", QUESTIONS_HEADER, QUESTIONS_REQUIRED
+    )
+    texts += [r["question"] for r in questions]
+    return sum(tokens.count(t) for t in texts) * EMBED_SMALL_PRICE_PER_MTOK / 1_000_000
+
+
+def estimate(names: list[str], root: Path) -> dict:
+    """Cost of the runs `names` and of E (USD): one row per run with its generation, judge and
+    embedding part; the sum raw and x STRESS_COST_MARGIN."""
+    inp = _estimate_inputs(root)
+    rows = []
+    for name in names:
+        run = ROBUST_RUNS[name]
+        rows.append(
+            {
+                "run": name,
+                "generation_usd": _generation_usd(run, inp),
+                "rater_usd": _rater_usd(run, inp),
+                "embedding_usd": 0.0,
+            }
+        )
+    rows.append(
+        {
+            "run": ROBUST_EMBED_RUN,
+            "generation_usd": 0.0,
+            "rater_usd": 0.0,
+            "embedding_usd": embedding_usd(root),
+        }
+    )
+    for r in rows:
+        r["total_usd"] = r["generation_usd"] + r["rater_usd"] + r["embedding_usd"]
+    raw = sum(r["total_usd"] for r in rows)
+    return {"rows": rows, "raw_usd": raw, "total_usd": raw * STRESS_COST_MARGIN}
+
+
+# ---------------------------------------------------------------------------
+# Preflight
+# ---------------------------------------------------------------------------
+
+
+def weak_reference_condition() -> str:
+    """The stress-test condition c3tok-mini is compared with: the weak model at TOP_K."""
+    (name,) = (
+        n
+        for n, c in explore_sets.CONDITIONS.items()
+        if c["model"] == STRESS_WEAK_MODEL and c["k"] == TOP_K
+    )
+    return name
+
+
+def _created(client, model: str) -> str | None:
+    """Creation time of `model` (free lookup), None if the API does not list it."""
+    try:
+        return created_iso(explore_sets._lookup(client, model))
+    except openai.NotFoundError:
+        return None
+
+
+def _model_drops(created: dict[str, dict]) -> dict[str, str]:
+    """Run -> reason for every run the model-change rules of the spec drop."""
+    drops: dict[str, str] = {}
+
+    def changed(model: str) -> bool:
+        c = created[model]
+        return c["now"] is None or c["now"] not in _as_list(c["main_run"])
+
+    for name, run in ROBUST_RUNS.items():
+        if run["judge"] == LLM_RATER_MODEL and changed(LLM_RATER_MODEL):
+            drops[name] = (
+                f"Richter {LLM_RATER_MODEL} seit dem Hauptlauf geändert: die Werte würden mit "
+                "denen des alten Richters verglichen (Modellwechsel, ADR 0053)"
+            )
+        elif run["generator"] == LLM_MODEL and changed(LLM_MODEL):
+            drops[name] = (
+                f"Antwortmodell {LLM_MODEL} seit dem Hauptlauf geändert (Modellwechsel, ADR 0053)"
+            )
+        elif run["generator"] == STRESS_WEAK_MODEL and changed(STRESS_WEAK_MODEL):
+            drops[name] = (
+                f"schwaches Modell {STRESS_WEAK_MODEL} nicht mehr der Stand von "
+                f"{weak_reference_condition()} (Modellwechsel, ADR 0053)"
+            )
+        elif run["judge"] == JUDGE2_MODEL and created[JUDGE2_MODEL]["now"] is None:
+            drops[name] = f"zweiter Richter {JUDGE2_MODEL} ist nicht gelistet (ADR 0053)"
+    return drops
+
+
+def _as_list(value) -> list:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _weak_reference(root: Path) -> str | None:
+    """Creation time of the weak model in the stress test's generation at TOP_K, None if that
+    set has no generation of STRESS_WEAK_MODEL."""
+    runs = _at(EXPLORE_DIR, root) / weak_reference_condition() / PILOT_RUNS_FILE_NAME
+    record = latest_run(runs, "generate", EXPERIMENT)
+    if record is None or record.get("model") != STRESS_WEAK_MODEL:
+        return None
+    return record.get("model_created")
+
+
+def runs_preflight(
+    client=None,
+    root: Path = ROOT,
+    robust_dir: Path = ROBUST_DIR,
+    drop: int = 0,
+    out: Callable[[str], None] = print,
+) -> dict:
+    """Free lookups and the cost estimate of the robustness runs; prints a German summary and
+    stores the result in `robust_dir`/preflight.json (an earlier one is kept, renamed by its
+    time). `drop` N leaves out the first N runs of ROBUST_DROP_ORDER; the model-change rules
+    leave out others (`dropped_models`, with the reason). `over_budget` says whether what was
+    spent plus the estimate x STRESS_COST_MARGIN exceeds ROBUST_BUDGET_USD."""
+    if not 0 <= drop <= len(ROBUST_DROP_ORDER):
+        raise ValueError(
+            f"--drop {drop}: between 0 and {len(ROBUST_DROP_ORDER)}, the length of "
+            f"ROBUST_DROP_ORDER {ROBUST_DROP_ORDER} (ADR 0053)"
+        )
+    runs = _at(GENERATION_RUNS_FILE, root)
+    luna_then = explore_sets._recorded(runs, "generate", EXPERIMENT)
+    judge_then = sorted(
+        {
+            explore_sets._recorded(runs, "llm_rater", EXPERIMENT),
+            explore_sets._recorded(runs, "llm_rater_control", K0),
+        }
+    )
+    created = {
+        LLM_MODEL: {
+            "main_run": luna_then,
+            "now": created_iso(explore_sets._lookup(client, LLM_MODEL)),
+        },
+        LLM_RATER_MODEL: {
+            "main_run": judge_then,
+            "now": created_iso(explore_sets._lookup(client, LLM_RATER_MODEL)),
+        },
+        STRESS_WEAK_MODEL: {
+            "main_run": _weak_reference(root),
+            "now": _created(client, STRESS_WEAK_MODEL),
+        },
+        JUDGE2_MODEL: {"main_run": None, "now": _created(client, JUDGE2_MODEL)},
+    }
+    luna_changed = created[LLM_MODEL]["now"] != luna_then
+    judge_changed = len(judge_then) != 1 or created[LLM_RATER_MODEL]["now"] != judge_then[0]
+    dropped_models = _model_drops(created)
+    dropped = list(ROBUST_DROP_ORDER[:drop])
+    names = [n for n in ROBUST_RUNS if n not in dropped_models and n not in dropped]
+    est = estimate(names, root)
+    spent = spent_usd(robust_dir)
+    result = {
+        "luna_changed": luna_changed,
+        "judge_changed": judge_changed,
+        "runs": sorted(names),
+        "dropped": dropped,
+        "dropped_models": dropped_models,
+        "created": created,
+        "estimate": est,
+        "estimate_usd": est["total_usd"],
+        "spent_usd": spent,
+        "budget_usd": ROBUST_BUDGET_USD,
+        "over_budget": spent + est["total_usd"] > ROBUST_BUDGET_USD,
+    }
+    result["within_budget"] = not result["over_budget"]
+    out(summary(result))
+    out_file = robust_dir / ROBUST_PREFLIGHT_FILE.name
+    stored = {"label": LABEL, "time": datetime.now(UTC).isoformat(), **result}
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    if out_file.exists():  # keep the earlier result: which preflight a set relied on
+        old = json.loads(out_file.read_text(encoding="utf-8")).get("time", "unknown")
+        stamp = "".join(ch for ch in old if ch.isalnum())
+        out_file.rename(out_file.with_name(f"{out_file.stem}.{stamp}{out_file.suffix}"))
+    out_file.write_text(json.dumps(stored, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    return result
+
+
+def stored_preflight(robust_dir: Path = ROBUST_DIR) -> dict:
+    """The stored preflight of the robustness runs; raise if there is none."""
+    pre_file = robust_dir / ROBUST_PREFLIGHT_FILE.name
+    if not pre_file.exists():
+        raise RuntimeError(
+            f"{pre_file} not found: run `uv run python src/explore.py --mode runs-preflight` "
+            "first (ADR 0053)"
+        )
+    return json.loads(pre_file.read_text(encoding="utf-8"))
+
+
+BUDGET_ADVICE = (
+    "Entweder ROBUST_BUDGET_USD in src/config.py erhöhen (nach dem Aufladen des Guthabens) und "
+    "die Vorabprüfung wiederholen, oder sie mit `--drop N` wiederholen: das verwirft die ersten N "
+    f"Läufe von ROBUST_DROP_ORDER ({', '.join(ROBUST_DROP_ORDER)}) (ADR 0053)."
+)
+
+
+def require_runnable(pre: dict, name: str) -> None:
+    """Refuse run `name` (or E) when the stored preflight `pre` dropped it (budget or model
+    change), or any run while that preflight is over budget."""
+    if name not in KNOWN:
+        raise ValueError(f"unknown run {name!r}; known: {sorted(KNOWN)}")
+    if name in pre.get("dropped", []):
+        raise RuntimeError(
+            f"{name}: {STRESS_DROPPED_NOTE}; die Vorabprüfung von {pre.get('time')} hat den Lauf "
+            "verworfen (--drop, ADR 0053)"
+        )
+    reason = (pre.get("dropped_models") or {}).get(name)
+    if reason:
+        raise RuntimeError(f"{name}: entfällt, {reason}; Vorabprüfung von {pre.get('time')}")
+    if pre.get("over_budget"):
+        raise RuntimeError(
+            f"Schätzung über Budget: {pre['estimate_usd']:.2f} USD plus bisher ausgegeben "
+            f"{pre.get('spent_usd', 0.0):.2f} USD > {pre['budget_usd']:.2f} USD (Vorabprüfung "
+            f"von {pre.get('time')}); es wurde nichts ausgegeben. {BUDGET_ADVICE}"
+        )
+
+
+def summary(result: dict) -> str:
+    """The preflight result as a readable German text."""
+    lines = [
+        "Vorabprüfung der Robustheitsläufe (explorativ, ADR 0053): nur kostenlose Abfragen",
+        "",
+    ]
+    for model, c in result["created"].items():
+        then = ", ".join(_as_list(c["main_run"])) or "nicht verwendet"
+        lines.append(f"  {model}: erstellt {c['now'] or 'nicht gelistet'} (Referenz: {then})")
+    lines.append("")
+    for name, reason in sorted(result["dropped_models"].items()):
+        lines.append(f"  ENTFÄLLT {name}: {reason}.")
+    if result["dropped"]:
+        lines.append(
+            f"  Verworfen (--drop {len(result['dropped'])}, Reihenfolge ROBUST_DROP_ORDER): "
+            f"{', '.join(result['dropped'])}: {STRESS_DROPPED_NOTE}."
+        )
+    lines += ["", "  Lauf          Generierung  Bewerter  Embedding  Summe (USD)"]
+    for r in result["estimate"]["rows"]:
+        lines.append(
+            f"  {r['run']:<12}  {r['generation_usd']:>10.2f}  {r['rater_usd']:>8.2f}  "
+            f"{r['embedding_usd']:>9.2f}  {r['total_usd']:>10.2f}"
+        )
+    est = result["estimate"]
+    budget = result["budget_usd"]
+    total = result["spent_usd"] + est["total_usd"]
+    lines += [
+        "",
+        f"  Ohne Aufschlag: {est['raw_usd']:.2f} USD; mit Aufschlag {STRESS_COST_MARGIN:.2f}: "
+        f"{est['total_usd']:.2f} USD; bisher ausgegeben: {result['spent_usd']:.2f} USD.",
+        "  Annahmen: Generierung = Prompt des Hauptlaufs mit dem Kontext des Laufs (C3 "
+        f"tokengleich: k_q Chunks je Frage), jede Antwort mit {LLM_MAX_TOKENS} Ausgabe-Tokens; "
+        "Bewerter = Tokens je Antwort des Hauptlaufs, Prompt um die Auszüge des Laufs "
+        "gegenüber dem Mittel des Hauptlaufs verschoben, Antwortlängen wie im Hauptlauf, zu den "
+        "Preisen des jeweiligen Richters; E = Tokens aller Chunks und Fragen.",
+    ]
+    if result["over_budget"]:
+        lines.append(
+            f"  Schätzung über Budget: {total:.2f} USD > {budget:.2f} USD (ROBUST_BUDGET_USD); "
+            f"jeder bezahlte Schritt verweigert. {BUDGET_ADVICE}"
+        )
+    else:
+        lines.append(
+            f"  Schätzung im Budget: {total:.2f} USD ≤ {budget:.2f} USD (ROBUST_BUDGET_USD)."
+        )
+    lines.append("  Es wurde nichts ausgegeben.")
+    return "\n".join(lines)

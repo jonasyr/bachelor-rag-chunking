@@ -850,6 +850,8 @@ EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI pricing: ch
 C3TOK_STRATEGY = "C3"
 C3TOK_REFERENCE = "C1"
 C3TOK_MAX_K = max(EXPLORE_KS)
+ROBUST_CONTEXT_MAIN = "main-top5"  # context of a generated run: the main top-TOP_K ranking
+ROBUST_CONTEXT_C3TOK = "c3tok"  # context of a generated run: C3 token-matched (k_q chunks)
 # the runs: "rate" re-rates the main answers, "generate" writes new answers of `strategies` with
 # `generator` (context: main top-TOP_K or C3 token-matched) that `judge` then rates; with_control
 # adds the main K0 answers to the rating
@@ -868,7 +870,7 @@ ROBUST_RUNS = {
         "generator": LLM_MODEL,
         "judge": LLM_RATER_MODEL,
         "with_control": False,
-        "context": "main-top5",
+        "context": ROBUST_CONTEXT_MAIN,
     },
     "c3tok-luna": {  # B: C3 with C1's tokens, answer model of the main run
         "kind": "generate",
@@ -876,7 +878,7 @@ ROBUST_RUNS = {
         "generator": LLM_MODEL,
         "judge": LLM_RATER_MODEL,
         "with_control": False,
-        "context": "c3tok",
+        "context": ROBUST_CONTEXT_C3TOK,
     },
     "c3tok-mini": {  # B: C3 with C1's tokens, weak model of the stress test
         "kind": "generate",
@@ -884,7 +886,7 @@ ROBUST_RUNS = {
         "generator": STRESS_WEAK_MODEL,
         "judge": LLM_RATER_MODEL,
         "with_control": False,
-        "context": "c3tok",
+        "context": ROBUST_CONTEXT_C3TOK,
     },
     "judge2-main": {  # C: the main answers C1-C3 and K0 rated by the second judge
         "kind": "rate",

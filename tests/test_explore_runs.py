@@ -166,3 +166,409 @@ def test_require_budget_refuses_and_names_both_numbers(tmp_path):
     assert "8.00" in message  # spent
     assert f"{fits * 1.01 * STRESS_COST_MARGIN:.2f}" in message  # estimate with margin
     assert f"{ROBUST_BUDGET_USD:.2f}" in message and "repeat-gen" in message
+
+
+# ---------------------------------------------------------------- fixture: a main run in miniature
+
+QIDS = ["Q001", "Q002"]
+LUNA_CREATED = 1_789_000_000
+SOL_CREATED = 1_788_000_000
+WEAK_CREATED = 1_721_000_000
+JUDGE2_CREATED = 1_744_000_000
+N_CHUNKS = 10
+C1_SIZE = 100  # every C1 chunk: the C1 top-5 sums to 500 tokens
+# C3 chunk sizes by chunk number; Q001 ranks chunks 1..10, Q002 10..1
+C3_SIZES = [150, 200, 120, 300, 80, 60, 400, 50, 70, 90]
+# data-shaped (main run 2026-11-16/27): prompt tokens per answer and the judge's tokens per answer
+MAIN_PROMPT = {"C1": 2509, "C2": 2552, "C3": 2129}
+RATER_PER_ANSWER = (3066, 92)
+RATER_K0_PER_ANSWER = (682, 94)
+
+
+def iso(seconds: int) -> str:
+    from datetime import UTC, datetime
+
+    return datetime.fromtimestamp(seconds, UTC).isoformat()
+
+
+def at(root: Path, path: Path) -> Path:
+    return root / path.relative_to(config.ROOT)
+
+
+def _csv(path: Path, header: list[str], rows: list[list]) -> None:
+    import csv
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def _judge_usd(prompt: float, completion: float, model: str = LLM_RATER_MODEL) -> float:
+    return explore_runs._cost(prompt, completion, explore_runs.JUDGE_PRICES[model])
+
+
+@pytest.fixture
+def main_root(tmp_path):
+    """A main checkout in miniature with vectors: frozen catalogue, key points, chunks with
+    token ranges, vectors whose exact ranking is the top-5 file, answers, and the records of
+    retrieve, generate, key points and both judge steps (data-shaped token counts), plus the
+    stress test's mini-k5 generation record."""
+    import numpy as np
+
+    from generate import ANSWERS_HEADER
+    from retrieve import GROUND_TRUTH_HEADER, HEADER, QUESTIONS_HEADER
+    from run_log import sha256_of
+    from vector_index import exact_top_k
+
+    root = tmp_path / "main"
+    q, gt = at(root, config.QUESTIONS_FILE), at(root, config.GROUND_TRUTH_FILE)
+    _csv(q, QUESTIONS_HEADER, [[i, f"How does {i} work?", "factual", "single", ""] for i in QIDS])
+    _csv(gt, GROUND_TRUTH_HEADER, [[i, "It works.", "D001", "D001#a"] for i in QIDS])
+    freeze = at(root, config.CATALOGUE_FREEZE_FILE)
+    freeze.write_text(
+        json.dumps(
+            {"date": "2026-11-16", "sha256": {q.name: sha256_of(q), gt.name: sha256_of(gt)}}
+        ),
+        encoding="utf-8",
+    )
+    kp = at(root, config.KEY_POINTS_FILE)
+    _csv(kp, ["question_id", "point", "text"], [[i, 1, "core"] for i in QIDS])
+    items = at(root, config.SCORING_ITEMS_FILE)
+    items.write_text('{"code": "Q001-A"}\n', encoding="utf-8")
+    angles = {n: n / 10 for n in range(1, N_CHUNKS + 1)}  # chunk n at angle n/10 rad
+    chunk_paths, vector_paths, ids = {}, {}, {}
+    for key in KEYS:
+        sizes = C3_SIZES if key == config.C3TOK_STRATEGY else [C1_SIZE] * N_CHUNKS
+        start, records = 0, []
+        for n, size in enumerate(sizes, start=1):
+            text = " ".join(["tok"] * size)
+            records.append({"chunk_id": f"{key}_D001_{n:04d}", "doc_id": "D001",
+                            "strategy": STRATEGY_IDS[key], "text": text,
+                            "start_token": start, "end_token": start + size})  # fmt: skip
+            start += size
+        chunk_paths[key] = at(root, config.CHUNK_FILES[key])
+        _jsonl(chunk_paths[key], records)
+        ids[key] = [r["chunk_id"] for r in records]
+        vector_paths[key] = at(root, config.EMBEDDING_FILES[key])
+        vectors = np.array([[np.cos(angles[n]), np.sin(angles[n])] for n in angles])
+        np.savez(vector_paths[key], ids=np.array(ids[key]), vectors=vectors)
+    query = at(root, config.QUERY_EMBEDDINGS_FILE)
+    qvec = {"Q001": [1.0, 0.0], "Q002": [np.cos(1.1), np.sin(1.1)]}  # Q002 ranks 10..1
+    np.savez(query, ids=np.array(QIDS), vectors=np.array([qvec[i] for i in QIDS]))
+    results = at(root, config.RETRIEVED_RESULTS_FILE)
+    rows = []
+    for qid in QIDS:
+        for key in KEYS:
+            vectors = np.array([[np.cos(angles[n]), np.sin(angles[n])] for n in angles])
+            hits = exact_top_k(ids[key], vectors, np.array(qvec[qid]), config.TOP_K)
+            for rank, (cid, score) in enumerate(hits, start=1):
+                rows.append([qid, key, rank, cid, f"{score:.6f}", rank % 2])
+    _csv(results, HEADER, rows)
+    inputs = [q, gt, query, *chunk_paths.values(), *vector_paths.values()]
+    _jsonl(
+        at(root, config.EMBEDDING_RUNS_FILE),
+        [{"step": "retrieve", "strategy": EXPERIMENT,
+          "inputs_sha256": {p.name: sha256_of(p) for p in inputs},
+          "outputs_sha256": {results.name: sha256_of(results)}}],
+    )  # fmt: skip
+    answers, control = (
+        at(root, config.GENERATED_ANSWERS_FILE),
+        at(root, config.GENERATED_ANSWERS_CONTROL_FILE),
+    )
+    _csv(
+        answers, ANSWERS_HEADER, [[i, k, "A.", "", MAIN_PROMPT[k], 30] for i in QIDS for k in KEYS]
+    )
+    k0 = next(iter(config.CONTROL_ANSWER_STRATEGIES))
+    _csv(control, ANSWERS_HEADER, [[i, k0, "A.", "", 71, 52] for i in QIDS])
+    n, n0 = len(QIDS) * len(KEYS), len(QIDS)
+    _jsonl(
+        at(root, config.GENERATION_RUNS_FILE),
+        [
+            {"step": "generate", "strategy": EXPERIMENT, "model": LLM_MODEL,
+             "model_created": iso(LUNA_CREATED),
+             "inputs_sha256": {p.name: sha256_of(p)
+                               for p in [results, q, gt, *chunk_paths.values()]},
+             "outputs_sha256": {answers.name: sha256_of(answers),
+                                control.name: sha256_of(control)}},
+            {"step": "key_points", "strategy": EXPERIMENT, "date": "2026-11-26",
+             "outputs_sha256": {kp.name: sha256_of(kp), items.name: sha256_of(items)}},
+            {"step": "llm_rater", "strategy": EXPERIMENT, "model": LLM_RATER_MODEL,
+             "model_created": iso(SOL_CREATED), "answers": n,
+             "prompt_tokens": RATER_PER_ANSWER[0] * n,
+             "completion_tokens": RATER_PER_ANSWER[1] * n,
+             "cost_usd": _judge_usd(RATER_PER_ANSWER[0] * n, RATER_PER_ANSWER[1] * n)},
+            {"step": "llm_rater_control", "strategy": k0, "model": LLM_RATER_MODEL,
+             "model_created": iso(SOL_CREATED), "answers": n0,
+             "prompt_tokens": RATER_K0_PER_ANSWER[0] * n0,
+             "completion_tokens": RATER_K0_PER_ANSWER[1] * n0,
+             "cost_usd": _judge_usd(RATER_K0_PER_ANSWER[0] * n0, RATER_K0_PER_ANSWER[1] * n0)},
+        ],
+    )  # fmt: skip
+    for key, path in config.CONTROL_CHUNK_FILES.items():
+        _jsonl(at(root, path), [{"chunk_id": f"{key}_D001_0001", "text": "tok tok"}])
+    mini = at(root, config.EXPLORE_DIR) / explore_runs.weak_reference_condition()
+    _jsonl(
+        mini / PILOT_RUNS_FILE_NAME,
+        [{"step": "generate", "strategy": EXPERIMENT, "model": STRESS_WEAK_MODEL,
+          "model_created": iso(WEAK_CREATED), "cost_usd": 0.07}],
+    )  # fmt: skip
+    return root
+
+
+class FakeClient:
+    """Only `models.retrieve` exists; touching anything else (a paid call) fails the test."""
+
+    def __init__(self, **changed: int):
+        created = {
+            LLM_MODEL: LUNA_CREATED,
+            LLM_RATER_MODEL: SOL_CREATED,
+            STRESS_WEAK_MODEL: WEAK_CREATED,
+            JUDGE2_MODEL: JUDGE2_CREATED,
+        }
+        names = {"luna": LLM_MODEL, "sol": LLM_RATER_MODEL, "weak": STRESS_WEAK_MODEL}
+        created |= {names[k]: v for k, v in changed.items()}
+        self.log: list = []
+        log = self.log
+
+        class Models:
+            def retrieve(self, model):
+                log.append(model)
+                return type("Model", (), {"created": created[model]})()
+
+        self.models = Models()
+
+    def __getattr__(self, name):
+        raise AssertionError(f"preflight touched client.{name}: only models.retrieve is free")
+
+
+def _pre(main_root, tmp_path, client=None, drop=0):
+    robust = tmp_path / "robust"
+    result = explore_runs.runs_preflight(
+        client or FakeClient(), main_root, robust, drop=drop, out=lambda _: None
+    )
+    return result, robust
+
+
+# ---------------------------------------------------------------- Task 2: preflight
+
+
+def test_preflight_unchanged_models_plan_every_run(main_root, tmp_path):
+    client = FakeClient()
+    result, robust = _pre(main_root, tmp_path, client)
+    assert sorted(result["runs"]) == sorted(ROBUST_RUNS)
+    assert result["luna_changed"] is False and result["judge_changed"] is False
+    assert result["dropped"] == [] and result["dropped_models"] == {}
+    assert sorted(client.log) == sorted(
+        [LLM_MODEL, LLM_RATER_MODEL, STRESS_WEAK_MODEL, JUDGE2_MODEL]
+    )
+    stored = json.loads((robust / "preflight.json").read_text(encoding="utf-8"))
+    assert stored["label"] == "explorativ" and stored["runs"] == result["runs"]
+    assert stored["created"][JUDGE2_MODEL] == {"main_run": None, "now": iso(JUDGE2_CREATED)}
+    assert stored["created"][LLM_MODEL] == {"main_run": iso(LUNA_CREATED), "now": iso(LUNA_CREATED)}
+    rows = {r["run"] for r in result["estimate"]["rows"]}
+    assert rows == set(ROBUST_RUNS) | {config.ROBUST_EMBED_RUN}
+    assert result["over_budget"] is False and result["within_budget"] is True
+
+
+def test_preflight_luna_changed_drops_its_generations(main_root, tmp_path):
+    result, _ = _pre(main_root, tmp_path, FakeClient(luna=LUNA_CREATED + 1))
+    assert result["luna_changed"] is True and result["judge_changed"] is False
+    assert sorted(result["runs"]) == ["c3tok-mini", "judge2-main", "repeat-rate"]
+    assert sorted(result["dropped_models"]) == ["c3tok-luna", "repeat-gen"]
+    assert config.ROBUST_EMBED_RUN in {r["run"] for r in result["estimate"]["rows"]}
+
+
+def test_preflight_judge_changed_keeps_only_judge2_and_embedding(main_root, tmp_path):
+    result, _ = _pre(main_root, tmp_path, FakeClient(sol=SOL_CREATED + 1))
+    assert result["judge_changed"] is True
+    assert result["runs"] == ["judge2-main"]
+    assert sorted(result["dropped_models"]) == [
+        "c3tok-luna", "c3tok-mini", "repeat-gen", "repeat-rate",
+    ]  # fmt: skip
+    assert {r["run"] for r in result["estimate"]["rows"]} == {
+        "judge2-main", config.ROBUST_EMBED_RUN,
+    }  # fmt: skip
+
+
+def test_preflight_weak_model_changed_drops_c3tok_mini(main_root, tmp_path):
+    result, _ = _pre(main_root, tmp_path, FakeClient(weak=WEAK_CREATED + 1))
+    assert "c3tok-mini" not in result["runs"] and "c3tok-mini" in result["dropped_models"]
+    assert result["luna_changed"] is False and result["judge_changed"] is False
+
+
+def test_preflight_drop_follows_the_order(main_root, tmp_path):
+    result, _ = _pre(main_root, tmp_path, drop=2)
+    assert result["dropped"] == ["judge2-main", "c3tok-mini"]
+    assert sorted(result["runs"]) == ["c3tok-luna", "repeat-gen", "repeat-rate"]
+    with pytest.raises(ValueError, match="--drop"):
+        _pre(main_root, tmp_path, drop=len(ROBUST_DROP_ORDER) + 1)
+
+
+def test_preflight_keeps_the_earlier_result(main_root, tmp_path):
+    _, robust = _pre(main_root, tmp_path)
+    _pre(main_root, tmp_path, drop=1)
+    assert len(list(robust.glob("preflight*.json"))) == 2
+
+
+def test_over_budget_refuses_every_paid_step(main_root, tmp_path, monkeypatch):
+    monkeypatch.setattr(explore_runs, "ROBUST_BUDGET_USD", 0.01)
+    result, robust = _pre(main_root, tmp_path)
+    assert result["over_budget"] is True and result["within_budget"] is False
+    pre = explore_runs.stored_preflight(robust)
+    for name in [*ROBUST_RUNS, config.ROBUST_EMBED_RUN]:
+        with pytest.raises(RuntimeError, match="über Budget"):
+            explore_runs.require_runnable(pre, name)
+
+
+def test_require_runnable_refuses_dropped_runs(main_root, tmp_path):
+    _, robust = _pre(main_root, tmp_path, FakeClient(luna=LUNA_CREATED + 1), drop=1)
+    pre = explore_runs.stored_preflight(robust)
+    explore_runs.require_runnable(pre, "repeat-rate")
+    explore_runs.require_runnable(pre, config.ROBUST_EMBED_RUN)
+    with pytest.raises(RuntimeError, match="Budget"):
+        explore_runs.require_runnable(pre, "judge2-main")
+    with pytest.raises(RuntimeError, match="gpt-6-luna|Modell"):
+        explore_runs.require_runnable(pre, "repeat-gen")
+    with pytest.raises(ValueError, match="unknown"):
+        explore_runs.require_runnable(pre, "repeat-k3")
+
+
+def test_stored_preflight_required(tmp_path):
+    with pytest.raises(RuntimeError, match="runs-preflight"):
+        explore_runs.stored_preflight(tmp_path / "robust")
+
+
+def _row(result, name):
+    return next(r for r in result["estimate"]["rows"] if r["run"] == name)
+
+
+def test_estimate_repeat_rate_matches_the_recorded_judge_cost(main_root, tmp_path):
+    """The re-rating of the main answers costs what the main rating cost (same answers, same
+    excerpts, same judge): within +-20 % of the record."""
+    result, _ = _pre(main_root, tmp_path)
+    from run_log import latest_run
+
+    recorded = latest_run(at(main_root, config.GENERATION_RUNS_FILE), "llm_rater", EXPERIMENT)
+    row = _row(result, "repeat-rate")
+    assert row["generation_usd"] == 0.0
+    assert row["rater_usd"] == pytest.approx(recorded["cost_usd"], rel=0.2)
+
+
+def test_estimate_judge2_uses_its_prices_and_k0(main_root, tmp_path):
+    result, _ = _pre(main_root, tmp_path)
+    n, n0 = len(QIDS) * len(KEYS), len(QIDS)
+    want = _judge_usd(RATER_PER_ANSWER[0] * n, RATER_PER_ANSWER[1] * n, JUDGE2_MODEL)
+    want += _judge_usd(RATER_K0_PER_ANSWER[0] * n0, RATER_K0_PER_ANSWER[1] * n0, JUDGE2_MODEL)
+    assert _row(result, "judge2-main")["rater_usd"] == pytest.approx(want)
+    # judge 2 is cheaper per output token than the main judge
+    assert want < _row(result, "repeat-rate")["rater_usd"] + _judge_usd(
+        RATER_K0_PER_ANSWER[0] * n0, RATER_K0_PER_ANSWER[1] * n0
+    )
+
+
+def test_estimate_generation_scales_with_the_real_context(main_root, tmp_path):
+    import prompt
+    import tokens
+
+    result, _ = _pre(main_root, tmp_path)
+    gen = _row(result, "repeat-gen")
+    # repeat-gen: the main prompts exactly, every completion at LLM_MAX_TOKENS
+    n = len(QIDS) * len(KEYS)
+    price = (config.LLM_PRICE_INPUT_PER_MTOK, config.LLM_PRICE_OUTPUT_PER_MTOK)
+    want = explore_runs._cost(
+        sum(MAIN_PROMPT.values()) * len(QIDS), n * config.LLM_MAX_TOKENS, price
+    )
+    assert gen["generation_usd"] == pytest.approx(want)
+    # c3tok: the C3 prompt of the main run, its top-5 context swapped for the k_q context
+    chunks = {c["chunk_id"]: c for c in explore_runs._chunks(main_root, config.C3TOK_STRATEGY)}
+    ctx = explore_runs.contexts(main_root)
+    prompt_tokens = 0
+    for qid in QIDS:
+        main_ids = ctx["main-top5"][(qid, config.C3TOK_STRATEGY)]
+        new_ids = ctx["c3tok"][(qid, config.C3TOK_STRATEGY)]
+        prompt_tokens += MAIN_PROMPT[config.C3TOK_STRATEGY]
+        prompt_tokens += tokens.count(prompt.context(new_ids, chunks))
+        prompt_tokens -= tokens.count(prompt.context(main_ids, chunks))
+    want = explore_runs._cost(prompt_tokens, len(QIDS) * config.LLM_MAX_TOKENS, price)
+    assert _row(result, "c3tok-luna")["generation_usd"] == pytest.approx(want)
+    weak = (config.STRESS_WEAK_PRICE_INPUT_PER_MTOK, config.STRESS_WEAK_PRICE_OUTPUT_PER_MTOK)
+    want_mini = explore_runs._cost(prompt_tokens, len(QIDS) * config.LLM_MAX_TOKENS, weak)
+    assert _row(result, "c3tok-mini")["generation_usd"] == pytest.approx(want_mini)
+
+
+def test_estimate_rater_scales_with_the_excerpts(main_root, tmp_path):
+    """Q001 gets 3 C3 chunks (470 tokens) instead of 5 (850): fewer excerpt tokens to judge."""
+    result, _ = _pre(main_root, tmp_path)
+    c3tok = _row(result, "c3tok-luna")["rater_usd"]
+    per_answer = _judge_usd(*RATER_PER_ANSWER)
+    assert c3tok != pytest.approx(per_answer * len(QIDS))
+    excerpts = explore_runs.excerpt_tokens(main_root)
+    want = sum(
+        _judge_usd(RATER_PER_ANSWER[0] + excerpts["c3tok"][q] - excerpts["main_mean"],
+                   RATER_PER_ANSWER[1])
+        for q in QIDS
+    )  # fmt: skip
+    assert c3tok == pytest.approx(want)
+
+
+def test_estimate_embedding_by_token_count(main_root, tmp_path):
+    import tokens
+
+    result, _ = _pre(main_root, tmp_path)
+    texts = [c["text"] for key in KEYS for c in explore_runs._chunks(main_root, key)]
+    for path in config.CONTROL_CHUNK_FILES.values():
+        texts += [json.loads(line)["text"] for line in at(main_root, path).read_text().splitlines()]
+    texts += [f"How does {q} work?" for q in QIDS]
+    want = sum(tokens.count(t) for t in texts) * config.EMBED_SMALL_PRICE_PER_MTOK / 1_000_000
+    assert _row(result, config.ROBUST_EMBED_RUN)["embedding_usd"] == pytest.approx(want)
+
+
+def test_estimate_totals_with_margin_and_spent(main_root, tmp_path):
+    result, robust = _pre(main_root, tmp_path)
+    est = result["estimate"]
+    assert est["raw_usd"] == pytest.approx(sum(r["total_usd"] for r in est["rows"]))
+    assert est["total_usd"] == pytest.approx(est["raw_usd"] * STRESS_COST_MARGIN)
+    assert result["spent_usd"] == 0.0 and result["budget_usd"] == ROBUST_BUDGET_USD
+
+
+# ---------------------------------------------------------------- C3 token-matched k
+
+
+def _chunk(size: int) -> dict:
+    return {"start_token": 0, "end_token": size}
+
+
+def _ranked(c1: list[int], c3: list[int], qid: str = "Q1") -> dict:
+    return {
+        (qid, config.C3TOK_REFERENCE): [_chunk(s) for s in c1],
+        (qid, config.C3TOK_STRATEGY): [_chunk(s) for s in c3],
+    }
+
+
+def test_c3tok_k_closest_sum():
+    # C1 top-5 = 500; C3 sums 150, 350, 470, 770: 470 is closest
+    assert explore_runs.c3tok_k(_ranked([100] * 5, [150, 200, 120, 300]), ["Q1"]) == {"Q1": 3}
+
+
+def test_c3tok_k_tie_takes_smaller_k():
+    # C1 = 500; C3 sums 450 and 550 are both 50 away
+    assert explore_runs.c3tok_k(_ranked([100] * 5, [450, 100]), ["Q1"]) == {"Q1": 1}
+
+
+def test_c3tok_k_first_chunk_larger_than_c1():
+    # C1 = 500 below the first C3 chunk (900): k = 1, never 0
+    assert explore_runs.c3tok_k(_ranked([100] * 5, [900, 50]), ["Q1"]) == {"Q1": 1}
+
+
+def test_c3tok_k_capped():
+    # tiny C3 chunks: the sum keeps approaching C1 but k stops at C3TOK_MAX_K
+    got = explore_runs.c3tok_k(_ranked([100] * 5, [10] * (C3TOK_MAX_K + 10)), ["Q1"])
+    assert got == {"Q1": C3TOK_MAX_K}
+
+
+def test_c3tok_k_uses_only_the_top_k_of_c1():
+    # chunks of C1 beyond TOP_K do not count
+    ranked = _ranked([100] * 5 + [1000] * 3, [100] * 8)
+    assert explore_runs.c3tok_k(ranked, ["Q1"]) == {"Q1": 5}
