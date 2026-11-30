@@ -481,3 +481,18 @@ def test_noise_figure_takes_the_main_run_from_any_comparison(block):
         main = noise_entry(b, (("repeat-rate", "main")), "reference", key)
         assert main == block["noise"][comparison_key("repeat-gen", "main")]["reference"][key]
         assert noise_entry(b, ("repeat-rate", "main"), "compared", key) is None
+
+
+def test_a_skipped_runs_figure_removes_its_stale_pdf(tmp_path):
+    """Rerun into an old output folder without a run's data: the figure's old PDF goes, so no
+    stale result sits beside tables that report the data as missing."""
+    from explore_runs_report import RUNS_FIGURE_NAMES, write_runs_figures
+
+    for name in RUNS_FIGURE_NAMES:
+        (tmp_path / name).write_bytes(b"%PDF old")
+    runs = dict.fromkeys(inputs()["runs"])
+    e = inputs()["embedding"] | {"small": None}
+    b = build_runs(inputs(runs=runs, embedding=e, paired=dict.fromkeys(inputs()["paired"])))
+    written = {p.name for p in write_runs_figures(b, tmp_path, [])}
+    for name in RUNS_FIGURE_NAMES:
+        assert (tmp_path / name).exists() == (name in written), name

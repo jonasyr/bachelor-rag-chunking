@@ -1054,14 +1054,16 @@ def _embedding_figure(block: dict, path: Path) -> Path | None:
 
 
 def write_runs_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
-    """The four figures of the robustness runs; one without any data is skipped with a note."""
+    """The four figures of the robustness runs; one without any data is skipped with a note and
+    its old PDF (from an earlier run into ``out_dir``) removed."""
     _style(notes)
     out_dir.mkdir(parents=True, exist_ok=True)
     builders = [_noise_figure, _judge2_figure, _c3tok_figure, _embedding_figure]
     paths = []
     for name, build in zip(RUNS_FIGURE_NAMES, builders, strict=True):
         path = build(block, out_dir / name)
-        if path is None:
+        if path is None:  # no stale PDF beside tables that report the data as missing
+            (out_dir / name).unlink(missing_ok=True)
             notes.append(f"Abbildung {name.removesuffix('.pdf')} entfällt: keine Werte")
         else:
             paths.append(path)
