@@ -20,6 +20,7 @@ from explore_classes import (
     interaction_test,
     level_ci,
     retrieval_by_group,
+    route,
     totals,
 )
 from explore_retrieval import curves
@@ -215,3 +216,61 @@ def test_criteria_by_group_averages_cells_not_questions():
     answers = {c: _criteria_cell(2.0 if c == "luna-k1" else 1.0, 0.0) for c in CELLS}
     y = criteria_by_group(answers, TWO_LEVELS, CELLS)["type"]["y"]
     assert y["C3"]["correctness"] == pytest.approx((2.0 + 5 * 1.0) / 6)
+
+
+# ---------------------------------------------------------------- adaptive strategy (router)
+
+
+def _scores(rows: dict[str, tuple[float, float, float]]) -> dict[str, dict[str, float]]:
+    """question -> (C1, C2, C3) as strategy -> question -> total."""
+    return {s: {q: v[i] for q, v in rows.items()} for i, s in enumerate(STRATEGY_IDS)}
+
+
+def test_router_never_uses_the_held_out_question():
+    # Q1 alone favours C2, Q2 alone C3: each must get the other's winner, worth 0 on itself
+    scores = _scores({"Q1": (0.0, 2.0, 0.0), "Q2": (0.0, 0.0, 2.0)})
+    r = route(scores, {"Q1": "a", "Q2": "a"})
+    assert r["choices"] == {"C1": 0, "C2": 1, "C3": 1}
+    assert r["router"] == 0.0 and r["oracle"] == 2.0 and r["n"] == 2
+
+
+def test_router_singleton_label_falls_back_to_all_others():
+    scores = _scores({"Q1": (0.0, 0.0, 2.0), "Q2": (0.0, 0.0, 2.0), "Q3": (2.0, 0.0, 1.0)})
+    r = route(scores, {"Q1": "a", "Q2": "a", "Q3": "b"})
+    # Q3 is alone in b: C3 wins on Q1 and Q2, not C1 (its own winner)
+    assert r["choices"] == {"C1": 0, "C2": 0, "C3": 3}
+    assert r["router"] == pytest.approx((2.0 + 2.0 + 1.0) / 3)
+
+
+def test_router_single_question_does_not_raise():
+    r = route(_scores({"Q1": (1.0, 2.0, 0.0)}), {"Q1": "a"})
+    assert r["n"] == 1 and r["choices"]["C1"] == 1 and r["best_single"] == "C2"
+
+
+def test_router_ties_take_strategy_order():
+    scores = _scores({q: (1.4, 1.4, 1.4) for q in ("Q1", "Q2", "Q3", "Q4")})
+    r = route(scores, {"Q1": "a", "Q2": "a", "Q3": "b", "Q4": "b"})
+    assert r["best_single"] == "C1" and r["choices"] == {"C1": 4, "C2": 0, "C3": 0}
+    assert r["router"] == r["means"]["C1"]
+    assert r["router_minus_best"]["mean_diff"] == 0
+
+
+def test_router_ties_survive_float_rounding():
+    # equal means in exact arithmetic, summed in a different order: still a tie, so C1
+    scores = _scores({"Q1": (1.4, 0.2, 1.4), "Q2": (1.4, 2.0, 1.4), "Q3": (1.4, 2.0, 1.4)})
+    assert (0.2 + 2.0 + 2.0) / 3 > (1.4 + 1.4 + 1.4) / 3
+    r = route(scores, dict.fromkeys(["Q1", "Q2", "Q3"], "a"))
+    assert r["best_single"] == "C1"
+
+
+def test_oracle_at_least_best_single_and_router():
+    rows = {f"Q{i}": ((i % 3) * 0.6, ((i + 1) % 4) * 0.4, ((i * 7) % 5) * 0.4) for i in range(12)}
+    labels = {f"Q{i}": "abc"[i % 3] for i in range(12)}
+    r = route(_scores(rows), labels)
+    best = r["means"][r["best_single"]]
+    assert r["best_single"] == max(STRATEGY_IDS, key=lambda s: r["means"][s])
+    assert r["oracle"] >= best and r["oracle"] >= r["router"]
+    assert r["oracle"] == pytest.approx(sum(max(v) for v in rows.values()) / 12)
+    assert r["router_minus_best"]["mean_diff"] == pytest.approx(r["router"] - best)
+    assert r["oracle_minus_best"]["mean_diff"] == pytest.approx(r["oracle"] - best)
+    assert r["oracle_minus_best"]["low"] >= 0 and sum(r["choices"].values()) == 12

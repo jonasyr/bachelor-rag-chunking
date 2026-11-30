@@ -231,3 +231,57 @@ def criteria_by_group(
                 s: {k: _mean([m[s][k] for m in per_cell]) for k in CRITERIA} for s in STRATEGY_IDS
             } | {"cells_used": len(per_cell)}
     return out
+
+
+# ---------------------------------------------------------------- adaptive strategy (router)
+
+
+def _pick(scores: dict[str, dict[str, float]], qids: list[str]) -> str:
+    """The strategy with the highest mean total over ``qids``; ties (up to float rounding) and
+    an empty set go to the first in ``STRATEGY_IDS`` order."""
+    best, best_mean = next(iter(STRATEGY_IDS)), None
+    for s in STRATEGY_IDS:
+        m = _mean([scores[s][q] for q in qids])
+        if m is not None and (best_mean is None or m > best_mean + _ZERO):
+            best, best_mean = s, m
+    return best
+
+
+def route(scores: dict[str, dict[str, float]], labels: dict[str, str]) -> dict | None:
+    """Adaptive strategy on one cell's totals (strategy -> question -> total).
+
+    Router, leave-one-question-out: question q gets the strategy that was best on the *other*
+    questions with q's label (on all other questions if q is alone in its label), so no question
+    decides its own choice; its value is that strategy's total on q. Best single strategy: the
+    highest mean over all questions; oracle: per question the best of C1-C3 (a bound only). Both
+    differences to the best single strategy with the bootstrap CI, paired over sorted questions.
+    ``None`` without a question of every strategy.
+    """
+    qids = sorted(q for q in _paired(scores) if q in labels)
+    if not qids:
+        return None
+    best = _pick(scores, qids)
+    router, choices = [], dict.fromkeys(STRATEGY_IDS, 0)
+    for q in qids:
+        others = [p for p in qids if p != q and labels[p] == labels[q]]
+        chosen = _pick(scores, others or [p for p in qids if p != q])
+        choices[chosen] += 1
+        router.append(scores[chosen][q])
+    oracle = [max(scores[s][q] for s in STRATEGY_IDS) for q in qids]
+    best_values = [scores[best][q] for q in qids]
+
+    def ci(values: list[float]) -> dict:
+        return mean_diff_ci(
+            values, best_values, ANALYSIS_BOOTSTRAP_REPS, EXPLORE_TOST_LEVEL, ANALYSIS_SEED
+        )
+
+    return {
+        "best_single": best,
+        "means": {s: _mean([scores[s][q] for q in qids]) for s in STRATEGY_IDS},
+        "router": _mean(router),
+        "oracle": _mean(oracle),
+        "choices": choices,
+        "router_minus_best": ci(router),
+        "oracle_minus_best": ci(oracle),
+        "n": len(qids),
+    }
