@@ -1,0 +1,26 @@
+\begin{table}[htbp]
+\caption{Antwortqualität gegenüber der Kontrolle K0 im Stresstest (explorativ)}
+\label{tab:explore_stress_k0}
+\begin{tabular}{lrrrr}
+\toprule
+k & C1 − K0 & C2 − K0 & C3 − K0 & n \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{gpt-6-luna (K0: 1,04)}} \\
+1 & 0,20 & 0,29 & 0,22 & 48 \\
+ & [0,01; 0,40] & [0,08; 0,48] & [0,05; 0,40] &  \\
+3 & 0,60 & 0,60 & 0,59 & 48 \\
+ & [0,41; 0,77] & [0,40; 0,79] & [0,43; 0,75] &  \\
+5 & 0,62 & 0,66 & 0,69 & 48 \\
+ & [0,43; 0,79] & [0,45; 0,83] & [0,52; 0,84] &  \\
+\addlinespace
+\multicolumn{5}{@{}l}{\textit{gpt-4o-mini-2024-07-18 (K0: 0,71)}} \\
+1 & 0,31 & 0,29 & 0,29 & 48 \\
+ & [0,16; 0,47] & [0,14; 0,44] & [0,13; 0,46] &  \\
+3 & 0,55 & 0,66 & 0,58 & 48 \\
+ & [0,38; 0,73] & [0,49; 0,82] & [0,40; 0,77] &  \\
+5 & 0,55 & 0,61 & 0,72 & 48 \\
+ & [0,38; 0,73] & [0,45; 0,78] & [0,57; 0,87] &  \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Gesamtwert über die vier Kriterien, die K0 und C1 bis C3 teilen (ohne Quellenbezug); Mittel der gepaarten Differenzen Strategie minus K0 (Antwort ohne Retrieval, für jedes k dieselbe) mit 95-\%-Bootstrap-Intervall, deskriptiv, ohne p-Werte; gepaart über die Fragen mit Werten aller drei Strategien und K0 (n). In Klammern: Mittel von K0. Nur Werte des Sprachmodells (gpt-6-sol). k = 5 bei gpt-6-luna: Antworten und Werte des Hauptlaufs (llm\_rater/scores.csv); K0 von gpt-6-luna: data/evaluation/scores\_control.csv.}
+\end{table}

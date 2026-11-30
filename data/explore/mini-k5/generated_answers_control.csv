@@ -1,0 +1,276 @@
+question_id,strategy,answer,sources,prompt_tokens,completion_tokens
+Q001,K0,"I'm sorry, but I do not have information on installing the e2e Claude Code plugin. You may want to check the official documentation or the plugin's repository for installation instructions.",,60,36
+Q002,K0,"After a first local visual comparison run writes a new baseline image and fails, the developer should review the differences between the new baseline image and the previous one. If the changes are intentional and acceptable, the developer should update the baseline image to the new one, effectively establishing it as the new reference for subsequent runs. This typically involves replacing the old baseline image with the new one in the designated baseline directory or using a command provided by the e2e testing framework to approve the new baseline. If the changes are not acceptable, the developer should investigate and fix the underlying issues before re-running the visual comparison tests.",,76,121
+Q003,K0,"I'm sorry, but I do not have information regarding specific models that e2e identifies as refusing forced tool choice during agent steps.",,64,26
+Q004,K0,"A custom e2e integration should retrieve its authentication token from a secure location, such as an environment variable or a secure vault, when starting remote iOS or Android test sessions. This ensures that sensitive information is not hard-coded into the test scripts and can be managed securely. Additionally, the token can be obtained through an authentication API if the application requires dynamic token generation. Always ensure that the token is valid and has the necessary permissions for the actions being performed during the test sessions.",,70,96
+Q005,K0,"In e2e testing, configuring agent authentication for local development versus CI environments typically involves different approaches due to the varying security and accessibility requirements.
+
+1. **Local Development:**
+   - For local development, developers can use simpler authentication methods, such as environment variables or local configuration files. This allows for quick setup and testing without the need for complex authentication mechanisms.
+   - Developers might use a local test account with minimal permissions or even bypass authentication entirely for ease of testing.
+   - It's important to ensure that any sensitive information (like API keys or passwords) is not hard-coded in the codebase. Instead, use `.env` files or similar methods to manage these credentials securely.
+
+2. **CI Environments:**
+   - In CI environments, security is paramount, and authentication should be more robust. This often involves using secure secrets management tools or services provided by the CI platform (like GitHub Secrets, GitLab CI/CD variables, etc.) to store sensitive credentials.
+   - The CI pipeline should be configured to inject these secrets into the environment during the build or test process, ensuring that they are not exposed in logs or the codebase.
+   - Additionally, it may be necessary to use service accounts with specific permissions tailored for the CI environment to limit access and enhance security.
+
+In summary, local development can afford to be more lenient with authentication for convenience, while CI environments should prioritize security and use secure methods for managing credentials.",,65,288
+Q006,K0,"To configure an iOS Expo development build in an end-to-end (e2e) testing environment to connect directly to its development server with camera permission already granted, you can follow these steps:
+
+1. **Create a Development Build**: Use the Expo CLI to create a development build of your app. You can do this by running:
+   ```bash
+   eas build --profile development --platform ios
+   ```
+
+2. **Set Up Camera Permissions**: Ensure that your app's `app.json` or `app.config.js` file includes the necessary permissions for camera access. You should add the following under the `ios` key:
+   ```json
+   ""ios"": {
+     ""infoPlist"": {
+       ""NSCameraUsageDescription"": ""This app requires camera access.""
+     }
+   }
+   ```
+
+3. **Grant Camera Permissions**: When running your e2e tests, you can use the `--grant-permissions` flag to automatically grant camera permissions. This can be done in your testing setup or configuration. For example, if you are using a testing framework like Detox, you can specify this in your configuration.
+
+4. **Connect to Development Server**: Ensure that your development build is configured to connect to the development server. You can set the `expo` configuration in your `app.json` or `app.config.js` to point to your development server URL:
+   ```json
+   ""expo"": {
+     ""host"": ""tunnel"", // or ""lan"" depending on your setup
+     ""packagerOpts"": {
+       ""dev"": true,
+       ""minify"": false
+     }
+   }
+   ```
+
+5. **Run Your Tests**: Finally, run your e2e tests using your preferred testing framework, ensuring that the app is launched with the correct configuration to connect to the development server and with camera permissions granted.
+
+By following these steps, you should be able to configure your iOS Expo development build for e2e testing with camera permissions already granted and connected to the development server.",,75,415
+Q007,K0,"In the e2e testing framework, developers can explore an app while already signed in and still capture screenshots by using a feature that allows them to maintain the session state. This can typically be achieved by:
+
+1. **Using a Persistent Session**: Ensure that the app maintains a persistent session for the user. This way, developers can sign in once and continue to explore the app without needing to sign in again.
+
+2. **Utilizing the Testing Environment**: Developers can set up a testing environment where they can log in and then use tools or commands to capture screenshots without logging out. This often involves using specific commands or flags in the testing framework that allow for screenshot capture while the session is active.
+
+3. **Implementing a Debug Mode**: Some frameworks provide a debug mode that allows developers to interact with the app freely while capturing screenshots or logs. This mode can be enabled to facilitate exploration without losing the session.
+
+4. **Using Automation Scripts**: Developers can write automation scripts that handle the login process and then proceed to navigate through the app, capturing screenshots at various points without needing to manually sign in each time.
+
+By following these strategies, developers can effectively explore the app while signed in and capture necessary screenshots for testing or documentation purposes.",,66,250
+Q008,K0,"I'm sorry, but I do not have specific information about how e2e's decision-model executor selects a text field and determines what to enter into it. You may want to consult the official documentation or resources related to the e2e testing framework for detailed insights on this functionality.",,69,56
+Q009,K0,"Yes, e2e tests can run using the built-in maestro job type in EAS Workflows.",,67,21
+Q010,K0,"I'm sorry, but I do not have specific information about the exact log messages generated by the e2e testing framework when an EAS Simulators session has been queued for two minutes. You may want to check the official documentation or the source code for the most accurate details regarding log messages.",,69,58
+Q011,K0,The time limit for sending telemetry events when an e2e command finishes is 30 seconds.,,65,19
+Q012,K0,I do not have specific information about the preinstalled Android emulator profiles on the Ubuntu image of the CI service. You may need to refer to the official documentation or resources related to the CI service for accurate details on the emulator profiles available.,,72,47
+Q013,K0,"I'm sorry, but I do not have specific information about the device configuration options and defaults provided by e2e's Limrun integration. You may want to consult the official documentation or resources related to e2e and Limrun for detailed information on this topic.",,64,52
+Q014,K0,"Yes, a failed `mutates: true` project tool call still consumes the agent step's action budget. In the e2e testing framework, any action taken by the agent, regardless of whether it succeeds or fails, will count against the action budget allocated for that step.",,67,56
+Q015,K0,"Developers execute a script before a web page starts in an end-to-end (e2e) test for several reasons:
+
+1. **Setup Environment**: To prepare the testing environment by setting up necessary configurations, initializing variables, or mocking services that the application will interact with.
+
+2. **Preload Data**: To preload any required data or state that the application needs to function correctly during the test. This can include populating databases or setting up API responses.
+
+3. **Control Timing**: To control the timing of the test execution, ensuring that certain scripts run before the application is fully loaded, which can help in testing specific scenarios or behaviors.
+
+4. **Performance Monitoring**: To start performance monitoring tools or logging mechanisms that can capture metrics from the very beginning of the page load.
+
+5. **Prevent Flaky Tests**: To reduce the chances of flaky tests by ensuring that the application is in a known state before the test begins, which can lead to more reliable and consistent test results.
+
+6. **Custom Assertions**: To define custom assertions or behaviors that need to be in place before the main application logic is executed.
+
+By executing a script before the web page starts, developers can create a controlled and predictable testing environment, leading to more effective and accurate e2e tests.",,66,260
+Q016,K0,"In the e2e testing framework, after a failed test is recorded on video, it typically provides a link or a path in the test output or logs that directs developers to the location of the recording. This information is usually displayed in the console output or in the test report, indicating where the video file can be found, often including the file name and the directory path. Developers can then navigate to that location to review the video of the failed test.",,70,91
+Q017,K0,"When migrating existing `cy.task` or `cy.exec` operations that access files or a database in Cypress, you can replace them with Node.js facilities such as:
+
+1. **File System (fs) Module**: You can use the built-in `fs` module in Node.js to read from and write to files. This allows you to perform file operations directly in your tasks.
+
+2. **Path Module**: The `path` module can be used to handle and transform file paths, making it easier to work with file locations in a cross-platform manner.
+
+3. **Database Client Libraries**: For database operations, you can use appropriate Node.js database client libraries (like `mysql`, `pg` for PostgreSQL, `mongoose` for MongoDB, etc.) to connect to and interact with your database directly from your tasks.
+
+By utilizing these Node.js facilities, you can effectively manage file and database operations within your Cypress tests without relying on `cy.task` or `cy.exec`.",,72,199
+Q018,K0,"In the context of Playwright, certain locator-composition methods are unsupported in end-to-end (e2e) testing. Specifically, the following methods are not supported:
+
+1. **`locator.locator()`** - This method is used to create a new locator based on an existing one, but it is not supported in e2e testing.
+2. **`locator.first()`** - This method returns the first element matching the locator, which is also unsupported in e2e testing.
+3. **`locator.last()`** - Similar to `first()`, this method returns the last element matching the locator and is unsupported.
+4. **`locator.nth(index)`** - This method allows you to select the nth element from a collection of elements, but it is not supported in e2e testing.
+
+For alternatives to handle nested selectors in e2e testing, you can use the following approaches:
+
+- **Chaining Locators**: Instead of using the unsupported methods, you can chain locators directly. For example, if you want to select a nested element, you can do so by combining selectors in a single locator call:
+  ```javascript
+  const nestedElement = page.locator('parent-selector child-selector');
+  ```
+
+- **Using `locator.locator()` in a different context**: If you need to work with nested elements, you can still use `locator()` in a way that doesn't rely on the unsupported methods. For example:
+  ```javascript
+  const parent = page.locator('parent-selector');
+  const child = parent.locator('child-selector');
+  ```
+
+These alternatives allow you to effectively work with nested selectors while adhering to the limitations of the e2e testing framework.",,70,347
+Q019,K0,"The e2e testing framework restricts `browser.evaluate` to JSON input and output values primarily for security and performance reasons. By limiting the data types to JSON, it ensures that the data being passed between the test code and the browser context is simple and serializable. This restriction helps prevent potential security vulnerabilities that could arise from executing arbitrary JavaScript code or handling complex objects that may not serialize correctly.
+
+Additionally, using JSON simplifies the communication between the test runner and the browser, making it easier to manage and debug the data being exchanged. It also enhances performance by reducing the overhead associated with serializing and deserializing complex data structures. Overall, this design choice promotes a safer and more efficient testing environment.",,63,141
+Q020,K0,"I'm sorry, but I do not have specific information on the migration of Maestro text taps and visibility-conditional flows to the e2e testing framework, including details on how calls and text-matching behavior change. You may want to consult the official documentation or resources related to the e2e framework for the most accurate and detailed information.",,75,67
+Q021,K0,"When developers need to enter text into an autocomplete that relies on keyboard events, they should simulate the keyboard events that correspond to the user's input. This typically involves sending keydown, keyup, and input events to the autocomplete input field to ensure that the component behaves as expected.
+
+If no editable field has focus, a custom e2e engine must ensure that it first focuses on the appropriate input field before simulating the keyboard events. This can usually be done by programmatically setting focus to the input element or by using a method provided by the e2e framework to focus on the desired element. After focusing, the engine can then proceed to send the necessary keyboard events to enter text into the autocomplete.",,79,140
+Q022,K0,"When `locator.nth()` receives a negative or non-integer index, e2e throws an error indicating that the index must be a non-negative integer. The specific error message may vary, but it generally states that the index is invalid.",,70,49
+Q023,K0,"In the e2e testing framework, a failure can be reported in the `beforeEach` phase even if no `beforeEach` hook has executed due to several reasons:
+
+1. **Global Setup Issues**: If there are global setup processes or configurations that run before any `beforeEach` hooks, failures in these processes can lead to errors being reported during the `beforeEach` phase.
+
+2. **Test Suite Initialization**: If there are issues with the test suite initialization, such as problems with loading dependencies or setting up the testing environment, these can cause failures before any specific `beforeEach` hooks are executed.
+
+3. **Asynchronous Operations**: If there are asynchronous operations that are expected to complete before the `beforeEach` hooks run, and they fail, this can also lead to a failure being reported in the `beforeEach` phase.
+
+4. **Errors in Test Definitions**: If there are syntax errors or other issues in the test definitions themselves, these can cause failures that are reported before any hooks are executed.
+
+In summary, failures can occur in the `beforeEach` phase due to issues that arise before the execution of the hooks themselves, often related to setup or initialization processes.",,68,243
+Q024,K0,"The mechanism that gives e2e role queries consistent meaning across browser and device engines is the use of the Accessibility Tree. This tree represents the structure of the user interface in a way that is consistent across different platforms and browsers, allowing e2e tests to reliably query elements based on their roles, states, and properties. By relying on the Accessibility Tree, e2e testing frameworks can ensure that role queries behave consistently, regardless of the underlying implementation differences in various browsers and devices.",,64,96
+Q025,K0,The size limit that applies to an `agent.act` instruction after Unicode normalization is 4096 bytes.,,63,21
+Q026,K0,"In the context of the e2e testing framework, `expect(locator).toBeVisible()` and `locator.isVisible()` behave differently when dealing with elements that may appear after a delay.
+
+1. **`expect(locator).toBeVisible()`**: This is an assertion that waits for the element to become visible. If the element is currently absent or hidden, this method will retry for a certain timeout period until the element becomes visible. If the element does not become visible within the timeout, the assertion will fail, and an error will be thrown.
+
+2. **`locator.isVisible()`**: This method checks the visibility of the element immediately at the time it is called. If the element is currently absent or hidden, it will return `false` right away without waiting for any delay. It does not have built-in retry logic or timeout handling.
+
+In summary, `expect(locator).toBeVisible()` is used for assertions and includes waiting logic, while `locator.isVisible()` provides an immediate check without waiting.",,83,205
+Q027,K0,"In the e2e testing framework, the `toHaveScreenshot()` matcher is used to compare the current screenshot of a component or page against a baseline screenshot. Here's how it handles a baseline written earlier in the same run, with and without the `--update-snapshots` flag, including negated assertions:
+
+1. **Without `--update-snapshots`:**
+   - If a baseline screenshot has been written earlier in the same test run, `toHaveScreenshot()` will compare the current screenshot against that baseline.
+   - If the current screenshot matches the baseline, the assertion will pass.
+   - If the current screenshot does not match the baseline, the assertion will fail, and an error will be reported, indicating the differences between the two screenshots.
+
+2. **With `--update-snapshots`:**
+   - When the `--update-snapshots` flag is used, `toHaveScreenshot()` will overwrite the existing baseline with the current screenshot.
+   - This means that the next time the test runs, the current screenshot will be treated as the new baseline for future comparisons.
+
+3. **Negated Assertions:**
+   - For negated assertions (using `.not.toHaveScreenshot()`), the behavior is similar:
+     - Without `--update-snapshots`, if the current screenshot matches the baseline, the negated assertion will fail.
+     - If the current screenshot does not match the baseline, the negated assertion will pass.
+     - With `--update-snapshots`, if the current screenshot matches the baseline, it will still overwrite the baseline, but the negated assertion will still behave as described above.
+
+In summary, `toHaveScreenshot()` compares the current screenshot to the baseline, updates the baseline if the `--update-snapshots` flag is present, and handles negated assertions based on whether the current screenshot matches the baseline.",,80,376
+Q028,K0,"The e2e integration for coding agents returns the following numeric process statuses for the specified scenarios:
+
+- **Client disconnects**: Status code `1`
+- **Unhandled error occurs**: Status code `2`
+- **Launch arguments are invalid**: Status code `3`
+- **Startup fails**: Status code `4`
+
+These statuses help in identifying the specific reason for the failure in the e2e testing framework.",,84,86
+Q029,K0,"During an interactive `e2e run --watch` session, the following shortcuts can be used:
+
+- **Rerun unsuccessful tests**: Press `r`.
+- **Refresh screenshot baselines**: Press `u`.
+- **Filter execution by file or test title**: Press `f`.
+
+These shortcuts help streamline the testing process during an interactive session.",,82,72
+Q030,K0,"In the e2e testing framework, a `Secret` handle is rejected when it reaches a JSON sink because exposing sensitive information in a JSON format can lead to security vulnerabilities. The framework is designed to prevent the accidental leakage of secrets, such as passwords or API keys, which could be exploited if they are logged or displayed in an unprotected manner.
+
+The specific error produced when a `Secret` handle is rejected at a JSON sink is typically a security-related error indicating that the operation is not allowed due to the sensitive nature of the data. However, the exact wording of the error message may vary depending on the implementation and version of the e2e framework. If you need the precise error message, I would recommend checking the official documentation or the source code of the e2e framework for the most accurate information.",,71,163
+Q031,K0,"The `@e2e-dev/github` package uses the following GitHub Actions environment variables to identify a pull request, update its own comment on reruns, and construct artifact links:
+
+1. `GITHUB_REF` - This variable is used to identify the branch or tag ref that triggered the workflow.
+2. `GITHUB_SHA` - This variable contains the commit SHA that triggered the workflow.
+3. `GITHUB_RUN_ID` - This variable is used to uniquely identify the workflow run.
+4. `GITHUB_RUN_NUMBER` - This variable provides a unique number for each run of a workflow.
+
+These variables help in managing comments and links related to pull requests and workflow runs in GitHub Actions.",,83,142
+Q032,K0,"In the e2e testing framework, under `on-all-retries`, trace pages and videos differ in what they preserve during test execution. 
+
+- **Trace Pages**: When a test is retried, trace pages are preserved for all attempts, meaning that you will have access to the trace data from each retry. This allows you to analyze the execution flow and debug issues more effectively.
+
+- **Videos**: In contrast, videos are only preserved for the final attempt of the test. If a test is retried multiple times, only the video from the last execution will be saved. This is useful for keeping storage usage manageable while still allowing you to review the final outcome of the test.
+
+If a test is never retried, the behavior is straightforward: the trace pages will be preserved for that single execution, and a video will also be saved for that execution. Thus, you will have both the trace and the video available for analysis without any additional data from retries.",,81,195
+Q033,K0,"I'm sorry, but I do not have information on configuring observation-size and model-input budgets for named agents in a multi-worker run, nor how the run report represents these budgets. You may want to consult the official documentation or resources specific to the e2e testing framework for detailed guidance on this topic.",,77,60
+Q034,K0,"A live e2e `ModelInstance` typically includes additional runtime information and state that reflects its current status and behavior in the system, whereas an object containing only `specificationVersion`, `provider`, and `modelId` is more of a static representation that defines the model's structure and identity without any context about its operational state. The live `ModelInstance` may include properties such as its current configuration, status, and any dynamic data that is relevant to its execution in the e2e testing environment.",,78,102
+Q035,K0,"To prevent Git from tracking the run artifacts written to a custom directory in your e2e testing framework, you should add the custom directory to your `.gitignore` file. This will ensure that any files or directories specified in the `.gitignore` are ignored by Git and not included in version control.",,71,61
+Q036,K0,"No, multiple e2e workers should not rely on sharing a single constructed instance of a custom store for saved agent actions. Sharing a single instance can lead to race conditions and inconsistent state, as multiple workers may attempt to read from or write to the store simultaneously. It is generally recommended to use separate instances for each worker to ensure isolation and avoid potential conflicts.",,70,72
+Q037,K0,"The design choice that allows a target's `app` fields to use values from `process.env` directly is the use of environment variable interpolation. This feature enables the configuration to reference environment variables directly within the configuration files, allowing for dynamic values based on the environment in which the application is running. This is commonly implemented in various frameworks and tools to facilitate easier configuration management and to avoid hardcoding sensitive information.",,69,81
+Q038,K0,"In the context of the e2e testing framework, when a worker terminates unexpectedly during test-file execution, the `WORKER_EXIT` and `WORKER_CRASH` events indicate different scenarios:
+
+- **WORKER_EXIT**: This event occurs when a worker process exits normally. This could happen if the worker completes its tasks and shuts down as expected. In this case, the other test results are typically unaffected, and the remaining workers continue to execute their assigned tests.
+
+- **WORKER_CRASH**: This event indicates that a worker process has crashed unexpectedly due to an error or failure. When a worker crashes, it may lead to incomplete test results for the tests that were being executed by that worker. The framework may handle this situation by marking the tests associated with the crashed worker as failed or skipped, depending on the specific implementation and error handling mechanisms in place.
+
+In summary, `WORKER_EXIT` signifies a normal termination, while `WORKER_CRASH` indicates an unexpected failure, which can impact the overall test results.",,84,208
+Q039,K0,"In the e2e testing framework, you can generate a key-repeat event using `browser.keyboard.down()` by calling the method multiple times in quick succession. This simulates the effect of holding down a key, which triggers the key-repeat behavior in the browser.
+
+Here’s an example of how you might implement this:
+
+```javascript
+// Press down the key
+await browser.keyboard.down('KeyA');
+
+// Optionally, you can wait for a short duration to simulate holding the key down
+await browser.pause(100); // Adjust the duration as needed
+
+// Release the key
+await browser.keyboard.up('KeyA');
+```
+
+If you want to simulate a longer key press that results in repeated events, you can loop the `down` call with a delay:
+
+```javascript
+for (let i = 0; i < 5; i++) { // Adjust the number of repetitions as needed
+    await browser.keyboard.down('KeyA');
+    await browser.pause(100); // Adjust the duration between repeats
+}
+
+// Finally, release the key
+await browser.keyboard.up('KeyA');
+```
+
+This approach effectively simulates the key being held down, resulting in key-repeat events being generated as expected.",,65,241
+Q040,K0,I do not have the specific information regarding the outbound destination that `smol()` uses for its Playwright image or the destination category that `e2e init` contacts when installing dependencies. You may want to consult the official documentation or resources related to the e2e testing framework for accurate details.,,79,60
+Q041,K0,"In an end-to-end (e2e) browser test, when preparing for a native JavaScript dialog (such as an alert, confirm, or prompt), you typically need to set up a custom handler to manage the dialog's behavior. This can be done using the testing framework's built-in capabilities to intercept and respond to these dialogs.
+
+If your custom handler neither accepts (e.g., clicks ""OK"") nor dismisses (e.g., clicks ""Cancel"") the dialog, the dialog will remain open and block further interactions with the page. This can lead to a situation where the test hangs indefinitely, as the script will be waiting for the dialog to be resolved before proceeding. Therefore, it's crucial to ensure that your custom handler explicitly handles the dialog by either accepting or dismissing it to allow the test to continue executing.
+
+In summary, always ensure that your custom handler for native JavaScript dialogs is designed to either accept or dismiss the dialog to avoid blocking the test execution.",,79,195
+Q042,K0,"In the context of mobile testing with the e2e testing framework, calling `device.setPermission()` before `app.open()` is crucial because it ensures that the application has the necessary permissions granted before it starts running. This is particularly important for apps that require specific permissions (like camera access, location services, etc.) to function correctly. If the permissions are not set beforehand, the app may fail to operate as expected, leading to test failures or inaccurate results.
+
+Configuring `app.permissions` affects subsequent app restarts and state resets by defining the permissions that the app should have when it is launched. When you set `app.permissions`, it ensures that these permissions are granted every time the app is opened during the test session. This means that even if the app is restarted or its state is reset, the specified permissions will still be applied, allowing for consistent testing conditions. This is particularly useful for tests that require a clean state or when testing different scenarios that depend on specific permissions being granted.",,82,198
+Q043,K0,"When an `agent-device` command times out, it typically indicates that the command did not complete within the expected time frame. This timeout can lead to several consequences:
+
+1. **Error Handling**: The test framework may log an error or throw an exception, indicating that the command failed due to a timeout. This can help in diagnosing issues with the command or the device being tested.
+
+2. **Test Failure**: The current test attempt may be marked as failed due to the timeout. This means that the results of that test will not be considered successful.
+
+3. **Impact on Subsequent Tests**: Depending on the configuration of the testing framework, a timeout may affect subsequent test attempts. For example:
+   - If the framework is set to retry failed tests, it may attempt to run the test again after a timeout.
+   - If the timeout indicates a persistent issue with the device or command, subsequent tests may also fail until the underlying problem is resolved.
+
+4. **Resource Cleanup**: The framework may perform cleanup actions to reset the state of the device or environment before attempting the next test. This can help ensure that the next test runs in a clean state.
+
+Overall, a timeout in an `agent-device` command can lead to test failures and may require investigation to determine the cause of the timeout before proceeding with further tests.",,70,268
+Q044,K0,"In the context of the e2e testing framework, only two specific failure codes are allowed to be retryable to maintain consistency and reliability in test execution. This restriction ensures that only known and expected transient errors, which are likely to succeed upon retry, are retried. Allowing only specific codes helps to avoid unnecessary retries for failures that are not transient or that may indicate a more serious underlying issue.
+
+When a different failure code claims retryability, it typically results in the test framework treating that code as a non-retryable failure. This means that the framework will not attempt to rerun the test for that failure, potentially leading to a premature test failure without the opportunity to resolve transient issues that could have been fixed by a retry. This design choice helps to streamline the testing process and ensures that retries are only attempted for failures that have a reasonable chance of succeeding on subsequent attempts.",,72,176
+Q045,K0,"In the context of the e2e testing framework, both the `actions` and `location` capabilities depend on `observation` because `observation` serves as the foundational mechanism for monitoring and capturing the state of the application under test. 
+
+1. **Actions**: When performing actions in an e2e test, it is crucial to observe the effects of those actions on the application. This means that after an action is executed (like clicking a button or submitting a form), the framework needs to observe the resulting changes in the application state to verify that the action had the intended effect.
+
+2. **Location**: Similarly, when testing navigation or changes in the application's URL or state, the framework must observe the current location to ensure that it matches the expected outcome after an action is performed. This observation allows the framework to confirm that the application navigated correctly or that the expected content is displayed.
+
+In summary, `observation` is essential for both `actions` and `location` capabilities because it provides the necessary feedback loop to validate that the interactions with the application are functioning as intended.",,67,221
+Q046,K0,"The runner imposes no timeout on the `prepare()` hook during provisioning to ensure that the setup process can complete without being prematurely interrupted. This is particularly important because provisioning may involve operations that can take an indeterminate amount of time, such as setting up environments, initializing resources, or waiting for external services to become available. By not imposing a timeout, the runner allows these necessary preparations to finish successfully, ensuring that the tests can run in a properly configured environment.",,64,92
+Q047,K0,"In the context of the e2e testing framework, the app information passed to `prepare()` and `init()` can differ between web and device targets primarily in terms of the configuration and parameters that are relevant to each platform.
+
+For web targets, the `prepare()` and `init()` methods typically receive information related to the web application, such as the URL to be tested, browser configurations, and any specific web-related settings. This information is focused on how to launch and interact with the web application in a browser environment.
+
+On the other hand, for device targets (like mobile applications), the app information passed to `prepare()` and `init()` includes details specific to the mobile environment, such as the app package name, device type, and any necessary configurations for the mobile operating system (iOS or Android). This may also include device-specific capabilities and settings that are required for the app to function correctly on a mobile device.
+
+Regarding device launch arguments and permissions during warm-up, these are typically handled by the testing framework to ensure that the app is in the correct state before tests are executed. During the warm-up phase, the framework may apply any specified launch arguments to configure the app's behavior and request necessary permissions that the app needs to operate. This ensures that the app is fully prepared and has the required permissions granted before the actual testing begins, allowing for a smoother testing experience.
+
+In summary, the key differences in app information for web and device targets relate to the specific configurations needed for each platform, while device launch arguments and permissions are managed during warm-up to ensure the app is ready for testing.",,82,320
+Q048,K0,"I'm sorry, but I do not have specific information about example projects for a Chromium test in the context of the e2e testing framework or how to run them without an AI Gateway API key. You may want to refer to the official documentation or community resources for detailed guidance on this topic.",,82,58

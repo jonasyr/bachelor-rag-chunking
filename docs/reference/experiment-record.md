@@ -176,34 +176,47 @@ Abweichungen vom Ablauf:
 ## Explorativer Stresstest
 
 Explorativ, nicht vorregistriert ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)); Ablauf:
-[Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest). Noch nicht gelaufen (Stand
-29.11.2026); die Zeilen werden je Schritt aus `data/explore/preflight.json` und den `runs.jsonl` der Sets gefüllt.
+[Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest). Gelaufen in der Nacht zum
+30.11.2026 auf `run/hauptlauf`; die Werte stammen aus `data/explore/preflight.json` und den `runs.jsonl` der Sets.
 
 | Feld | Wert |
 |---|---|
-| Freigabe durch Jonas | |
-| Vorabprüfung | Datum, Commit; `luna_changed`, `judge_changed`, `rerate_main_k5`; schwaches Modell (Erstellzeit); Schätzung roh und mit Aufschlag (USD) |
-| Bedingungen | Liste aus `preflight.json` (`conditions`) |
-| Sets angelegt | Datum, Commit |
+| Freigabe durch Jonas | 30.11.2026, nach der Vorabprüfung |
+| Vorabprüfung | 30.11.2026 00:23 MEZ, Commit `99ff22c`; `luna_changed` false, `judge_changed` false, `rerate_main_k5` false; schwaches Modell `gpt-4o-mini-2024-07-18` (Erstellzeit 16.07.2024 23:31:57 UTC); Schätzung 21,99 USD roh, 27,49 USD mit Aufschlag |
+| Bedingungen | `luna-k1`, `luna-k3`, `mini-k1`, `mini-k3`, `mini-k5`; keine weggelassen |
+| Sets angelegt | 30.11.2026, Commit `8987531` |
 | Budget | `config.STRESS_BUDGET_USD` = 30 USD, Aufschlag `config.STRESS_COST_MARGIN` = 1,25 |
 
-Je Bedingung (Generierung entfällt bei `main-k5`):
+Je Bedingung 144 Antworten (48 Fragen × C1–C3), Bewertung durch `gpt-6-sol` (Erstellzeit 14.09.2026 17:12:17 UTC),
+alle Schritte am 30.11.2026. `gpt-6-luna` (Erstellzeit 14.09.2026 17:15:02 UTC) meldet keinen Fingerprint;
+`gpt-4o-mini` meldet 28 verschiedene je Lauf (erlaubt für das schwache Modell, ADR 0052). Kein Abbruch, kein
+HTTP-Fehler; `luna-k1` lief in zwei Sitzungen (Neustart aus dem Journal, siehe unten). Tokens: Eingabe / Ausgabe.
 
-| Bedingung | Generierung (Datum, Modell, Erstellzeit, Tokens, USD, Fingerprints, Commit) | Bewertung C1–C3 und K0 (Datum, Tokens, USD, Commit) | RAGAS (Datum, Metriken, NaN, USD, Commit) |
+| Bedingung | Generierung (Tokens, USD, Commit) | Bewertung C1–C3 und K0 (Tokens, USD, Commit) | RAGAS (Metriken, NaN, USD, Commit) |
 |---|---|---|---|
-| `luna-k1` | | | |
-| `luna-k3` | | | |
-| `mini-k1` | | | |
-| `mini-k3` | | | |
-| `mini-k5` (mit K0) | | | |
-| `luna-k5` / `main-k5` (nur bei Modellwechsel) | | | |
+| `luna-k1` | 78.802 / 9.431; 0,013; `0a11888` | 172.076 / 13.385; 0,478; `db2940b` | alle vier, 0 NaN; 2,930; `ccc4aa6` |
+| `luna-k3` | 212.272 / 12.072; 0,027; `ca0117c` | 308.219 / 13.415; 0,751; `ca0117c` | alle vier, 0 NaN; 4,741; `ca0117c` |
+| `mini-k1` | 78.946 / 13.373; 0,020; `21dcf02` | 176.450 / 14.166; 0,495; `21dcf02` | Faithfulness, Response Relevancy; 0 NaN; 1,567; `21dcf02` |
+| `mini-k3` | 212.416 / 15.945; 0,041; `e21b299` | 312.524 / 13.992; 0,765; `e21b299` | Faithfulness, Response Relevancy; 0 NaN; 1,975; `e21b299` |
+| `mini-k5` (mit K0) | 348.746 / 23.166 (davon K0 3.464 / 6.847); 0,066; `fcd3679` | C1–C3 445.782 / 13.930, 1,031; K0 37.203 / 4.485, 0,119; `fcd3679` | Faithfulness, Response Relevancy; 0 NaN; 2,265; `fcd3679` |
+| `luna-k5` / `main-k5` | entfällt (kein Modellwechsel) | entfällt | entfällt |
+
+Bei `mini-*` sind die Spalten Context Precision und Context Recall leer, wie vorgesehen: der Kontext ist dort derselbe
+wie bei `luna-*` (ADR 0052).
 
 | Feld | Wert |
 |---|---|
-| Ausgaben gesamt | Summe der `cost_usd` aller Einträge (USD), gegen das Budget |
-| Auswertung | Datum, Commit (`explore.py --mode analyse`); Hinweise aus `explore.json` (`stress.notes`) |
+| Ausgaben gesamt | 17,28 USD (Generierung 0,17, Bewertung 3,64, RAGAS 13,48), unter dem Budget von 30 USD und unter der Schätzung |
+| Auswertung | 30.11.2026, Commit `e04d177` (`explore.py --mode analyse`); `stress.notes` leer |
 
-Abweichungen vom Ablauf: keine bisher.
+Abweichungen vom Ablauf:
+
+- Der Lauf lief zuerst als Hintergrundprozess der Sitzung und brach mit ihr ab; neu gestartet als eigener
+  systemd-Dienst, `luna-k1` setzte aus dem Journal fort (zweite Sitzung, keine doppelten Aufrufe).
+- Ab RAGAS `luna-k1` scheiterten die Commits nach jedem Schritt am Pre-Commit-Hook `check-added-large-files`
+  (RAGAS-Journale 5,5 und 9 MB). Die Schritte liefen weiter, die Dateien blieben unverändert im Arbeitsbaum; committet
+  nach PR #78 (Ausnahme für die Journale) je Bedingung am 30.11.2026 (`ccc4aa6` bis `e04d177`). Die Hashes in den
+  `runs.jsonl` decken die Dateien.
 
 ## Pilot e2e (19./20.10.2026)
 
