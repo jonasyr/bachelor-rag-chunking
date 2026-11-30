@@ -28,6 +28,7 @@ robustness folder; while it is over budget every paid step refuses (`require_run
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import shutil
@@ -36,12 +37,16 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import openai
 
 import explore_sets
+import generate
+import llm_client
 import prompt
+import run_log
 import tokens
 from atomic_csv import write_csv
 from config import (
@@ -59,6 +64,7 @@ from config import (
     EXPLORE_DIR,
     GENERATED_ANSWERS_CONTROL_FILE,
     GENERATED_ANSWERS_FILE,
+    GENERATION_JOURNAL_FILE,
     GENERATION_RUNS_FILE,
     GROUND_TRUTH_FILE,
     JUDGE2_MODEL,
@@ -94,12 +100,20 @@ from config import (
     TOP_K,
 )
 from embed import load_jsonl
+from embedding_client import _openai_client
 from explore_retrieval import Rankings, load_wanted, rankings
 from explore_sets import _at
 from generate import ANSWERS_HEADER, created_iso
 from relevance import is_relevant
 from retrieve import HEADER, QUESTIONS_HEADER, QUESTIONS_REQUIRED, read_rows
-from run_log import append_record, append_step_run, latest_run, require_run, sha256_of
+from run_log import (
+    append_record,
+    append_step_run,
+    generation_settings,
+    latest_run,
+    require_run,
+    sha256_of,
+)
 from vector_index import exact_top_k
 
 LABEL = "explorativ"
@@ -918,3 +932,252 @@ def prepare_run(name: str, root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> 
         shutil.rmtree(tmp, ignore_errors=True)
         raise
     return set_dir
+
+
+# ---------------------------------------------------------------------------
+# Paid steps: the guards every one of them runs
+# ---------------------------------------------------------------------------
+
+
+class GuardedClient:
+    """The OpenAI client of a paid step with `before_call` run before every paid request (chat
+    and embeddings); the free model lookups pass through. `after_embed` sees every embedding
+    response (the embedding check journals its usage)."""
+
+    def __init__(
+        self,
+        client,
+        before_call: Callable[[], None],
+        after_embed: Callable[[object], None] | None = None,
+    ) -> None:
+        self._client = client
+        self._before = before_call
+        self._after_embed = after_embed
+        self.models = client.models
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._chat))
+        self.embeddings = SimpleNamespace(create=self._embed)
+
+    def _chat(self, **request):
+        self._before()
+        return self._client.chat.completions.create(**request)
+
+    def _embed(self, **request):
+        self._before()
+        response = self._client.embeddings.create(**request)
+        if self._after_embed is not None:
+            self._after_embed(response)
+        return response
+
+
+def _api(client):
+    """The given client, or the real one (reads the API key; only outside tests)."""
+    return client if client is not None else _openai_client()
+
+
+def spend_guard(robust_dir: Path, what: str, per_call_usd: float, calls: int) -> Callable[[], None]:
+    """The budget check a paid step runs before each of its `calls` paid requests: what the
+    robustness runs spent so far (`spent_usd`: the step's own journal included, it is not
+    covered by a record yet) plus the estimate of the requests still to come (this one
+    included, `per_call_usd` each) x STRESS_COST_MARGIN must fit ROBUST_BUDGET_USD. A journal
+    that costs more than estimated thus stops the step before the budget is gone."""
+    made = 0
+
+    def before_call() -> None:
+        nonlocal made
+        left = max(calls - made, 1) * per_call_usd
+        spent = spent_usd(robust_dir)
+        if spent + left * STRESS_COST_MARGIN > ROBUST_BUDGET_USD:
+            raise RuntimeError(
+                f"{what}: nach {made} Aufrufen bisher ausgegeben {spent:.2f} USD (Journal "
+                f"eingeschlossen) plus Rest {left * STRESS_COST_MARGIN:.2f} USD (mit Aufschlag) "
+                f"liegt über dem Budget von {ROBUST_BUDGET_USD:.2f} USD; der Schritt hält an, "
+                "das Journal behält das Bezahlte (ADR 0050, 0053)"
+            )
+        made += 1
+
+    return before_call
+
+
+def _begin_paid_step(name: str, robust_dir: Path) -> dict:
+    """The stored preflight, after the clean-tree check and the preflight's verdict on `name`
+    (`require_runnable`)."""
+    pre = stored_preflight(robust_dir)
+    require_runnable(pre, name)
+    return pre
+
+
+def require_model_state(client, pre: dict, model: str) -> str:
+    """The creation time of `model` now (free lookup); refused unless it is the one the stored
+    preflight `pre` saw and, for a model of the main run (answer model, judge) or of the
+    stress test (weak model), the one their records name. The second judge has no reference
+    but the preflight."""
+    now = _created(client, model)
+    seen = pre.get("created", {}).get(model, {})
+    then = None if model == JUDGE2_MODEL else seen.get("main_run")
+    if now is None or now != seen.get("now") or (model != JUDGE2_MODEL and now != then):
+        raise RuntimeError(
+            f"{model} was created {now}, the preflight of {pre.get('time')} saw "
+            f"{seen.get('now')} (reference {then}): run the robustness preflight again; nothing "
+            "was asked (model-change rule, ADR 0053)"
+        )
+    return now
+
+
+# ---------------------------------------------------------------------------
+# Generation (A1 repeat-gen, B c3tok-luna and c3tok-mini)
+# ---------------------------------------------------------------------------
+
+
+def _set_context(set_dir: Path) -> dict[tuple[str, str], list[str]]:
+    """(question, strategy) -> chunk IDs by rank of the set's retrieved_results.csv."""
+    rows = read_rows(
+        set_dir / RETRIEVED_RESULTS_FILE.name, "retrieval results", HEADER, HEADER, False
+    )
+    out: dict[tuple[str, str], list[tuple[int, str]]] = {}
+    for r in rows:
+        out.setdefault((r["question_id"], r["strategy"]), []).append(
+            (int(r["rank"]), r["chunk_id"])
+        )
+    return {key: [cid for _, cid in sorted(v)] for key, v in out.items()}
+
+
+def generation_estimate(name: str, robust_dir: Path = ROBUST_DIR, root: Path = ROOT) -> float:
+    """USD (no margin) of the answers of run `name` its journal does not hold yet (those are
+    paid and in `spent_usd`): per answer the main prompt with its top-TOP_K context swapped for
+    the set's context (retrieved_results.csv of the set), every completion at LLM_MAX_TOKENS,
+    at the generator's prices."""
+    run = ROBUST_RUNS[name]
+    set_dir = robust_dir / name
+    done = explore_sets.generation_done(set_dir)
+    main = _main_top(root)
+    chunks = _all_chunks(root)
+    answers = read_rows(_at(GENERATED_ANSWERS_FILE, root), "answers", ANSWERS_HEADER, [], False)
+    main_prompt = {(r["question_id"], r["strategy"]): int(r["prompt_tokens"]) for r in answers}
+    prompt_tokens = completion = 0
+    for (q, s), ids in sorted(_set_context(set_dir).items()):
+        if s not in run["strategies"] or (q, s) in done:
+            continue
+        prompt_tokens += main_prompt[(q, s)] + tokens.count(prompt.context(ids, chunks))
+        prompt_tokens -= tokens.count(prompt.context(main[(q, s)], chunks))
+        completion += LLM_MAX_TOKENS
+    return _cost(prompt_tokens, completion, explore_sets.PRICES[run["generator"]])
+
+
+def main_messages_sha256(root: Path = ROOT) -> dict[tuple[str, str], str]:
+    """(question, strategy) -> messages_sha256 of every C1-C3 request of the main generation
+    journal; refused unless the journal's settings (model, reasoning effort, temperature, seed,
+    token limit, prompts) are the pinned ones a repeat sends."""
+    journal = _at(GENERATION_JOURNAL_FILE, root)
+    if not journal.exists():
+        raise RuntimeError(
+            f"{journal.name} of the main run not found ({journal}); a repeat must prove it sends "
+            "exactly the main run's requests (ADR 0053)"
+        )
+    entries = _entries(journal)
+    start = entries[0] if entries else {}
+    want = {**generation_settings(), "prompts_sha256": run_log.prompts_sha256()}
+    keys = ("model", "reasoning_effort", "temperature", "seed", "max_completion_tokens")
+    differ = [k for k in (*keys, "prompts_sha256") if start.get(k) != want[k]]
+    if differ:
+        raise RuntimeError(
+            f"{journal.name} of the main run was asked with other settings ({', '.join(differ)}) "
+            "than a repeat sends; nothing was asked (ADR 0053)"
+        )
+    return {
+        (e["question_id"], e["strategy"]): e["messages_sha256"]
+        for e in entries
+        if e.get("kind") == "item" and e.get("strategy") in STRATEGY_IDS
+    }
+
+
+def _require_context(name: str, set_dir: Path, root: Path) -> dict:
+    """The set's context record (`explore_context` of this run and context, covering its
+    retrieved_results.csv as it is now), refused unless its source is the latest main
+    ranking."""
+    run = ROBUST_RUNS[name]
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    record = require_run(
+        runs, CONTEXT_STEP, EXPERIMENT, [], [set_dir / RETRIEVED_RESULTS_FILE.name]
+    )
+    if (record.get("run"), record.get("context")) != (name, run["context"]):
+        raise RuntimeError(f"{set_dir} holds no {CONTEXT_STEP} record of {name}")
+    main = latest_run(_at(EMBEDDING_RUNS_FILE, root), "retrieve", EXPERIMENT)
+    main_hash = (main or {}).get("outputs_sha256", {}).get(RETRIEVED_RESULTS_FILE.name)
+    if main_hash is None or record.get("source_sha256") != main_hash:
+        raise RuntimeError(
+            f"{set_dir}: its context comes from another main ranking than the latest main "
+            "retrieve run; move the set aside below the robustness folder and prepare it again"
+        )
+    return record
+
+
+def generate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path = ROOT) -> int:
+    """Generate the answers of run `name` (repeat-gen, c3tok-luna, c3tok-mini) into its set;
+    return their number.
+
+    The request of every answer is built by `generate.generate` (system prompt, template,
+    chunks in rank order) from the set's context: repeat-gen the main top TOP_K, refused
+    unless every request equals the main run's journaled one (`main_messages_sha256`);
+    c3tok-* only C3 with its k_q chunks per question. Settings of the generator: the answer
+    model with its pinned effort and seed, or the weak model as the stress test runs it
+    (STRESS_SEED, no reasoning_effort, fingerprints logged, not fatal).
+
+    Guards, in this order, before the first paid call: clean tree, the run is generated (not
+    rated), stored preflight and its verdict, the set and its context record, no earlier
+    generation (a finished set is never overwritten), the main requests (repeat-gen), the
+    budget for the answers the journal does not hold yet, the model's creation time against
+    the preflight and the main run. While running, `spend_guard` checks the budget before every
+    paid request. The run record goes into the set's runs.jsonl, then into the spending
+    ledger (`record_spending`)."""
+    run_log.require_clean_tree()
+    if name not in ROBUST_RUNS:
+        raise ValueError(f"unknown run {name!r}; known: {sorted(ROBUST_RUNS)}")
+    run = ROBUST_RUNS[name]
+    if run["kind"] != "generate":
+        raise ValueError(f"{name} holds the main run's answers; it is rated, never generated")
+    pre = _begin_paid_step(name, robust_dir)
+    set_dir = robust_dir / name
+    if not set_dir.is_dir():
+        raise FileNotFoundError(f"{set_dir} not found: prepare the run first")
+    runs = set_dir / PILOT_RUNS_FILE_NAME
+    if latest_run(runs, "generate", EXPERIMENT) is not None:
+        raise FileExistsError(
+            f"{set_dir} is generated already; a robustness set is never generated again "
+            "(ADR 0050, 0053)"
+        )
+    context = _require_context(name, set_dir, root)
+    expected = main_messages_sha256(root) if run["context"] == ROBUST_CONTEXT_MAIN else None
+    model = run["generator"]
+    settings = explore_sets._condition(model, TOP_K, (), False)
+    pending = generation_estimate(name, robust_dir, root)
+    require_budget(pending, robust_dir, f"{name}: Generierung")
+    calls = len(run["strategies"]) * len(_qids(root)) - len(explore_sets.generation_done(set_dir))
+    require_model_state(_api(client), pre, model)
+    guard = spend_guard(robust_dir, f"{name}: Generierung", pending / max(calls, 1), calls)
+    api = GuardedClient(_api(client), guard)
+    k = context["k"] if run["context"] == ROBUST_CONTEXT_C3TOK else TOP_K
+    count = generate.generate(
+        functools.partial(llm_client.complete, client=api),
+        lambda: llm_client.model_created(api, model=model),
+        results_file=set_dir / RETRIEVED_RESULTS_FILE.name,
+        questions_file=set_dir / QUESTIONS_FILE.name,
+        ground_truth_file=set_dir / GROUND_TRUTH_FILE.name,
+        chunk_files={key: _at(path, root) for key, path in CHUNK_FILES.items()},
+        out_file=set_dir / GENERATED_ANSWERS_FILE.name,
+        control_file=set_dir / GENERATED_ANSWERS_CONTROL_FILE.name,
+        runs_file=runs,
+        retrieval_runs_file=runs,
+        model=model,
+        reasoning_effort=settings["reasoning_effort"],
+        seed=settings["seed"],
+        price=settings["price"],
+        retrieval_step=CONTEXT_STEP,
+        with_control=False,
+        strict_fingerprint=settings["strict_fingerprint"],
+        k=k,
+        extra={"run": name, "context": run["context"], "label": LABEL},
+        strategies=tuple(run["strategies"]),
+        expect_messages_sha256=expected,
+    )
+    record_spending(robust_dir, name, latest_run(runs, "generate", EXPERIMENT))
+    return count
