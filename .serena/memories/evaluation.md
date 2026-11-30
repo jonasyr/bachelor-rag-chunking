@@ -15,3 +15,6 @@ Metrics, rubric, rule-based scoring, K0, RAGAS, second rater, statistics: `docs/
   them with `hybrid.require_summarise`, never a bare `require_run` (docs/reference/data-formats.md#laufprotokoll).
 - RAGAS, second-rater and LLM cross-check steps are one-shot and never overwrite; options: `docs/reference/tooling.md#skripte-und-optionen`;
   test isolation (autouse fixtures): `docs/reference/tooling.md#tests`.
+- Exploratory statistics (TOST equivalence, minimum detectable difference, win/loss, stress-test cells scored by the
+  LLM only): ADR 0052, `docs/reference/evaluation.md`; the confirmatory tests of ADR 0044 stay unchanged and are never
+  re-run with exploratory data.

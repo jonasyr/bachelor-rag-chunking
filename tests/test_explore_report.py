@@ -214,6 +214,8 @@ LAYOUT_KEYWORDS = {
 LAYOUT_CALLS = {"MultipleLocator", "fmt_de", "_de_axis"}
 EXPLORE_SOURCES = [
     "explore.py",
+    "explore_classes.py",
+    "explore_classes_report.py",
     "explore_report.py",
     "explore_retrieval.py",
     "explore_sets.py",

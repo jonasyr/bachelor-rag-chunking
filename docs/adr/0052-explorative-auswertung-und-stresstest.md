@@ -11,7 +11,8 @@ von Claude); ergänzt [ADR 0033](0033-antwortmodell.md) (Ausnahme beim Fingerabd
 [ADR 0047](0047-ragas-als-triangulation.md) (RAGAS-Umfang im Stresstest), [ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md)
 und [ADR 0051](0051-hybride-bewertung.md) (Instrument der explorativen Vergleiche). Entwurf:
 [Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md). Umsetzung des Stresstests:
-[Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests).
+[Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests); Fragegruppen (H3):
+[Nachtrag 30.11.2026](#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse).
 
 ## Kontext
 
@@ -225,6 +226,56 @@ Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-s
   verdecken. Die Heatmap färbt über die Spannweite der Werte, nicht über die Skala 0–2
   (sonst wären die Unterschiede nahe der Decke unsichtbar); die Farbleiste nennt die Spannweite, und jede Zelle trägt
   ihren Wert.
+
+## Nachtrag 30.11.2026: H3 nach Fragetyp und Konstruktionsklasse
+
+Entwurf: [Spec](../superpowers/specs/2026-11-30-h3-question-classes-design.md); Vorschläge von Claude, Umfang (C3 gegen
+C1 und C2, ein globaler Test, Mechanismus als Abbildung und Tabellen, adaptive Strategie, Instrument) entschieden von
+Jonas am 30.11.2026.
+
+**Kontext.** Im Mittel unterscheiden sich die Strategien nicht, je Frage oft in beide Richtungen
+(`explore_winloss`). H3 des [Forschungsdesigns](../explanation/research-design.md) sagt vorab eine Richtung voraus:
+strukturbasiertes Chunking begünstige konzeptuelle, abschnittsübergreifende Fragen, größenbasierte Verfahren genügten
+für eng umgrenzte faktische Fragen. Bisher gab es dazu nur die beschreibende Tabelle `breakdown.tex` des Hauptlaufs.
+Rechnungen ohne API-Kosten zeigten das Muster überwiegend in der vorhergesagten Richtung (am deutlichsten bei
+`conceptual`; einzelne Gruppen und Zellen weichen ab), statistisch aber nicht gesichert; der deutlichste Unterschied
+einer Konstruktionsklasse liegt bei `single` (Frage aus einem Abschnitt), die H3 nicht eigens nennt. Die Länge des
+relevanten Abschnitts allein erklärte nichts.
+
+**Entscheidung.** `explore.py --mode classes` (ohne API) wertet die Differenzen C3 − C1 und C3 − C2 je Fragetyp und
+Konstruktionsklasse aus:
+
+- **Instrument:** die sechs vom Sprachmodell bewerteten Zellen des Stresstests (wie oben, „Messinstrument je
+  Vergleich“); der gemischte Satz des Hauptlaufs nur als Referenzspalte.
+- **Beschreibend je Gruppe** (ADR 0044: Aufteilungen ohne p-Werte): Mittel der Differenz je Zelle, Bootstrap-Intervall
+  in der Hauptzelle (`gpt-6-luna`, k = 5) und im gemischten Satz, Zahl der Zellen, in denen C3 vorn oder hinten liegt.
+- **Ein globaler Test je Gliederung und Vergleich** (vier Tests): Kruskal-Wallis über die Gruppen, Einheit die Frage
+  (Mittel ihrer Differenz über die verfügbaren Zellen, damit die Zellen nicht als unabhängige Beobachtungen zählen),
+  p aus einem Permutationstest (`config.EXPLORE_CLASS_PERMUTATIONS`, Seed `config.EXPLORE_CLASS_SEED`), Effektstärke
+  ε² = H/(n − 1), unkorrigiert und Holm über die vier.
+- **Mechanismus:** Recall@1/3/5 und Tokens der ersten k Chunks je Gruppe (Rangliste des Hauptlaufs) und die fünf
+  Kriterien je Gruppe, gemittelt über die Zellen.
+- **Adaptive Strategie:** je Zelle ein Router, der für jede Frage die Strategie wählt, die bei den anderen Fragen
+  desselben Typs (bzw. derselben Klasse) am besten war (Leave-one-question-out), verglichen mit der besten
+  Einzelstrategie (Bootstrap-Intervall), dazu das Orakel (beste Strategie je Frage) als Grenze.
+- **Richtereffekt:** Auf den 24 von Jonas bewerteten Fragen wird die Differenz der Strategiedifferenzen (Sprachmodell
+  minus Jonas) aus den Werten berechnet und in der Tabelle genannt, weil ein Teil eines C3-Vorsprungs in den Zellen
+  des Sprachmodells vom Richter stammen kann. Die Gültigkeit des Richters je Strategie beziffert die
+  Robustheitsauswertung ([Spec](../superpowers/specs/2026-11-30-explore-robustness-design.md)), einen zweiten Richter
+  prüfen die Robustheitsläufe ([Spec](../superpowers/specs/2026-11-30-explore-robustness-runs-design.md)).
+- **Literatur:** Die Richtung entspricht einem bekannten Zielkonflikt der Granularität (große Einheiten für breite,
+  kleine für eng umgrenzte Fragen; Zhong et al., 2025; Sarthi et al., 2024); Glaubwürdigkeit von Analysen nach
+  Gruppen: Schandelmaier et al. (2020), Brookes et al. (2004: Wechselwirkungen brauchen etwa die vierfache
+  Stichprobe). Die Einträge kommen beim Schreiben in PaperLabs `main.bib`.
+
+**Konsequenzen.** Positiv: Die Fragegruppen des Katalogs ([ADR 0029](0029-fragetypen-und-konstruktionsklassen.md))
+werden für H3 genutzt; das Muster, der Mechanismus und die Unsicherheit stehen nebeneinander. Negativ: Die Auswertung
+nach Gruppen wurde nach Sicht der Daten gerechnet; vorab fest stand nur die Richtung in H3. Mit 6 bis 12 Fragen je
+Gruppe sind nur große Unterschiede nachweisbar, die Zellen teilen dieselben Fragen, und der Router ist optimistisch,
+weil der Fragetyp aus dem Katalog bekannt ist; die beste Einzelstrategie, mit der er verglichen wird, ist
+dagegen auf allen Fragen gewählt, was den Vergleich zugunsten der Einzelstrategie verschiebt. Die Arbeit berichtet H3 daher als „Muster in der vorhergesagten
+Richtung, statistisch nicht belastbar“. Neutral: neue Module `src/explore_classes.py` und
+`src/explore_classes_report.py`; die übrigen Ausgaben bleiben bytegleich.
 
 ## Literatur
 
