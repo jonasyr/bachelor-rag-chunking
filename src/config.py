@@ -856,6 +856,15 @@ C3TOK_MAX_K = max(EXPLORE_KS)
 C3TOK_CONTEXT_FILE_NAME = "c3tok_context.csv"  # per question k_q and both token sums, in the set
 ROBUST_CONTEXT_MAIN = "main-top5"  # context of a generated run: the main top-TOP_K ranking
 ROBUST_CONTEXT_C3TOK = "c3tok"  # context of a generated run: C3 token-matched (k_q chunks)
+# analysis of the runs (explore_runs_report): the main run's LLM-only values under this name; the
+# noise band compares (x, y) = x minus y: judge only, generation and judge, generation only
+ROBUST_MAIN_RUN = "main"
+ROBUST_NOISE_COMPARISONS = (
+    ("repeat-rate", ROBUST_MAIN_RUN),
+    ("repeat-gen", ROBUST_MAIN_RUN),
+    ("repeat-gen", "repeat-rate"),
+)
+ROBUST_EMBED_METRICS = ("recall", "hit", "reciprocal_rank")  # E: the metrics of the spec
 # the runs: "rate" re-rates the main answers, "generate" writes new answers of `strategies` with
 # `generator` (context: main top-TOP_K or C3 token-matched) that `judge` then rates; with_control
 # adds the main K0 answers to the rating
