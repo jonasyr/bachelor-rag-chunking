@@ -612,6 +612,13 @@ STRESS_RAGAS_CONTEXT_METRICS = ("context_precision", "context_recall")
 # reason of an empty cell in a set's ragas_scores.csv for a metric the condition does not measure
 # (stored as "<metric>: <reason>" in nan_reasons, like a NaN the metric gives with its reason)
 STRESS_RAGAS_NOT_MEASURED = "nicht gemessen (ADR 0052)"
+# H3 by question class (ADR 0052, addendum 30.11.2026): exploratory, after seeing the data
+EXPLORE_CLASS_DIMENSIONS = ("type", "difficulty")  # groupings (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_COMPARISONS = (("C3", "C1"), ("C3", "C2"))  # a - b (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_PERMUTATIONS = 10000  # label permutations, global test (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_SEED = 20261130  # seed of the permutations, never tuned (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_RECALL_KS = (1, 3, 5)  # Recall@k, prefixes of the top 5 (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_TOKEN_KS = (1, 5)  # tokens of the first k chunks (ADR 0052, add. 30.11.2026)
 
 # ---------------------------------------------------------------------------
 # Corpus selection probe (D38): a diagnostic run once to choose the corpus, not part of the
