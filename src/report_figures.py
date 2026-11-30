@@ -74,6 +74,8 @@ FIGURE_NAMES = [
     "retrieval.pdf", "answers_distribution.pdf", "heatmap.pdf",
     "scatter_retrieval_answer.pdf", "catalogue_composition.pdf", "chunk_lengths.pdf", "cost.pdf",
 ]  # fmt: skip
+# replaced figures (ADR 0054): removed from an output folder on every run, never left stale
+SUPERSEDED_FIGURES = ["recall.pdf", "mrr.pdf"]
 PDF_METADATA = {"CreationDate": None, "ModDate": None, "Producer": None, "Creator": None}
 STRATEGIES = [*STRATEGY_IDS, K1]
 LABEL_TOTAL = "Gesamtwert (0 bis 2)"
@@ -507,6 +509,8 @@ def _cost(data: AnalysisData, path: Path) -> Path:
 def write_figures(data: AnalysisData, results: dict, out_dir: Path) -> list[Path]:
     _style(results["notes"])
     out_dir.mkdir(parents=True, exist_ok=True)
+    for name in SUPERSEDED_FIGURES:
+        (out_dir / name).unlink(missing_ok=True)
     qids = sorted(data.questions["question_id"])
     paths = [
         _retrieval(data, out_dir / "retrieval.pdf"),

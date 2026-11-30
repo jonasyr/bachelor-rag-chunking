@@ -140,3 +140,17 @@ def test_retrieval_marks_at_the_top_are_drawn_whole(monkeypatch, tmp_path):
     at_top = [a for a in [*ax.lines, *ax.collections] if not a.get_clip_on()]
     assert at_top, "marks at the axis edge must not be clipped"
     assert all(not line.get_clip_on() for line in ax.lines)
+
+
+def test_superseded_figures_are_removed(tmp_path):
+    """recall.pdf and mrr.pdf were replaced by retrieval.pdf (ADR 0054): a rerun into an old
+    output folder removes them, so the thesis can never include a stale figure."""
+    from report_figures import SUPERSEDED_FIGURES
+
+    assert SUPERSEDED_FIGURES == ["recall.pdf", "mrr.pdf"]
+    tmp_path.mkdir(exist_ok=True)
+    for name in SUPERSEDED_FIGURES:
+        (tmp_path / name).write_bytes(b"%PDF old")
+    _run(tmp_path)
+    assert not any((tmp_path / name).exists() for name in SUPERSEDED_FIGURES)
+    assert (tmp_path / "retrieval.pdf").exists()
