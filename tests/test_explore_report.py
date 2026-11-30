@@ -20,6 +20,7 @@ from config import (
     ANALYSIS_CI_LEVEL,
     ANALYSIS_SEED,
     CONTROL_CRITERIA,
+    EXPLORE_BUDGET_RULES,
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
     GENERATION_RUNS_FILE,
@@ -43,6 +44,7 @@ from config import (
 from control_k0 import CONTROL_SCORES_HEADER
 from evaluate_answers import HYBRID_SCORES_HEADER, SCORES_HEADER
 from explore_report import (
+    BUDGET_RULE_LABELS,
     FIGURE_NAMES,
     STRESS_FIGURE_NAMES,
     STRESS_TABLE_NAMES,
@@ -164,6 +166,29 @@ def test_equivalence_table_has_both_score_sets(block, tmp_path):
     text = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8")
     assert "Gemischter Satz" in text and "Nur Sprachmodell" in text
     assert "gleichwertig" in text
+
+
+def test_block_has_both_budget_rules(block):
+    r = block["retrieval"]
+    assert list(r["budget_rules"]) == list(EXPLORE_BUDGET_RULES)
+    # the old keys keep the "whole" values
+    assert r["budget_rules"]["whole"]["means"] == r["budget"]
+    for b in r["budgets"]:
+        whole = r["budget_rules"]["whole"]["friedman"][b]
+        assert {k: whole[k] for k in r["friedman_budget"][b]} == r["friedman_budget"][b]
+        # cutting the last chunk only adds tokens: recall never drops
+        for s in KEYS:
+            assert r["budget_rules"]["truncate"]["means"][s][b] >= r["budget"][s][b]
+    assert set(r["first_over_budget"]) == set(KEYS)
+    assert set(r["first_over_budget"]["C1"]) == set(r["budgets"])
+
+
+def test_budget_table_shows_both_rules(block, tmp_path):
+    write_tables(block, tmp_path)
+    text = (tmp_path / "explore_budget.tex").read_text(encoding="utf-8")
+    for label in BUDGET_RULE_LABELS.values():
+        assert label in text
+    assert "erste Chunk" in text and "über dem Budget" in text
 
 
 def test_figures_written(block, tmp_path):

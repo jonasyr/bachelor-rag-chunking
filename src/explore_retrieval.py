@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from config import (
+    EXPLORE_BUDGET_RULES,
     EXPLORE_KS,
     EXPLORE_TOKEN_BUDGETS,
     JSON_DECIMALS,
@@ -124,13 +125,24 @@ def curves(
     return result
 
 
-def within_budget(chunks: list[dict], budget: int) -> tuple[list[dict], bool]:
+def within_budget(chunks: list[dict], budget: int, rule: str = "whole") -> tuple[list[dict], bool]:
     """Chunks in rank order while the summed length stays <= budget; stop at the first that
-    would exceed it. The flag tells whether such a chunk was reached (False: list exhausted)."""
+    would exceed it. The flag tells whether such a chunk was reached (False: list exhausted).
+
+    ``rule`` (``config.EXPLORE_BUDGET_RULES``): ``"whole"`` drops that chunk; ``"truncate"``
+    appends a copy of it cut to the remaining budget (``end_token = start_token + remaining``,
+    only if something remains), so a first chunk longer than the budget is cut, never dropped.
+    The copy keeps ``text`` (only the token span counts for relevance); the original stays.
+    """
+    if rule not in EXPLORE_BUDGET_RULES:
+        raise ValueError(f"unknown budget rule {rule!r}; expected one of {EXPLORE_BUDGET_RULES}")
     taken, used = [], 0
     for c in chunks:
         n = c["end_token"] - c["start_token"]
         if used + n > budget:
+            remaining = budget - used
+            if rule == "truncate" and remaining > 0:
+                taken.append({**c, "end_token": c["start_token"] + remaining})
             return taken, True
         taken.append(c)
         used += n
@@ -142,8 +154,10 @@ def budget_recall(
     wanted: dict[str, list[dict]],
     budgets: tuple[int, ...],
     total: dict[str, int] | None = None,
+    rule: str = "whole",
 ) -> dict[str, dict[int, list[float]]]:
-    """Strategy -> budget -> per-question recall of the chunks within the token budget.
+    """Strategy -> budget -> per-question recall of the chunks within the token budget
+    (``within_budget`` with ``rule``).
 
     ``total`` (chunks per strategy) guards the ranking depth: a ranking shorter than its
     strategy's chunk count that ends before the budget is exceeded is too shallow and raises.
@@ -154,7 +168,7 @@ def budget_recall(
         for qid in qids:
             chunks = ranked[(qid, s)]
             for b in budgets:
-                top, stopped = within_budget(chunks, b)
+                top, stopped = within_budget(chunks, b, rule)
                 if not stopped and total is not None and len(chunks) < total[s]:
                     raise ValueError(
                         f"{qid}/{s}: ranking depth {len(chunks)} ends below budget {b}"
@@ -162,6 +176,17 @@ def budget_recall(
                 scores = question_scores(top, wanted[qid], max(len(top), 1), RELEVANCE_MIN_OVERLAP)
                 result[s][b].append(scores["recall"])
     return result
+
+
+def first_over_budget(ranked: Rankings, budgets: tuple[int, ...]) -> dict[str, dict[int, int]]:
+    """Strategy -> budget -> number of questions whose rank-1 chunk is longer than the budget
+    (under ``"whole"`` their context is empty)."""
+    qids, keys = _grid(ranked)
+    lengths = {
+        s: [ranked[(q, s)][0]["end_token"] - ranked[(q, s)][0]["start_token"] for q in qids]
+        for s in keys
+    }
+    return {s: {b: sum(n > b for n in lengths[s]) for b in budgets} for s in keys}
 
 
 def _mean(values: list[float]) -> float:
@@ -175,6 +200,21 @@ def _test(values: dict[str, list[float]]) -> dict:
         "p": res.get("p"),
         "n": res["n"],
         "testable": res["testable"],
+    }
+
+
+def budget_block(
+    ranked: Rankings,
+    wanted: dict[str, list[dict]],
+    budgets: tuple[int, ...],
+    total: dict[str, int] | None = None,
+    rule: str = "whole",
+) -> dict:
+    """Means per strategy/budget and Friedman over C1-C3 per budget under one budget rule."""
+    values = budget_recall(ranked, wanted, budgets, total, rule)
+    return {
+        "means": {s: {b: _mean(v) for b, v in per_b.items()} for s, per_b in values.items()},
+        "friedman": {b: _test({s: values[s][b] for s in values}) for b in budgets},
     }
 
 

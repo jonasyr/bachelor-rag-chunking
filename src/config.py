@@ -600,6 +600,10 @@ EXPLORE_OUTPUT_DIR = OUTPUT_DIR / "explore"  # exploratory tables, figures, expl
 EXPLORE_FILE = EXPLORE_OUTPUT_DIR / "explore.json"  # results of src/explore.py (D52)
 EXPLORE_KS = (1, 2, 3, 5, 8, 10, 15, 20)  # k of the retrieval curves; contains TOP_K (D52)
 EXPLORE_TOKEN_BUDGETS = (500, 1000, 2000, 4000)  # context budgets in tokens of src/tokens.py (D52)
+# budget rules: "whole" takes whole chunks only, "truncate" cuts the first chunk that no longer
+# fits to the remaining budget (ADR 0052, add. 30.11.2026); the budget figure shows the fair one
+EXPLORE_BUDGET_RULES = ("whole", "truncate")
+EXPLORE_BUDGET_FIGURE_RULE = "truncate"
 EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chosen post hoc (D52)
 EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
 EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)

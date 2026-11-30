@@ -33,6 +33,8 @@ from config import (  # noqa: E402
     ANALYSIS_SEED,
     CONTROL_CRITERIA,
     CONTROL_STRATEGIES,
+    EXPLORE_BUDGET_FIGURE_RULE,
+    EXPLORE_BUDGET_RULES,
     EXPLORE_CASES,
     EXPLORE_KS,
     EXPLORE_LEVEL_DECIMALS,
@@ -100,7 +102,14 @@ from config import (  # noqa: E402
     STRESS_RAGAS_CONTEXT_METRICS,
     TOP_K,
 )
-from explore_retrieval import LABEL, METRICS, Rankings, retrieval_block  # noqa: E402
+from explore_retrieval import (  # noqa: E402
+    LABEL,
+    METRICS,
+    Rankings,
+    budget_block,
+    first_over_budget,
+    retrieval_block,
+)
 from explore_stats import min_detectable_diff, paired, spread, tost, win_loss  # noqa: E402
 from relevance import is_relevant  # noqa: E402
 from report_figures import CM, SEQUENTIAL, WIDTH, _de_axis, _save, _style, _ygrid  # noqa: E402
@@ -125,6 +134,7 @@ SCORE_SETS = {
 SCORE_SET_SHORT = {"hybrid": "Gemischter Satz", "llm": "Nur Sprachmodell"}
 METRIC_LABELS = {"recall": "Recall@k", "hit": "Hit@k", "reciprocal_rank": "MRR@k", "ndcg": "nDCG@k"}
 EXPLORATIVE = "Explorativ, nicht vorregistriert (ADR 0052)"
+BUDGET_RULE_LABELS = {"whole": "Nur ganze Chunks", "truncate": "Letzter Chunk gekürzt"}
 
 
 def pair_key(a: str, b: str) -> str:
@@ -196,6 +206,11 @@ def build_reanalysis(
     per_question = block.pop("per_question")
     curves = per_question["curves"]
     block["tests"] = _metric_tests(curves)
+    block["budget_rules"] = {
+        rule: budget_block(ranked, wanted, EXPLORE_TOKEN_BUDGETS, total, rule)
+        for rule in EXPLORE_BUDGET_RULES
+    }
+    block["first_over_budget"] = first_over_budget(ranked, EXPLORE_TOKEN_BUDGETS)
     qids = block["question_ids"]
     ranks = first_relevant_rank(ranked, wanted)
     answers = {}
@@ -271,23 +286,42 @@ def _retrieval_table(block: dict) -> str:
     )
 
 
+def _rule_lower(rule: str) -> str:
+    label = BUDGET_RULE_LABELS[rule]
+    return label[0].lower() + label[1:]
+
+
 def _budget_table(block: dict) -> str:
     r = block["retrieval"]
-    rows = []
+    columns = 3 + len(STRATEGIES)
+    rows: list = []
+    for i, rule in enumerate(EXPLORE_BUDGET_RULES):
+        rows.append(report_tables._group(BUDGET_RULE_LABELS[rule], columns, i == 0))
+        values = r["budget_rules"][rule]
+        for b in r["budgets"]:
+            test = values["friedman"][b]
+            rows.append(
+                [_int_de(b), *(_f(values["means"][s][b]) for s in STRATEGIES), _w(test),
+                 fmt_p(test["p"])]
+            )  # fmt: skip
+    over = "Fragen, deren erster Chunk länger als das Budget ist"
+    rows.append(report_tables._group(over, columns, False))
     for b in r["budgets"]:
-        test = r["friedman_budget"][b]
-        rows.append(
-            [_int_de(b), *(_f(r["budget"][s][b]) for s in STRATEGIES), _w(test), fmt_p(test["p"])]
-        )
+        rows.append([_int_de(b), *(str(r["first_over_budget"][s][b]) for s in STRATEGIES), "", ""])
+    whole, cut = (BUDGET_RULE_LABELS[rule] for rule in ("whole", "truncate"))
     return latex_table(
         "explore_budget",
         "Recall bei festem Kontextbudget je Strategie (explorativ)",
         ["Budget (Tokens)", *STRATEGIES, "W", "p"],
         rows,
-        "l" + "r" * (len(STRATEGIES) + 2),
+        "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget "
-        "ergeben; ist schon der erste Chunk größer, zählt kein Chunk. Mittelwerte über "
-        f"{r['n_questions']} Fragen; W und p (unkorrigiert): Friedman über C1 bis C3.",
+        f"ergeben. {whole}: der erste Chunk, der nicht mehr passt, entfällt; ist schon der erste "
+        f"Chunk länger, bleibt der Kontext leer. {cut}: dieser Chunk wird auf das Restbudget "
+        "gekürzt und zählt als relevant, wenn sein gekürzter Teil die relevante Spanne trifft "
+        f"(Abbildung: {_rule_lower(EXPLORE_BUDGET_FIGURE_RULE)}). Mittelwerte über "
+        f"{r['n_questions']} Fragen; W und p (unkorrigiert): Friedman über C1 bis C3. Letzter "
+        "Block: Zahl der Fragen, bei denen der erste Chunk über dem Budget liegt.",
     )
 
 
@@ -500,15 +534,18 @@ def _recall_k(block: dict, path: Path) -> Path:
 
 
 def _budget(block: dict, path: Path) -> Path:
-    """Mean recall within a fixed context budget per strategy, log scale."""
+    """Mean recall within a fixed context budget per strategy under
+    ``EXPLORE_BUDGET_FIGURE_RULE``, log scale; the x label names the rule, the table has both."""
     r = block["retrieval"]
     budgets = r["budgets"]
+    means = r["budget_rules"][EXPLORE_BUDGET_FIGURE_RULE]["means"]
     fig, ax = plt.subplots()
     for s in STRATEGIES:
-        _line(ax, budgets, [r["budget"][s][b] for b in budgets], s)
+        _line(ax, budgets, [means[s][b] for b in budgets], s)
     _log_ticks(ax, budgets, [_int_de(b) for b in budgets])
     _unit_axis(ax)
-    ax.set_xlabel("Kontextbudget (Tokens, logarithmische Achse)")
+    rule = _rule_lower(EXPLORE_BUDGET_FIGURE_RULE)
+    ax.set_xlabel(f"Kontextbudget (Tokens, logarithmische Achse; {rule})")
     ax.set_ylabel("Recall bei Budget (Mittelwert)")
     _mark_explorative(ax)
     ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)

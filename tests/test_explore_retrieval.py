@@ -24,11 +24,14 @@ from config import (
 from evaluate_retrieval import question_scores
 from explore_retrieval import (
     METRICS,
+    budget_block,
     budget_recall,
     curves,
+    first_over_budget,
     load_wanted,
     rankings,
     retrieval_block,
+    within_budget,
 )
 from stats import friedman
 
@@ -191,6 +194,85 @@ def test_budget_stops_at_first_chunk_that_exceeds():
     ]
     wanted = {"Q2": [SECTIONS["D001#a"], SECTIONS["D002#c"]]}
     assert budget_recall({("Q2", "C1"): ranked}, wanted, (500,)) == {"C1": {500: [0.5]}}
+
+
+def test_truncate_cuts_first_oversized_chunk():
+    big = chunk("C1", "D002", 1, 0, 300)
+    taken, stopped = within_budget([big], 100, "truncate")
+    assert stopped is True
+    assert len(taken) == 1
+    assert (taken[0]["start_token"], taken[0]["end_token"]) == (0, 100)
+    assert taken[0]["chunk_id"] == big["chunk_id"]
+    assert big["end_token"] == 300  # the original stays unchanged
+    assert within_budget([big], 100) == ([], True)  # "whole" stays the default
+
+
+def test_truncate_cuts_the_chunk_that_no_longer_fits():
+    # 300 fits, 400 is cut to the remaining 200 (50-250 still meets D001#a), the 50 is not taken
+    ranked = [
+        chunk("C1", "D002", 1, 0, 300),
+        chunk("C1", "D001", 2, 50, 450),
+        chunk("C1", "D001", 1, 0, 50),
+    ]
+    taken, _ = within_budget(ranked, 500, "truncate")
+    assert [(c["start_token"], c["end_token"]) for c in taken] == [(0, 300), (50, 250)]
+    wanted = {"Q2": [SECTIONS["D001#a"], SECTIONS["D002#c"]]}
+    result = budget_recall({("Q2", "C1"): ranked}, wanted, (500,), rule="truncate")
+    assert result == {"C1": {500: [1.0]}}
+
+
+def test_truncated_chunk_relevance_uses_remaining_span():
+    # D001#b is 100-300: the first 100 tokens of the chunk miss it, 150 tokens reach it
+    ranked = [chunk("C1", "D001", 1, 0, 300), chunk("C1", "D002", 1, 0, 200)]
+    wanted = {"Q1": [SECTIONS["D001#b"]]}
+    result = budget_recall({("Q1", "C1"): ranked}, wanted, (100, 150), rule="truncate")
+    assert result == {"C1": {100: [0.0], 150: [1.0]}}
+
+
+def test_budget_on_chunk_boundary_cuts_nothing():
+    ranked = chunks_for("C1")  # 50 + 150 tokens end exactly at 200
+    taken, stopped = within_budget(ranked, 200, "truncate")
+    assert taken == ranked[:2] and stopped is True
+    assert within_budget(ranked, 200, "truncate") == within_budget(ranked, 200, "whole")
+
+
+def test_whole_rule_unchanged():
+    two = [chunk("C1", "D001", 1, 0, 400), chunk("C1", "D002", 1, 0, 500)]
+    both = {"Q2": [SECTIONS["D001#a"], SECTIONS["D002#c"]]}
+    ranked = {("Q2", "C1"): two}
+    assert budget_recall(ranked, both, (500, 1000), rule="whole") == budget_recall(
+        ranked, both, (500, 1000)
+    )
+
+
+def test_budget_rule_is_checked():
+    with pytest.raises(ValueError, match="rule"):
+        within_budget(chunks_for("C1"), 100, "half")
+
+
+def test_first_over_budget_counts():
+    ranked = {
+        ("Q1", "C1"): [chunk("C1", "D002", 1, 0, 600)],
+        ("Q2", "C1"): [chunk("C1", "D002", 1, 0, 300)],
+        ("Q1", "C2"): [chunk("C2", "D002", 1, 0, 100)],
+        ("Q2", "C2"): [chunk("C2", "D002", 1, 0, 250)],
+    }
+    assert first_over_budget(ranked, (250, 500)) == {
+        "C1": {250: 2, 500: 1},
+        "C2": {250: 0, 500: 0},
+    }
+
+
+def test_budget_block_per_rule():
+    good = [chunk("C1", "D001", 1, 0, 300), chunk("C1", "D002", 1, 0, 200)]
+    qids = ["Q1", "Q4", "Q5"]
+    wanted = {q: [SECTIONS["D001#a"]] for q in qids}
+    ranked = {(q, s): good for q in qids for s in ("C1", "C2", "C3")}
+    whole = budget_block(ranked, wanted, (100,), rule="whole")
+    cut = budget_block(ranked, wanted, (100,), rule="truncate")
+    assert whole["means"]["C1"][100] == 0.0 and cut["means"]["C1"][100] == 1.0
+    assert set(cut["friedman"]) == {100}
+    assert {"kendalls_w", "p", "n", "testable"} <= set(cut["friedman"][100])
 
 
 def test_budget_rejects_ranking_exhausted_below_budget():
