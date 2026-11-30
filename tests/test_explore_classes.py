@@ -520,3 +520,55 @@ def test_classes_tables_byte_identical_on_rerun(class_block, tmp_path):
         for run in ("a", "b")
     ]
     assert outs[0] == outs[1]
+
+
+# ---------------------------------------------------------------- figures (Task 7)
+
+
+def _width_pt(pdf: bytes) -> float:
+    return float(pdf.split(b"/MediaBox [ 0 0 ")[1].split(b" ")[0])
+
+
+def test_classes_figures_written_in_final_width(class_block, tmp_path):
+    from config import FIGURE_WIDTH_CM
+    from explore_classes_report import CLASSES_FIGURE_NAMES, write_classes_figures
+
+    paths = write_classes_figures(class_block, tmp_path, [])
+    assert [p.name for p in paths] == CLASSES_FIGURE_NAMES == [
+        "explore_classes.pdf", "explore_classes_mechanism.pdf"
+    ]  # fmt: skip
+    for p in paths:
+        data = p.read_bytes()
+        assert data.startswith(b"%PDF") and len(data) > 1000, p.name
+        assert abs(_width_pt(data) - FIGURE_WIDTH_CM / 2.54 * 72) < 0.5, p.name
+
+
+def test_classes_figures_byte_identical_on_rerun(class_block, tmp_path):
+    from explore_classes_report import write_classes_figures
+
+    outs = [
+        {p.name: p.read_bytes() for p in write_classes_figures(class_block, tmp_path / run, [])}
+        for run in ("a", "b")
+    ]
+    assert outs[0] == outs[1]
+
+
+def test_classes_figures_with_missing_cells(gap_block, tmp_path):
+    from explore_classes_report import write_classes_figures
+
+    paths = write_classes_figures(gap_block, tmp_path, [])
+    assert all(p.read_bytes().startswith(b"%PDF") for p in paths)
+
+
+def test_heat_digits_keep_their_contrast():
+    """The digit colour of a heatmap cell is the one of ink and white that contrasts more; on
+    every colour of both scales that stays at about 4.4:1 or more (where both contrast equally)."""
+    import numpy as np
+
+    from explore_classes_report import _contrast, _digit_color, _heat_cmap
+
+    for b in ("C1", "C2"):
+        cmap = _heat_cmap(b)
+        for t in np.linspace(0, 1, 101):
+            rgba = cmap(t)
+            assert _contrast(_digit_color(rgba), rgba) >= 4.4
