@@ -249,6 +249,26 @@ Ausgaben Commit `9ee7dd9`. Geändert haben sich nur `explore_budget` (Tabelle un
 | Richter je Prüffrage (Positivübereinstimmung, 72 Antworten) | Ablehnung 0,92; nicht voll belegt 0,89; Halluzination 0,67; Kernpunkte 0,85; seltene Fehlerurteile nicht belegbar (0 gemeinsame) |
 | Kernpunkt-Anteil (gemischter Satz, C1/C2/C3) | 0,70 / 0,72 / 0,70; kein Vorzeichentest signifikant |
 
+## Robustheitsläufe, 30.11.2026
+
+Explorativ und bezahlt ([ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)); nach dem Merge von PR #85 auf
+`run/hauptlauf`. Vorabprüfung Commit `01678da` (alle Modelle unverändert, Schätzung 4,04 USD, mit Aufschlag 5,05 USD,
+Budget 9,00 USD), Freigabe durch Jonas am 30.11.2026; Läufe 16:20–16:56 nacheinander als `systemd`-Dienst, ein Commit je
+Schritt (`25893c5` … `adfb60d`), Auswertung `--mode runs-analyse` Commit `2a705d8`. Kein Abbruch, keine erneute Frage
+nach unbrauchbarer Antwort.
+
+| Feld | Wert |
+|---|---|
+| Kosten (Ausgaben-Protokoll) | `embed-small` 0,021; `repeat-rate` 1,016; `repeat-gen` 1,057; `c3tok-luna` 0,368; `c3tok-mini` 0,379; `judge2-main` 1,068; Summe 3,909 USD |
+| Rauschen, nur Neubewertung (A2 gegen Hauptlauf, 144 Antworten) | gleicher Gesamtwert 0,85; mittlere absolute Differenz 0,04; Gwets AC2 0,99 [0,98; 0,99]; Rauschband der Paardifferenzen 0,058 |
+| Rauschen, neu generiert (A1 gegen Hauptlauf) | gleicher Gesamtwert 0,78; mittlere absolute Differenz 0,08; AC2 0,97 [0,95; 0,98]; Rauschband 0,129; C1 − C3 verschiebt sich um +0,054 [−0,008; 0,129] |
+| A1 gegen A2 | gleicher Gesamtwert 0,79; AC2 0,97; Rauschband 0,113 |
+| C3 tokengleich (je Frage im Mittel 6,44 Chunks, 2.391 Tokens; C1 2.362, C3 bei k = 5 1.987) | `gpt-6-luna`: C1/C2/C3/C3tok 1,700 / 1,742 / 1,779 / 1,688; C3tok − C3 −0,092 [−0,142; −0,046]. `gpt-4o-mini`: 1,333 / 1,396 / 1,492 / 1,492; C3tok − C1 +0,158 [0,046; 0,275], C3tok − C3 0,000 |
+| Zweiter Richter `gpt-4.1-2025-04-14`, Mittel C1/C2/C3 | 1,754 / 1,771 / 1,738 (Richter 1: 1,700 / 1,742 / 1,779); C3 − C1 −0,017 [−0,100; 0,063] (Richter 1 +0,079, Mensch +0,050) |
+| Zweiter Richter, Übereinstimmung | Korrektheit AC 0,93 mit Richter 1 und mit Jonas; Kernpunkte AC 0,80 mit Richter 1, 0,87 mit Jonas; Halluzination PÜ 0,21 mit Richter 1, 0,00 mit Jonas |
+| RAG minus K0 je Richter | Richter 1: C1/C2/C3 +0,62 / +0,66 / +0,69; Richter 2: +0,64 / +0,65 / +0,59 (alle Intervalle über 0,41) |
+| Embedding `text-embedding-3-small`, Recall@1/@5/@10 (C1/C2/C3) | 0,393/0,383/0,407; 0,711/0,664/0,717; 0,806/0,700/0,772 (groß: 0,376/0,474/0,313; 0,713/0,690/0,691; 0,784/0,787/0,787); kleinstes Holm-p 0,43 |
+
 ## Pilot e2e (19./20.10.2026)
 
 Vortest der ganzen Pipeline auf dem e2e-Korpus vor dem [Fragenkatalog](question-catalogue.md); zählt nicht zur
