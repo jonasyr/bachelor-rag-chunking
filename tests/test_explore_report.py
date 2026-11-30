@@ -298,6 +298,7 @@ EXPLORE_SOURCES = [
     "explore_report.py",
     "explore_retrieval.py",
     "explore_robust.py",
+    "explore_robust_report.py",
     "explore_sets.py",
     "explore_stats.py",
 ]

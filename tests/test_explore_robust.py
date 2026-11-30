@@ -2,10 +2,11 @@
 questions, the judge's validity per check and per strategy, a finer answer measure; no API."""
 
 import json
+import re
 
 import pytest
 from scipy.stats import binomtest
-from test_explore_report import ranked_fixture
+from test_explore_report import MAX_TITLE, ranked_fixture
 from test_explore_retrieval import WANTED
 
 import stats
@@ -13,11 +14,12 @@ from config import (
     ANALYSIS_BOOTSTRAP_REPS,
     ANALYSIS_SEED,
     EXPLORE_TOST_LEVEL,
+    REPORT_DECIMALS,
     STRATEGY_IDS,
     TOP_K,
 )
 from explore_classes import judge_effect
-from explore_report import PAIRS
+from explore_report import EXPLORATIVE, PAIRS
 from explore_retrieval import curves
 from explore_robust import (
     build_robustness,
@@ -26,6 +28,8 @@ from explore_robust import (
     judge_checks,
     judge_strategy,
 )
+from explore_robust_report import ROBUST_TABLE_NAMES, write_robust_tables
+from report_tables import DASH, fmt_de
 from scoring_rules import CHECKS
 
 QIDS = sorted(WANTED)  # Q1, Q2, Q3
@@ -372,3 +376,90 @@ def test_block_is_deterministic():
     assert json.dumps(build_robustness(robust_inputs())) == json.dumps(
         build_robustness(robust_inputs())
     )
+
+
+# ---------------------------------------------------------------- tables (Task 6)
+
+
+def _caption(text: str) -> str:
+    return re.search(r"\\caption\{([^}]*)\}", text).group(1)
+
+
+def _source(text: str) -> str:
+    return re.search(r"\\source\{(.*)\}", text).group(1)
+
+
+def test_robust_tables_written_with_title_rules(robust_block, tmp_path):
+    paths = write_robust_tables(robust_block, tmp_path)
+    assert [p.name for p in paths] == ROBUST_TABLE_NAMES == [
+        "explore_h2_within.tex", "explore_judge_checks.tex", "explore_judge_strategy.tex",
+        "explore_finer.tex",
+    ]  # fmt: skip
+    titles = []
+    for p in paths:
+        text = p.read_text(encoding="utf-8")
+        assert text.startswith(r"\begin{table}"), p.name
+        title = _caption(text)
+        titles.append(title)
+        assert len(title) <= MAX_TITLE and title.endswith("(explorativ)"), p.name
+        assert not set(title) & set("ÄÖÜ"), p.name
+        assert _source(text).startswith(f"Eigene Darstellung. {EXPLORATIVE}"), p.name
+        assert "Jonas" not in text and "Autor" not in text, p.name
+        for code in ("SECRET", "MIXEDCODE", "LLMCODE"):
+            assert code not in text, p.name
+    assert titles == [
+        "Retrieval und Antwort innerhalb der Fragen (explorativ)",
+        "Prüffragen: Mensch und Sprachmodell (explorativ)",
+        "Bewerter und Strategie (explorativ)",
+        "Kernpunkte, Ablehnungen und Vorzeichentest (explorativ)",
+    ]
+
+
+def test_robust_tables_state_their_rules(robust_block, tmp_path):
+    write_robust_tables(robust_block, tmp_path)
+    h2 = _source((tmp_path / "explore_h2_within.tex").read_text(encoding="utf-8"))
+    assert "Nenner" in h2 and "ohne p" in h2
+    checks = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
+    assert "Mensch" in checks and "Sprachmodell" in checks
+    assert "dichotomisiert" in _source(checks) and "Positivübereinstimmung" in _source(checks)
+    finer_text = _source((tmp_path / "explore_finer.tex").read_text(encoding="utf-8"))
+    assert "Ablehnung" in finer_text and "Vorzeichentest" in finer_text
+
+
+def test_robust_tables_show_the_numbers(robust_block, tmp_path):
+    write_robust_tables(robust_block, tmp_path)
+    checks = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
+    core = robust_block["judge_checks"]["checks"]["core_wrong"]
+    assert fmt_de(core["positive_agreement"], REPORT_DECIMALS) in checks
+    strategy = (tmp_path / "explore_judge_strategy.tex").read_text(encoding="utf-8")
+    c3 = robust_block["judge_strategy"]["strategies"]["C3"]
+    assert fmt_de(c3["mean_diff"], REPORT_DECIMALS) in strategy
+    finer_tex = (tmp_path / "explore_finer.tex").read_text(encoding="utf-8")
+    assert "Gemischter Satz" in finer_tex and "Nur Sprachmodell" in finer_tex
+
+
+def test_robust_tables_byte_identical_on_rerun(robust_block, tmp_path):
+    outs = [
+        {p.name: p.read_bytes() for p in write_robust_tables(robust_block, tmp_path / run)}
+        for run in ("a", "b")
+    ]
+    assert outs[0] == outs[1]
+
+
+def test_robust_tables_missing_parts_print_dashes(tmp_path):
+    answers = robust_inputs()["answers"] | {"mini-k3": None}
+    scores = {"hybrid": robust_inputs()["scores"]["hybrid"], "llm": None}
+    block = build_robustness(
+        robust_inputs(answers=answers, scores=scores, checks_llm=None, paired=None, human=None)
+    )
+    write_robust_tables(block, tmp_path)
+    h2 = (tmp_path / "explore_h2_within.tex").read_text(encoding="utf-8").splitlines()
+    empty = [r for r in h2 if r.startswith("k = 3") and r.count(DASH) == 14]
+    assert len(empty) == 1  # mini-k3 only
+    checks = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
+    assert sum(r.count(DASH) >= 6 for r in checks.splitlines()) == len(CHECKS) + 1
+    strategy = (tmp_path / "explore_judge_strategy.tex").read_text(encoding="utf-8")
+    assert sum(r.count(DASH) == 3 for r in strategy.splitlines()) == len(STRATEGY_IDS) + 3
+    finer_tex = (tmp_path / "explore_finer.tex").read_text(encoding="utf-8")
+    llm_part = finer_tex.split("Nur Sprachmodell")[1]
+    assert llm_part.count(DASH) >= 6 and "Gemischter Satz" in finer_tex
