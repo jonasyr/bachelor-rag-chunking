@@ -1,9 +1,10 @@
 """Exploratory H3 analysis by question type and construction class (ADR 0052 addendum); no API."""
 
+import re
 from pathlib import Path
 
 import pytest
-from test_explore_report import KEYS, STRESS_QIDS, ranked_fixture, stress_fixture
+from test_explore_report import KEYS, MAX_TITLE, STRESS_QIDS, ranked_fixture, stress_fixture
 from test_explore_retrieval import WANTED, chunks_for
 
 import explore
@@ -31,8 +32,10 @@ from explore_classes import (
     route,
     totals,
 )
-from explore_report import build_stress
+from explore_classes_report import CLASSES_TABLE_NAMES, write_classes_tables
+from explore_report import EXPLORATIVE, build_stress
 from explore_retrieval import curves
+from report_tables import DASH
 
 CELLS = ["luna-k1", "luna-k3", "luna-k5", "mini-k1", "mini-k3", "mini-k5"]
 
@@ -448,3 +451,72 @@ def test_missing_main_cell_leaves_main_ci_empty(tmp_path):
     block = build_classes(inputs)
     assert block["main_ci"]["type"]["detail"] == {"C3-C1": None, "C3-C2": None}
     assert block["mixed_ci"]["type"]["detail"]["C3-C1"] is not None
+
+
+# ---------------------------------------------------------------- tables (Task 6)
+
+MISSING_CELLS = {"mini-k3": None, "luna-k5": None}
+
+
+@pytest.fixture(scope="module")
+def class_block(tmp_path_factory):
+    """One realistic block per module (each build runs the bootstraps)."""
+    inputs, _ = classes_inputs(tmp_path_factory.mktemp("classes"))
+    return build_classes(inputs)
+
+
+@pytest.fixture(scope="module")
+def gap_block(tmp_path_factory):
+    """The same block with a dropped cell (mini-k3) and a missing main cell (luna-k5)."""
+    inputs, _ = classes_inputs(tmp_path_factory.mktemp("classes-gap"))
+    inputs["answers"] = inputs["answers"] | MISSING_CELLS
+    return build_classes(inputs)
+
+
+def _caption(text: str) -> str:
+    return re.search(r"\\caption\{([^}]*)\}", text).group(1)
+
+
+def test_classes_tables_written(class_block, tmp_path):
+    paths = write_classes_tables(class_block, tmp_path)
+    assert [p.name for p in paths] == CLASSES_TABLE_NAMES == [
+        "explore_classes.tex", "explore_classes_retrieval.tex", "explore_classes_criteria.tex",
+        "explore_router.tex",
+    ]  # fmt: skip
+    for p in paths:
+        text = p.read_text(encoding="utf-8")
+        assert text.startswith(r"\begin{table}"), p.name
+        title = _caption(text)
+        assert len(title) <= MAX_TITLE and title.endswith("(explorativ)"), p.name
+        assert not set(title) & set("ÄÖÜ"), p.name
+        source = re.search(r"\\source\{(.*)\}", text).group(1)
+        assert EXPLORATIVE in source and "nach Sicht der Daten" in source, p.name
+
+
+def test_classes_table_has_both_groupings_and_the_global_tests(class_block, tmp_path):
+    write_classes_tables(class_block, tmp_path)
+    text = (tmp_path / "explore_classes.tex").read_text(encoding="utf-8")
+    assert "Fragetyp" in text and "Konstruktionsklasse" in text
+    assert text.index("Fragetyp") < text.index("Konstruktionsklasse")
+    assert "(von 6)" in text and "Holm" in text and "ε²" in text
+    for level in ("conceptual", "detail", "factual", "multi-section", "single"):
+        assert level in text
+
+
+def test_classes_tables_missing_cells_print_dashes(gap_block, tmp_path):
+    write_classes_tables(gap_block, tmp_path)
+    classes = (tmp_path / "explore_classes.tex").read_text(encoding="utf-8")
+    assert "(von 5)" not in classes  # two cells are missing: counts read "von 4"
+    assert "(von 4)" in classes and DASH in classes
+    router = (tmp_path / "explore_router.tex").read_text(encoding="utf-8")
+    # the dropped cell and the missing main cell: a row of dashes each, nothing estimated
+    empty = [r for r in router.splitlines() if r.startswith("k = ") and r.count(DASH) == 7]
+    assert len(empty) == 2
+
+
+def test_classes_tables_byte_identical_on_rerun(class_block, tmp_path):
+    outs = [
+        {p.name: p.read_bytes() for p in write_classes_tables(class_block, tmp_path / run)}
+        for run in ("a", "b")
+    ]
+    assert outs[0] == outs[1]
