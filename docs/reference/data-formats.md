@@ -781,11 +781,11 @@ Strategiedifferenzen); `finer` je Satz (`hybrid`, `llm`): `strategies` (Strategi
 Ablehnungsquote, n) und `pairs` (Gewinne, Verluste, Gleichstände, `p` des exakten Vorzeichentests); `sources`,
 `notes`. Kein Eintrag enthält einen verblindeten Code.
 
-`robust_runs` im Einzelnen (`--mode runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): `label`, je Lauf (`repeat-rate`, `repeat-gen`,
-`c3tok-luna`, `c3tok-mini`, `judge2-main`, `embed-small`) die Kennzahlen oder `null` mit Hinweis; `noise` (je Vergleich
+`robust_runs` im Einzelnen (`--mode runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): `label`, `p_values`, `ci_level`, `judge`;
+ein fehlender Lauf ist in seinem Block `null` und steht als Hinweis in `notes`; `noise` (je Vergleich
 in `config.ROBUST_NOISE_COMPARISONS`, je Strategiepaar die Änderung der gepaarten Differenz mit 90-%-Intervall, dazu
-Test-Retest je Antwort: Anteil gleicher Gesamtwerte, mittlere absolute Differenz, Gwets AC2), `c3tok` (je Generator C3
-tokengleich gegen C1 und C2 bei k = 5, Tokenkontrolle, je Fragegruppe), `judge2` (Übereinstimmung mit Richter 1 und mit
+Test-Retest je Antwort: Anteil gleicher Gesamtwerte, mittlere absolute Differenz, Gwets AC2), `c3tok` (je Lauf `c3tok-luna`/`c3tok-mini`: C3
+tokengleich gegen C1, C2 und C3 bei k = 5 derselben Zelle, Tokenkontrolle, je Fragegruppe), `judge2` (Übereinstimmung mit Richter 1 und mit
 dem Menschen wie `agreement_llm.tex`, Strategie-Differenzen je Richter, Fragegruppen, RAG gegen K0), `embedding`
 (Retrieval-Kurven und Budget mit `config.EMBED_SMALL_MODEL` neben dem großen Modell, Friedman mit Holm), `sources`,
 `notes`.

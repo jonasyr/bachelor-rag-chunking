@@ -1055,8 +1055,9 @@ def load_runs(
     (`load_inputs`, `analysis_data.load`: LLM-only, human and K0 values, ranking, groups), every
     finished robustness set below ``robust_dir`` (`explore_runs.finished`; a dropped or
     unfinished run is None), judge 2's pairings, the top-TOP_K context tokens per strategy and
-    question, and the weak model's stress cell for c3tok-mini. E's small-model ranking is not
-    loaded here yet (``embedding["small"]`` None, noted by the analysis)."""
+    question, and the weak model's stress cell for c3tok-mini. E's small-model ranking comes from
+    `load_small_ranking` (``embedding["small"]`` is None until E finished, noted by the
+    analysis)."""
     main = load_inputs(root)
     paths = rebase(analysis_data.main_paths(), root)
     data = analysis_data.load(paths, main=True)
