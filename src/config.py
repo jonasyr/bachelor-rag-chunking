@@ -561,6 +561,35 @@ FIGURE_STRESS_GENERATOR_STYLE = {
     "luna": {"color": FIGURE_INK, "linestyle": "-", "marker": "o"},
     "mini": {"color": FIGURE_MUTED, "linestyle": (0, (6, 2)), "marker": "s"},
 }
+# Layout of the question-class figures (ADR 0052, add. 30.11.2026, explore_classes_report)
+# heatmap: diverging per panel, compared strategy's colour (C3 behind) - neutral middle (0) - C3's
+# colour (C3 ahead), symmetric; beyond +-limit the colour clips (the digits stay exact). 0.4
+# points is a fifth of the 0-2 scale, so +-0.1 shows as a clear but light tint, never dramatic
+FIGURE_CLASSES_HEAT_LIMIT = 0.4
+FIGURE_CLASSES_HEAT_MIDDLE = FIGURE_GRID  # neutral grey at 0: a missing cell stays white
+FIGURE_CLASSES_HEAT_TICK = 0.2  # tick step of the colour bars (points)
+FIGURE_CLASSES_CELL_DECIMALS = 2  # decimals of the value in each heatmap cell
+FIGURE_CLASSES_HEAT_ROW_CM = 0.42  # heatmap height per row (group level or block heading)
+FIGURE_CLASSES_HEAT_BASE_CM = 3.2  # heatmap height beyond its rows: titles, k labels, colour bars
+FIGURE_CLASSES_MECH_ROW_CM = 0.7  # mechanism height per row: room for five dodged markers
+FIGURE_CLASSES_MECH_BASE_CM = 2.4  # mechanism height beyond its rows: legend, axis labels
+FIGURE_CLASSES_MECH_PAD = 1.15  # mechanism x axes reach this factor beyond the largest |value|
+FIGURE_CLASSES_MECH_MARKER_SIZE = 5  # markers of the mechanism figure (five share a row)
+FIGURE_CLASSES_GENERATOR_GAP = 0.3  # white gap between the generators' column groups (columns)
+FIGURE_CLASSES_COLORBAR = {"orientation": "horizontal", "fraction": 0.05, "aspect": 30, "pad": 0.02}
+FIGURE_CLASSES_MECH_KS = (1, 5)  # k shown in the retrieval and context panels (one marker each)
+FIGURE_CLASSES_K_STYLE = {  # ink and grey, not the strategy hues: the series are k, not strategies
+    1: {"color": FIGURE_MUTED, "marker": "o", "fill": "white"},
+    5: {"color": FIGURE_INK, "marker": "o", "fill": FIGURE_INK},
+}
+FIGURE_CLASSES_CRITERION_MARKERS = {  # one per criterion, dodged in the row; never the k circles
+    "correctness": "P", "completeness": "s", "groundedness": "D", "no_hallucination": "^",
+    "clarity": "v",
+}  # fmt: skip
+FIGURE_CLASSES_DODGE = 0.15  # vertical step between the markers of one row (rows), centred
+FIGURE_CLASSES_MECH_BINS = 4  # about this many ticks on each mechanism axis
+FIGURE_CLASSES_AXIS_DECIMALS = {"recall": 1, "tokens": 0, "criteria": 1}  # mechanism tick labels
+FIGURE_CLASSES_LEGEND_COLUMNS = 4  # legend above the mechanism panels: both k, five criteria
 
 # ---------------------------------------------------------------------------
 # Exploratory analysis and stress test (D52): after the main run, never replaces the
@@ -612,6 +641,16 @@ STRESS_RAGAS_CONTEXT_METRICS = ("context_precision", "context_recall")
 # reason of an empty cell in a set's ragas_scores.csv for a metric the condition does not measure
 # (stored as "<metric>: <reason>" in nan_reasons, like a NaN the metric gives with its reason)
 STRESS_RAGAS_NOT_MEASURED = "nicht gemessen (ADR 0052)"
+# H3 by question class (ADR 0052, addendum 30.11.2026): exploratory, after seeing the data
+EXPLORE_CLASS_DIMENSIONS = ("type", "difficulty")  # groupings (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_COMPARISONS = (("C3", "C1"), ("C3", "C2"))  # a - b (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_PERMUTATIONS = 10000  # label permutations, global test (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_SEED = 20261130  # seed of the permutations, never tuned (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_RECALL_KS = (1, 3, 5)  # Recall@k, prefixes of the top 5 (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_TOKEN_KS = (1, 5)  # tokens of the first k chunks (ADR 0052, add. 30.11.2026)
+# decimals of the judge effect (explore_classes.judge_effect, LLM minus author on the author's
+# questions) in the source line of explore_classes.tex (ADR 0052, add. 30.11.2026)
+EXPLORE_CLASS_JUDGE_DECIMALS = 3
 
 # ---------------------------------------------------------------------------
 # Corpus selection probe (D38): a diagnostic run once to choose the corpus, not part of the

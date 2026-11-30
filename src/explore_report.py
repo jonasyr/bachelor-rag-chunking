@@ -223,7 +223,8 @@ def build_reanalysis(
 
 
 def write_json(block: dict, path: Path, key: str = "reanalysis") -> None:
-    """Set ``key`` of ``path`` (``reanalysis`` or ``stress``; the other blocks stay)."""
+    """Set ``key`` of ``path`` (``reanalysis``, ``stress`` or ``classes``; the other blocks
+    stay)."""
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     data[key] = block
     report_tables.write_json(data, path)
