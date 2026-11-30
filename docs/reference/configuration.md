@@ -343,6 +343,17 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `FIGURE_CLASSES_HEAT_LIMIT` | `0.4` | symmetrische Grenzen der Farbskala der Klassen-Heatmap (Punkte); größere Werte erreichen die Endfarbe, die Zahl bleibt exakt | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `FIGURE_CLASSES_HEAT_MIDDLE` | `FIGURE_GRID` | Farbe bei 0 (Grau), damit eine fehlende Zelle weiß bleibt | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `FIGURE_CLASSES_*` (übrige) | siehe `src/config.py` | Höhen je Zeile, Abstände, Marker, Legende, Nachkommastellen und Farbbalken der beiden Klassen-Abbildungen | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
+| `ROBUST_DIR` | `data/explore/robust` | Ordner der Robustheitsläufe; nur sie zählen für ihr Budget | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `ROBUST_BUDGET_USD` | `9.0` | Ausgabengrenze der Robustheitsläufe (Aufschlag `STRESS_COST_MARGIN`) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `ROBUST_PREFLIGHT_FILE`, `ROBUST_LEDGER_FILE_NAME` | `robust/preflight.json`, `spending.jsonl` | Vorabprüfung; Ausgaben-Protokoll (nur angehängt) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `ROBUST_RUNS`, `ROBUST_DROP_ORDER` | siehe `src/config.py` | die fünf Läufe (Art, Strategien, Generator, Richter, Kontext); Reihenfolge beim Weglassen | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `ROBUST_EMBED_RUN` | `"embed-small"` | Ordner der Embedding-Prüfung | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `ROBUST_CONTEXT_MAIN`, `ROBUST_CONTEXT_C3TOK`, `ROBUST_MAIN_RUN`, `ROBUST_NOISE_COMPARISONS`, `ROBUST_EMBED_METRICS` | siehe `src/config.py` | Kontextarten, Vergleiche des Rauschbands, Metriken von E | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `JUDGE2_MODEL` | `"gpt-4.1-2025-04-14"` | zweiter Richter | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `JUDGE2_PRICE_INPUT_PER_MTOK`, `JUDGE2_PRICE_OUTPUT_PER_MTOK` | `2.0`, `8.0` | Preise des zweiten Richters (am Tag des Laufs prüfen) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `EMBED_SMALL_MODEL`, `EMBED_SMALL_DIMENSIONS`, `EMBED_SMALL_PRICE_PER_MTOK`, `EMBED_SMALL_JOURNAL_FILE_NAME` | `"text-embedding-3-small"`, `1536`, `0.02`, `embedding_journal.jsonl` | kleines Embedding-Modell der Prüfung E | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `C3TOK_STRATEGY`, `C3TOK_REFERENCE`, `C3TOK_MAX_K`, `C3TOK_CONTEXT_FILE_NAME` | `"C3"`, `"C1"`, `max(EXPLORE_KS)`, `c3tok_context.csv` | C3 tokengleich: Strategie, Bezug, Obergrenze von k je Frage, Kontextdatei | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
+| `UNUSABLE_SHOWN_CHARS` | `80` | Zeichen einer unbrauchbaren Antwort in der Abbruchmeldung | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 
 ## Korpusauswahl
 

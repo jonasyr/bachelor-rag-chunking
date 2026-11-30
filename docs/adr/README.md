@@ -3,7 +3,7 @@
 *[Doku-Index](../README.md) · Entscheidungen*
 
 Verbindliche Entscheidungen der Bachelorarbeit, je Datei eine. ADR 0001–0018 sind aus dem Decision Log des früheren
-Ground-Truth-Leitfadens übertragen (D1–D18, Stand Juni 2026); ADR 0019–0052 sind seit der Umsetzung hinzugekommen, ab
+Ground-Truth-Leitfadens übertragen (D1–D18, Stand Juni 2026); ADR 0019–0053 sind seit der Umsetzung hinzugekommen, ab
 0019 ist Dn = ADR n. Der Leitfaden lag als `docs/Ground_Truth_Projektleitfaden.md` im Repo, zuletzt auf Commit
 `15304d6^` (`git show 15304d6^:docs/Ground_Truth_Projektleitfaden.md`); „Leitfaden §N“ in ADR 0001–0018 meint seine
 Abschnitte, die Links führen zur heutigen Seite des Themas.
@@ -94,3 +94,4 @@ Spalte „Titel“ = Überschrift der Datei; „Status“ = Status und Beziehung
 | [0050](0050-journal-und-fortsetzen-der-api-schritte.md) | Journal und Fortsetzen der API-Schritte | Angenommen; ergänzt 0033 und 0047 |
 | [0051](0051-hybride-bewertung.md) | Hybride Bewertung: Jonas 24 Fragen, Sprachmodell alle Antworten | Angenommen; ändert 0007, 0035, 0041, 0044, 0046 |
 | [0052](0052-explorative-auswertung-und-stresstest.md) | Explorative Auswertung und Stresstest | Angenommen; ergänzt 0033 (Fingerabdruck des schwachen Modells), 0044, 0047, 0050, 0051 |
+| [0053](0053-explorative-robustheitslaeufe.md) | Explorative Robustheitsläufe | Angenommen; ergänzt 0033 (zweiter Richter), 0048, 0050, 0052 |
