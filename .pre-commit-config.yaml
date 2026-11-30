@@ -13,8 +13,9 @@ repos:
     hooks:
       - id: check-added-large-files
         args: [--maxkb=5120]
-        # chunk vectors (ADR 0048) and the journals of the API steps (ADR 0050)
-        exclude: ^data/(processed/embeddings_(c1|c2|c3|k1)\.npz|evaluation/.*journal\.jsonl)$
+        # chunk vectors (ADR 0048) and the journals of the API steps (ADR 0050), also of the
+        # exploratory stress-test sets (ADR 0052)
+        exclude: ^data/(processed/embeddings_(c1|c2|c3|k1)\.npz|(evaluation|explore/[^/]+)/.*journal\.jsonl)$
       - id: check-merge-conflict
       - id: check-yaml
       - id: check-toml
