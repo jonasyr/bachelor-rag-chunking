@@ -85,6 +85,7 @@ import llm_rater
 import ragas_eval
 from atomic_csv import read_csv, write_csv
 from config import (
+    ANALYSIS_RULE,
     C3TOK_CONTEXT_FILE_NAME,
     CHUNK_FILES,
     CONTROL_ANSWER_STRATEGIES,
@@ -244,6 +245,16 @@ def load_inputs(root: Path) -> dict:
     ranked, total = rank_all(chunk_files, vector_files, query_file, qids)
     rows = data.scores.to_dict("records")
     human = [r for r in rows if r.get("rater") == hybrid.RATER_HUMAN]
+    main_rule = data.retrieval[data.retrieval["rule"] == ANALYSIS_RULE]
+    tokens = {
+        s: {
+            q: float(v)
+            for q, v in main_rule[main_rule["strategy"] == s][
+                ["question_id", "context_tokens"]
+            ].itertuples(index=False)
+        }
+        for s in STRATEGY_IDS
+    }
     llm = llm_score_map(data)
     return {
         "ranked": ranked,
@@ -260,6 +271,8 @@ def load_inputs(root: Path) -> dict:
             for column in ("type", "difficulty")
         },
         "human": _score_map(human) if human else None,
+        # context tokens of the top TOP_K per question and strategy (efficiency, ADR 0054)
+        "tokens": tokens,
         "files": {
             "questions": paths["questions_file"],
             "ground_truth": paths["ground_truth_file"],
@@ -279,7 +292,12 @@ def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
     return it."""
     inputs = load_inputs(root)
     block = explore_report.build_reanalysis(
-        inputs["ranked"], inputs["wanted"], inputs["total"], inputs["scores"], inputs["notes"]
+        inputs["ranked"],
+        inputs["wanted"],
+        inputs["total"],
+        inputs["scores"],
+        inputs["notes"],
+        tokens=inputs.get("tokens"),
     )
     explore_report.write_figures(
         block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]

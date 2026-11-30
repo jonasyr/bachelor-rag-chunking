@@ -196,7 +196,17 @@ def test_load_inputs_has_groups(monkeypatch, tmp_path):
             {"question_id": "Q2", "strategy": "C1", "total_score": "1", "rater": "llm"},
         ]
     )
-    data = types.SimpleNamespace(questions=questions, scores=scores, scores_llm=None)
+    retrieval = pd.DataFrame(
+        [
+            {"question_id": q, "strategy": s, "rule": rule, "context_tokens": tokens}
+            for q in ("Q1", "Q2")
+            for s in config.STRATEGY_IDS
+            for rule, tokens in ((config.ANALYSIS_RULE, 100), ("sensitivity", 999))
+        ]
+    )
+    data = types.SimpleNamespace(
+        questions=questions, scores=scores, scores_llm=None, retrieval=retrieval
+    )
     monkeypatch.setattr(explore.analysis_data, "load", lambda paths, main: data)
     monkeypatch.setattr(explore, "load_wanted", lambda *a: (["Q1", "Q2"], {}))
     monkeypatch.setattr(explore, "require_retrieved", lambda *a: None)
@@ -212,7 +222,9 @@ def test_load_inputs_has_groups(monkeypatch, tmp_path):
         "groups",
         "human",
         "files",
+        "tokens",
     }
+    assert inputs["tokens"] == {s: {"Q1": 100.0, "Q2": 100.0} for s in config.STRATEGY_IDS}
     assert inputs["scores"]["hybrid"]["C1"] == {"Q1": 2.0, "Q2": 1.0}
     assert inputs["human"] == {"C1": {"Q1": 2.0}, "C2": {}, "C3": {}}
     read = inputs["files"]

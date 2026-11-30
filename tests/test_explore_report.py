@@ -62,7 +62,7 @@ from explore_report import (
 )
 from explore_stats import margin_from, paired, tost, win_loss
 from ragas_eval import RAGAS_HEADER
-from report_tables import fmt_de
+from report_tables import DASH, fmt_de
 from run_log import append_step_run
 
 QIDS = sorted(WANTED)  # Q1, Q2, Q3
@@ -95,10 +95,20 @@ def ranked_fixture():
     return ranked
 
 
+# context tokens of the top-5 per question (main rule): C3 a fifth shorter than C1
+TOKENS = {
+    "C1": {"Q1": 1000, "Q2": 1200, "Q3": 800},
+    "C2": {"Q1": 1100, "Q2": 1100, "Q3": 900},
+    "C3": {"Q1": 800, "Q2": 960, "Q3": 640},
+}
+
+
 @pytest.fixture
 def block():
     total = dict.fromkeys(KEYS, 5)
-    return build_reanalysis(ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": LLM})
+    return build_reanalysis(
+        ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": LLM}, tokens=TOKENS
+    )
 
 
 def test_first_relevant_rank():
@@ -882,3 +892,37 @@ def test_diff_row_marks_an_interval_beyond_the_axis():
     assert sorted(line.get_marker() for line in arrows) == ["<", ">", ">"]
     assert all(abs(abs(line.get_xdata()[0]) - lim) < 1e-9 for line in arrows)
     plt.close(fig)
+
+
+# ---------------------------------------------------------------- efficiency (ADR 0054 add.)
+
+
+def test_efficiency_pairs_the_context_tokens_with_the_quality(block):
+    """Per pair a - b: the context-token difference (absolute, and relative as the ratio of the
+    means minus one, each with its interval), the share of questions where a needs fewer, and
+    the quality difference of the mixed set oriented the same way (the TOST of b - a negated)."""
+    from config import EXPLORE_EFFICIENCY_PAIRS, EXPLORE_EFFICIENCY_SET
+
+    e = block["efficiency"]
+    assert [tuple(p.split("-")) for p in e["pairs"]] == list(EXPLORE_EFFICIENCY_PAIRS)
+    c3c1 = e["pairs"]["C3-C1"]
+    assert c3c1["tokens"]["mean_diff"] == pytest.approx(-200)  # 800 vs 1000 on average
+    assert c3c1["relative"]["mean"] == pytest.approx(-0.2)
+    assert c3c1["relative"]["low"] - 1e-9 <= -0.2 <= c3c1["relative"]["high"] + 1e-9
+    assert c3c1["fewer"] == pytest.approx(1.0)
+    tost = block["answers"][EXPLORE_EFFICIENCY_SET]["pairs"]["C1-C3"]["tost"]
+    assert c3c1["quality"]["mean_diff"] == pytest.approx(-tost["mean_diff"])
+    assert c3c1["quality"]["low"] == pytest.approx(-tost["high"])
+    assert e["pairs"]["C1-C2"]["fewer"] == pytest.approx(2 / 3)  # Q1 and Q3
+
+
+def test_efficiency_without_tokens_is_skipped_with_a_note(tmp_path):
+    total = dict.fromkeys(KEYS, 5)
+    b = build_reanalysis(ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": LLM})
+    assert b["efficiency"] is None
+    notes: list[str] = []
+    names = {p.name for p in write_figures(b, tmp_path, notes)}
+    assert "explore_efficiency.pdf" not in names
+    assert any("explore_efficiency" in n for n in notes)
+    tables = {p.name: p for p in write_tables(b, tmp_path)}
+    assert DASH in tables["explore_efficiency.tex"].read_text(encoding="utf-8")

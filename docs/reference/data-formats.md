@@ -722,10 +722,17 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_budget` | Recall bei Kontextbudget je Strategie nach der Regel `config.EXPLORE_BUDGET_FIGURE_RULE` („gekürzt“, in der Achsenbeschriftung genannt) | `reanalyse` |
 | `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25, der Mittelwert über dem Punkt (die Grenzen des Intervalls in der Tabelle); gemischter Satz und nur Sprachmodell; gemeinsame x-Spanne ±`config.FIGURE_DIFF_LIMIT` aller Paardifferenz-Abbildungen | `reanalyse` |
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
+| `explore_efficiency` | je Paar a − b (`config.EXPLORE_EFFICIENCY_PAIRS`): links die Differenz des Gesamtwerts (gemischter Satz, TOST-Intervall, Rahmen der Differenz-Abbildungen), rechts die Kontext-Tokens der ersten k = 5 Chunks relativ zur zweiten Strategie mit 95-%-Intervall; entfällt ohne Kontext-Tokens mit Hinweis ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz)) | `reanalyse` |
 | `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator (Modellname ohne Snapshot-Datum), Werte beschriftet (Ziffernfarbe nach WCAG-Kontrast), eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
 | `explore_stress_effect` | Paardifferenzen des Gesamtwerts (C1 − C2, C1 − C3, C2 − C3) je k mit dem gespeicherten 95-%-Intervall (`conditions.<Zelle>.pairs`), ein Panel je Generator, Gruppen je Paar, k von oben nach unten aufsteigend, Grenzen ±0,2/±0,25 zur Orientierung, fehlende Bedingung als Strich; ersetzt Kendalls W (30.11.2026, [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) | `analyse` |
 | `explore_classes` | zwei Heatmaps (C3 − C1, C3 − C2), Zeilen Fragetypen und Konstruktionsklassen mit n, Spalten die sechs Zellen nach Generator; divergierende Farbe (Farbe der verglichenen Strategie bis Farbe von C3, Grau bei 0, Grenzen ±`config.FIGURE_CLASSES_HEAT_LIMIT`), Wert in jeder Zelle, fehlende Zelle weiß mit Strich | `classes` |
 | `explore_classes_mechanism` | drei Felder je Gruppe, C3 − C1, je bei k = 1 (hohl) und k = 5 (gefüllt): Recall, Tokens der ersten k Chunks, Gesamtwert (Mittel über die Zellen der Generatoren mit diesem k, die Werte der Heatmap); die fünf Kriterien stehen in `explore_classes_criteria`; Nulllinien | `classes` |
+
+`reanalysis.efficiency` ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz); `null` ohne Kontext-Tokens, mit Hinweis): `pairs` je Paar `a-b` mit `tokens` (gepaarte
+Differenz der Kontext-Tokens, `mean_diff`/`low`/`high`/`n`, 95 %), `relative` (`mean` = Verhältnis der Mittel minus eins,
+`low`/`high` Bootstrap 95 %), `fewer` (Anteil der Fragen, bei denen a weniger braucht), `mean_tokens` (je Strategie)
+und `quality` (Differenz a − b im Satz `score_set` mit dem TOST-Intervall); dazu `score_set`, `token_level`,
+`quality_level`. Tabelle `explore_efficiency` (Modus `reanalyse`) zeigt dieselben Zahlen.
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,

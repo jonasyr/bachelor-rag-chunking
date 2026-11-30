@@ -48,6 +48,18 @@ Wir werden Unterschiede als Punkt mit Intervall auf einer gemeinsamen Skala zeig
 - Neutral: Zahlen, Tests und Tabellen bleiben unverändert (byte-gleiche Tabellen geprüft); `explore.json` bekommt nur
   `robust_runs.noise.<Vergleich>.compared`.
 
+## Nachtrag 30.11.2026: Effizienz
+
+Jonas wies darauf hin, dass C3 bei gleicher Qualität deutlich weniger Kontext braucht; Kosten sind eine geplante
+Variable ([ADR 0008](0008-kosten-als-variable.md)). Wir werden diesen Befund als Abbildung `explore_efficiency`
+(Entscheidung Jonas: zweiteilig im Rahmen der Differenz-Abbildungen) und Tabelle `explore_efficiency` zeigen: je Paar
+links die Differenz des Gesamtwerts (TOST, gemischter Satz), rechts die Kontext-Tokens der Top 5 je Frage relativ zur
+zweiten Strategie (Verhältnis der Mittel, 95-%-Bootstrap). Auf den Daten des Hauptlaufs: C3 − C1 −16 %
+[−23; −9 %], C3 − C2 −17 % [−24; −10 %], bei 75 bzw. 77 % der Fragen weniger; die Qualität bleibt innerhalb ±0,2.
+Der Lauf `c3tok-luna` ([ADR 0053](0053-explorative-robustheitslaeufe.md)) stützt die Deutung: Mit so viel Kontext wie
+C1 wird C3 nicht besser. Grenzen: Die Äquivalenzgrenze ist nachträglich gewählt (explorativ); die absolute Ersparnis
+ist klein (Kosten je Antwort in `efficiency`); C3 braucht mehr Chunks und einen größeren Index.
+
 ## Literatur
 
 - Bland, J. M., & Altman, D. G. (1999). Measuring agreement in method comparison studies. *Statistical Methods in
