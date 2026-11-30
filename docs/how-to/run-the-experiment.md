@@ -330,6 +330,14 @@ git commit -m "chore(data): exploratory stress-test analysis"
 uv run python src/explore.py --mode classes
 git add output/explore/
 git commit -m "chore(output): exploratory question-class analysis"
+
+# 5. Robustheit ohne API: H2 innerhalb der Fragen, Richter, feineres Maß (explore_h2_within, explore_judge_*,
+#    explore_finer, Schlüssel robustness); nach Änderungen an der Nachauswertung vorher reanalyse und analyse neu
+uv run python src/explore.py --mode reanalyse
+uv run python src/explore.py --mode analyse
+uv run python src/explore.py --mode robustness
+git add output/explore/
+git commit -m "chore(output): exploratory robustness analysis"
 ```
 
 - **Abbruch mitten im Schritt** (Netz, Rate-Limit, Strg+C): denselben Befehl erneut ausführen; er nimmt alles aus

@@ -12,7 +12,8 @@ von Claude); ergänzt [ADR 0033](0033-antwortmodell.md) (Ausnahme beim Fingerabd
 und [ADR 0051](0051-hybride-bewertung.md) (Instrument der explorativen Vergleiche). Entwurf:
 [Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md). Umsetzung des Stresstests:
 [Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests); Fragegruppen (H3):
-[Nachtrag 30.11.2026](#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse).
+[Nachtrag 30.11.2026](#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse); Robustheit:
+[Nachtrag 30.11.2026](#nachtrag-30112026-robustheit-der-explorativen-auswertung).
 
 ## Kontext
 
@@ -276,6 +277,61 @@ weil der Fragetyp aus dem Katalog bekannt ist; die beste Einzelstrategie, mit de
 dagegen auf allen Fragen gewählt, was den Vergleich zugunsten der Einzelstrategie verschiebt. Die Arbeit berichtet H3 daher als „Muster in der vorhergesagten
 Richtung, statistisch nicht belastbar“. Neutral: neue Module `src/explore_classes.py` und
 `src/explore_classes_report.py`; die übrigen Ausgaben bleiben bytegleich.
+
+## Nachtrag 30.11.2026: Robustheit der explorativen Auswertung
+
+Entwurf: [Spec](../superpowers/specs/2026-11-30-explore-robustness-design.md); Anlass: ein simuliertes Vorab-Gutachten
+zur Methodik (PaperLab, `planning/review/gutachten-methodik-2026-11-30.md`); Umfang von Jonas am 30.11.2026 gewählt.
+
+**Kontext.** Zwei Stellen der Auswertung hätten einen Befund vorgetäuscht oder zu stark formuliert:
+
+- Die Budget-Regel nahm nur ganze Chunks. Bei 10 von 48 Fragen ist schon der erste C3-Chunk länger als 500 Tokens
+  (`config.C3_MAX_TOKENS` = 800); dort blieb der Kontext leer, Recall 0. Das ergab „C3 bei 500 Tokens am
+  schlechtesten“ (Recall 0,258; Friedman W 0,101, p 0,0077), ein Artefakt der Regel.
+- Die p-Werte der Kurven und Budgets waren unkorrigiert, obwohl es 32 bzw. 4 Tests je Familie sind.
+
+Dazu kamen Aussagen, die die Daten genauer tragen: H2 innerhalb der Fragen statt nur zwischen ihnen, die Gültigkeit des
+Richters je Prüffrage und je Strategie, ein feineres Antwortmaß.
+
+**Entscheidung.**
+
+- **Budget:** zweite Regel „gekürzt“: Passt der nächste Chunk nicht mehr ganz, wird er auf das Restbudget gekürzt, und
+  seine Relevanz zählt nur über die verbleibende Spanne (gleiche Relevanzregel). Beide Regeln stehen in Tabelle und
+  JSON, die Abbildung zeigt „gekürzt“ (`config.EXPLORE_BUDGET_FIGURE_RULE`); je Strategie und Budget steht die Zahl
+  der Fragen, deren erster Chunk das Budget übersteigt.
+- **Holm je Familie** neben den unkorrigierten p: Retrieval-Kurven (Metrik × k), Budget je Regel, Friedman des
+  Stresstests über die sechs Zellen, RAGAS des Stresstests je Metrik über die Zellen, Kontextmetriken je Metrik über k.
+  Die Effekt-Abbildung füllt ihre Marker weiter nach dem unkorrigierten p.
+- **Äquivalenz:** Gleichwertig heißt, das 90-%-Intervall liegt *strikt* innerhalb von ±m; die Grenzen werden vor dem
+  Vergleich auf `config.JSON_DECIMALS` gerundet, damit Rundungsfehler bei Werten auf dem 0,2-Raster nicht entscheiden.
+  Neue Spalte „gleichwertig ab“: der kleinste Wert auf dem 0,01-Raster, ab dem das Paar gleichwertig ist. Die Grenze
+  ±0,2 entspricht einer Stufe in einem der fünf Kriterien (Gesamtwert = Mittel der fünf); ein Test hält das fest.
+- **`--mode robustness`** (ohne API): H2 innerhalb der Fragen (Vorzeichentafel ΔRecall × ΔGesamtwert je Paar, Anteile
+  „folgt“, „gleich“, „gegenläufig“ unter den Paaren mit unterschiedlichem Retrieval, ρ ohne p), im gemischten Satz bei
+  k = 5 und in den sechs Zellen des Stresstests; die Vierfeldertafel je Prüffrage für Mensch und Sprachmodell mit
+  Positivübereinstimmung (dreistufige Prüffragen auf das kritische Ereignis dichotomisiert: nicht voll belegt,
+  Halluzination vorhanden); Sprachmodell minus Mensch je Strategie und je Paar; Anteil abgedeckter Kernpunkte und
+  Ablehnungsquote je Strategie mit exaktem Vorzeichentest je Paar. `analysis_data` liefert dafür alle Prüfzeilen je
+  Frage und Strategie (`checks`, `checks_llm`); die Ausgaben von `analyse.py` bleiben bytegleich (Test).
+
+**Ergebnis auf den Daten des Hauptlaufs (30.11.2026).**
+
+| Größe | vorher | jetzt |
+|---|---|---|
+| Recall bei 500 Tokens, C1/C2/C3 | 0,375 / 0,474 / 0,258 („ganz“) | 0,396 / 0,495 / 0,559 („gekürzt“) |
+| Friedman bei 500 Tokens | „ganz“: W 0,101, p 0,0077 (Holm 0,031) | „gekürzt“: p 0,0175, Holm über vier Budgets 0,070 |
+| Recall@1, Friedman | p 0,047 | Holm über 32 Tests 1,0 |
+| Gleichwertig ab (gemischter Satz, C1–C2 / C1–C3 / C2–C3) | – | ±0,08 / ±0,14 / ±0,11 |
+
+Bei „gekürzt“ kommen 15 der Treffer von C3 nur über den gekürzten letzten Chunk zustande; dessen Rest ist dreimal
+kurz (5, 52, 98 Tokens), sonst mindestens 133 Tokens lang. Mit fairer Regel liegt C3 bei knappem Budget also vorn
+statt hinten. Nach Holm-Korrektur ist unter der fairen Regel kein Retrieval-Unterschied signifikant; nur die alte Regel
+„ganz“ bleibt bei 500 Tokens signifikant (Holm 0,031), und genau dieser Unterschied ist das Artefakt der Regel.
+
+**Konsequenzen.** Positiv: Kein explorativer Befund der Arbeit beruht mehr auf einer Regel, die eine Strategie
+konstruktionsbedingt benachteiligt; jede p-Angabe hat ihre korrigierte Fassung daneben; H2 und die Gültigkeit des
+Richters sind so belegt, wie ein Prüfer sie fragen würde. Negativ: Die Vorab-Rechnungen, auf die sich der Anfang
+dieses ADR stützt (Recall@1 p = 0,047), sind nach Korrektur nicht signifikant; der Text der Arbeit nennt beide Werte.
 
 ## Literatur
 
