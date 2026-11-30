@@ -1,15 +1,28 @@
 \begin{table}[htbp]
 \caption{Recall bei festem Kontextbudget je Strategie (explorativ)}
 \label{tab:explore_budget}
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{lrrrrrrr}
 \toprule
-Budget (Tokens) & C1 & C2 & C3 & K1 & W & p \\
+Budget (Tokens) & C1 & C2 & C3 & K1 & W & p & p (Holm) \\
 \midrule
-500 & 0,38 & 0,47 & 0,26 & 0,40 & 0,10 & 0,008 \\
-1.000 & 0,51 & 0,60 & 0,46 & 0,56 & 0,06 & 0,066 \\
-2.000 & 0,71 & 0,67 & 0,67 & 0,65 & 0,01 & 0,558 \\
-4.000 & 0,75 & 0,77 & 0,73 & 0,77 & 0,02 & 0,420 \\
+\multicolumn{8}{@{}l}{\textit{Nur ganze Chunks}} \\
+500 & 0,38 & 0,47 & 0,26 & 0,40 & 0,10 & 0,008 & 0,031 \\
+1.000 & 0,51 & 0,60 & 0,46 & 0,56 & 0,06 & 0,066 & 0,199 \\
+2.000 & 0,71 & 0,67 & 0,67 & 0,65 & 0,01 & 0,558 & 0,841 \\
+4.000 & 0,75 & 0,77 & 0,73 & 0,77 & 0,02 & 0,420 & 0,841 \\
+\addlinespace
+\multicolumn{8}{@{}l}{\textit{Letzter Chunk gekürzt}} \\
+500 & 0,40 & 0,49 & 0,56 & 0,52 & 0,08 & 0,018 & 0,070 \\
+1.000 & 0,55 & 0,63 & 0,63 & 0,61 & 0,02 & 0,319 & 0,881 \\
+2.000 & 0,71 & 0,67 & 0,67 & 0,67 & 0,01 & 0,558 & 0,881 \\
+4.000 & 0,75 & 0,77 & 0,79 & 0,82 & 0,03 & 0,294 & 0,881 \\
+\addlinespace
+\multicolumn{8}{@{}l}{\textit{Fragen, deren erster Chunk länger als das Budget ist}} \\
+500 & 0 & 0 & 10 & 0 &  &  &  \\
+1.000 & 0 & 0 & 0 & 0 &  &  &  \\
+2.000 & 0 & 0 & 0 & 0 &  &  &  \\
+4.000 & 0 & 0 & 0 & 0 &  &  &  \\
 \bottomrule
 \end{tabular}
-\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget ergeben; ist schon der erste Chunk größer, zählt kein Chunk. Mittelwerte über 48 Fragen; W und p (unkorrigiert): Friedman über C1 bis C3.}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget ergeben. Nur ganze Chunks: der erste Chunk, der nicht mehr passt, entfällt; ist schon der erste Chunk länger, bleibt der Kontext leer. Letzter Chunk gekürzt: dieser Chunk wird auf das Restbudget gekürzt und zählt als relevant, wenn sein gekürzter Teil die relevante Spanne trifft (Abbildung: letzter Chunk gekürzt). Mittelwerte über 48 Fragen; W und p (unkorrigiert): Friedman über C1 bis C3; p (Holm): Holm je Regel über die Familie ihrer 4 Budgets (testbar: nur ganze Chunks 4, letzter Chunk gekürzt 4). Letzter Block: Zahl der Fragen, bei denen der erste Chunk über dem Budget liegt.}
 \end{table}

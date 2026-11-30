@@ -1,0 +1,20 @@
+\begin{table}[htbp]
+\caption{Bewerter und Strategie (explorativ)}
+\label{tab:explore_judge_strategy}
+\begin{tabular}{lrrr}
+\toprule
+Strategie/Paar & Differenz & 90-\%-KI & n \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Je Strategie: Sprachmodell minus Mensch}} \\
+C1 & −0,06 & [−0,11; −0,01] & 24 \\
+C2 & −0,03 & [−0,07; 0,01] & 24 \\
+C3 & 0,02 & [−0,01; 0,04] & 24 \\
+\addlinespace
+\multicolumn{4}{@{}l}{\textit{Je Paar: Differenz der Strategiedifferenzen}} \\
+C1−C2 & −0,03 & [−0,07; 0,01] & 24 \\
+C1−C3 & −0,08 & [−0,13; −0,02] & 24 \\
+C2−C3 & −0,05 & [−0,10; 0,00] & 24 \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Auf den Fragen, die Mensch und Sprachmodell bewertet haben (n). Je Strategie: mittlerer Gesamtwert (Skala 0 bis 2) laut Sprachmodell minus laut Mensch. Je Paar: Differenz erste minus zweite Strategie laut Sprachmodell minus dieselbe Differenz laut Mensch; ein positiver Wert heißt, das Sprachmodell bewertet die erste Strategie günstiger als der Mensch. 90-\%-Bootstrap-Intervall über die Fragen (2.000 Wiederholungen).}
+\end{table}
