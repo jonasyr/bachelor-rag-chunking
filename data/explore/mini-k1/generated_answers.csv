@@ -1,0 +1,485 @@
+question_id,strategy,answer,sources,prompt_tokens,completion_tokens
+Q001,C1,"To install the e2e Claude Code plugin, you can use the following commands:
+
+```bash
+claude plugin marketplace add tester-army/e2e
+claude plugin install e2e@e2e
+```
+
+Make sure to start a new session after installing the plugin.",C1_D013_0001,599,58
+Q001,C2,"To install the e2e Claude Code plugin, you can use the following commands:
+
+```bash
+claude plugin marketplace add tester-army/e2e
+claude plugin install e2e@e2e
+```
+
+After installation, start a new session to use the plugin.",C2_D013_0002,605,58
+Q001,C3,"To install the e2e Claude Code plugin, you can use the following commands:
+
+```bash
+claude plugin marketplace add tester-army/e2e
+claude plugin install e2e@e2e
+```
+
+After installation, start a new session to use the plugin, which adds the `e2e`, `create-verification-skill`, and `migrate-to-e2e` skills.",C3_D013_0002,649,84
+Q002,C1,"After a first local visual comparison run writes a new baseline image and fails, the developer should look at the image, commit it, and then run the tests again. To establish that baseline for subsequent runs, the developer can use the command `npx e2e run --update-snapshots`, `pnpm exec e2e run --update-snapshots`, or `bunx e2e run --update-snapshots` to rewrite the screenshots that differ and write the missing ones. This will ensure that the new baseline is set for future comparisons.",C1_D058_0001,621,113
+Q002,C2,"After a first local visual comparison run writes a new baseline image and fails, the developer should run the command with the `--update-snapshots` flag to establish that baseline for subsequent runs. This can be done using the following command:
+
+```bash
+bunx e2e run --update-snapshots
+``` 
+
+This command will update the snapshots with the new baseline images.",C2_D058_0002,619,77
+Q002,C3,"After a first local visual comparison run writes a new baseline image and fails, the developer should look at the image, commit it, and then run the tests again using the command to update the snapshots. The commands to establish the baseline for subsequent runs are:
+
+For npm:
+```bash
+npx e2e run --update-snapshots
+```
+
+For pnpm:
+```bash
+pnpm exec e2e run --update-snapshots
+```
+
+For bun:
+```bash
+bunx e2e run --update-snapshots
+```",C3_D058_0002,345,112
+Q003,C1,The models identified by e2e as refusing forced tool choice during agent steps are **DeepSeek V4** and **Meta Muse Spark**.,C1_D036_0013,603,29
+Q003,C2,The models identified by e2e as refusing forced tool choice during agent steps are **DeepSeek V4** and **Meta Muse Spark**.,C2_D036_0016,603,29
+Q003,C3,"The e2e framework identifies the following models as refusing forced tool choice during agent steps:
+
+1. **thorough**: This model has a specific system instruction to ""Verify every claim on screen before concluding a step.""
+2. **buyer**: This model is instructed with the system ""You are a first-time buyer.""
+3. **admin**: This model is set with the system ""You manage orders and approve refunds.""
+
+These models have specific system instructions that imply they do not accept forced tool choices during their steps.",C3_D002_0002,500,105
+Q004,C1,"A custom e2e integration should retrieve its authentication token from the eas-cli login in `.expo/state.json` under the home directory, which is located at `HOME` on Unix-like systems or `USERPROFILE` on Windows. If the `EXPO_TOKEN` is unset and there is no eas-cli login available, the device lease will fail.",C1_D043_0007,605,70
+Q004,C2,A custom e2e integration should retrieve its authentication token by setting the `LT_USERNAME` and `LT_ACCESS_KEY` in the environment variables.,C2_D028_0002,618,29
+Q004,C3,"A custom e2e integration should retrieve its authentication token from the `EXPO_TOKEN`, which is an access token of an account or robot with access to the project. This token should be set in the environment where `e2e run` starts.",C3_D022_0004,284,51
+Q005,C1,"Developers should configure e2e agent authentication differently for local development compared to CI environments as follows:
+
+- **Local Development**: The configuration allows for more flexibility, such as having `retries` set to `0`, allowing `.only` tests, and honoring the `command.reuseExisting` setting.
+
+- **CI Environments**: In CI mode, which is activated when `CI` has a value other than an empty string, `0`, or `false`, the settings change to `retries` set to `1`, `workers` limited to `1`, `cache` set to `read-only`, and `.only` tests are rejected with an error. Additionally, `command.reuseExisting` is ignored in CI.
+
+For CI, it is also recommended to keep keys in CI secrets and set spending limits, as GitHub does not provide secrets to pull requests from forks.",C1_D008_0002,605,181
+Q005,C2,"Developers should configure e2e agent authentication differently for local development compared to CI environments. 
+
+In local development, there are no specific requirements mentioned for agent authentication, implying that developers can run tests without needing to provide credentials. 
+
+In contrast, for CI environments, developers must provide the necessary credentials (such as `AI_GATEWAY_API_KEY`) to the job, but they should be cautious about security. Each job that has the key gives it to the code it runs, so it is advised to only give the key to builds of branches that are trusted. Additionally, secrets should be kept in CI secrets, and spending limits should be set where possible. It is also noted that GitHub does not provide secrets to pull requests from forks, emphasizing the need for caution in CI environments.",C2_D008_0002,605,157
+Q005,C3,"The documentation excerpts do not provide specific information about configuring e2e agent authentication for local development compared to CI environments. Therefore, I cannot answer the question based on the provided context.",C3_D008_0005,369,36
+Q006,C1,"To configure an iOS Expo development build in e2e to connect directly to its development server with camera permission already granted, you can set the `launchArguments` and `permissions` in the `app` configuration. Here is how you can do it:
+
+```ts
+app: {
+  bundleId: 'com.example.app',
+  launchArguments: [
+    '--initialUrl', 'http://localhost:8081',
+    '-EXDevMenuShowsAtLaunch', 'NO',
+    '-EXDevMenuIsOnboardingFinished', 'YES',
+    '-EXDevMenuShowFloatingActionButton', 'NO',
+  ],
+  permissions: { camera: 'grant', notifications: 'deny', location: 'reset' },
+},
+```
+
+This configuration ensures that the camera permission is granted before the app launches, allowing it to connect to the development server without any prompts.",C1_D035_0002,619,174
+Q006,C2,"To configure an iOS Expo development build in e2e to connect directly to its development server with camera permission already granted, you can modify the `launchArguments` in the `e2e.config.ts` file. Here’s how you can do it:
+
+1. Set the `--initialUrl` to point to your development server (e.g., `http://localhost:8081`).
+2. Include the necessary launch arguments to disable the dev menu and other onboarding features.
+3. To grant camera permission, you would typically add a specific launch argument for camera permissions, but the provided documentation does not specify how to do this directly.
+
+Here is an example configuration based on the provided excerpt:
+
+```ts
+import type { E2EConfig } from 'e2e';
+import { mobile } from '@e2e-dev/mobile';
+
+export default {
+  targets: [
+    {
+      engine: mobile({ platform: 'ios' }),
+      app: {
+        bundleId: 'com.example.app',
+        launchArguments: [
+          '--initialUrl', 'http://localhost:8081',
+          '-EXDevMenuShowsAtLaunch', 'NO',
+          '-EXDevMenuIsOnboardingFinished', 'YES',
+          '-EXDevMenuShowFloatingActionButton', 'NO',
+          // Add camera permission argument here if available
+        ],
+        command: { executable: 'npx', args: ['expo', 'start', '--port', '8081'] },
+        readyUrl: 'http://localhost:8081/status',
+      },
+    },
+  ],
+} satisfies E2EConfig;
+```
+
+However, since the documentation does not provide specific details on how to grant camera permissions through launch arguments, you may need to refer to additional resources or documentation for that specific requirement.",C2_D035_0003,620,359
+Q006,C3,"To configure an iOS Expo development build in e2e to connect directly to its development server with camera permission already granted, you can modify the `launchArguments` in the `e2e.config.ts` file. However, the provided documentation excerpts do not specify how to grant camera permissions directly. 
+
+You can set up the connection to the development server using the following `launchArguments`:
+
+```ts
+launchArguments: [
+  '--initialUrl', 'http://localhost:8081',
+  '-EXDevMenuShowsAtLaunch', 'NO',
+  '-EXDevMenuIsOnboardingFinished', 'YES',
+  '-EXDevMenuShowFloatingActionButton', 'NO',
+],
+```
+
+To grant camera permissions, you would typically need to add an additional argument or configuration that is not included in the provided excerpts. Therefore, based on the available information, it is unclear how to specifically grant camera permissions in this configuration.",C3_D035_0005,463,186
+Q007,C1,"Developers can explore an app while already signed in without losing the ability to capture screenshots by using the `screenshot` method provided in the `App` interface. This method captures a redacted evidence screenshot, which allows developers to take screenshots even after a `Secret` has been filled. However, it's important to note that once a `Secret` has been filled, pixels are withheld for the rest of the session, which may affect the content of the screenshots.",C1_D039_0003,470,93
+Q007,C2,"The provided documentation excerpts do not contain specific information on how developers can explore an app while already signed in without losing the ability to capture screenshots. Therefore, I cannot answer this question based on the given context.",C2_D047_0023,608,41
+Q007,C3,"Developers can explore an app while already signed in without losing the ability to capture screenshots by using the command with the `--session <name>` option. This allows them to start the exploration with a saved session, ensuring that the app starts signed in and that no sign-in step is planned. The command would look like this:
+
+```bash
+npx e2e explore --session admin 'Explore the admin settings and find bugs'
+```
+
+However, it's important to note that if the setup test fills a password, the exploration will not capture any screenshots.",C3_D019_0004,277,112
+Q008,C1,"The e2e's decision-model executor selects a text field and determines what to enter into it by using the text model. When the decision model picks the `type` action, the text model constructs a string to be typed based on the value from the goal, the parameters, the field's label, and the page text. The executor then types exactly that constructed string into the selected text field. If there is no value in the goal, the executor types nothing, and the decision model will make another selection.
+
+Additionally, password fields are handled differently; they do not reach the text model and are filled using the `typeSecret` action instead. The text model also supports other actions like `waitFor` and `extract`, but if neither `textModel` nor `model` is set on the agent's entry, the executor will not offer actions like `type`, `upload`, `tap_at`, or `type_at`.",C1_D016_0003,607,187
+Q008,C2,"The e2e's decision-model executor selects a text field and determines what to enter into it by following these steps:
+
+1. When the decision model picks the action `type`, the text model writes the value based on several sources: the goal, the parameters (params), the field's label, and the page text.
+2. The executor then types exactly that string into the selected text field.
+3. If there is no value in the goal, the executor types nothing, and the decision model will pick again for the next action.
+4. For password fields, the executor uses `typeSecret` to fill in the secret, as password fields do not reach the text model.
+
+This process ensures that the correct text is entered into the appropriate text field based on the context provided by the goal and other parameters.",C2_D016_0003,609,163
+Q008,C3,"The e2e's decision-model executor selects a text field by using the decision model to pick the `type` action. The text model then writes the value based on the goal, the parameters, the field's label, and the page text. The executor types the exact string generated by this process. If there is no value in the goal, the executor types nothing, prompting the decision model to select again. 
+
+For password fields, they do not reach the text model; instead, only the `typeSecret` action is used to fill a secret from its declared handle.",C3_D016_0004,291,116
+Q009,C1,"No, e2e tests cannot run using the built-in maestro job type in EAS Workflows, as the maestro job type is specifically designed to run Maestro flows, not e2e tests.",C1_D011_0001,606,40
+Q009,C2,"No, e2e tests cannot run using the built-in maestro job type in EAS Workflows, as the documentation explicitly states that the built-in `maestro` job type runs Maestro flows, not e2e.",C2_D011_0002,606,45
+Q009,C3,"The provided documentation excerpts do not explicitly mention whether e2e tests can run using the built-in maestro job type in EAS Workflows. Therefore, I cannot answer that question based on the given context.",C3_D011_0001,398,41
+Q010,C1,The message logged by e2e when an EAS Simulators session has been queued for two minutes is: `still queued at EAS after two minutes`.,C1_D022_0004,608,32
+Q010,C2,"When an EAS Simulators session has been queued for two minutes, it logs the message: `still queued at EAS after two minutes`.",C2_D022_0004,607,29
+Q010,C3,The e2e logs the message `still queued at EAS after two minutes` when an EAS Simulators session has been queued for two minutes.,C3_D022_0007,327,31
+Q011,C1,The provided documentation excerpts do not specify a time limit for sending telemetry events when an e2e command finishes.,C1_D056_0008,538,22
+Q011,C2,The provided documentation excerpts do not specify a time limit for sending telemetry events when an e2e command finishes.,C2_D056_0010,438,22
+Q011,C3,The provided documentation excerpts do not specify a time limit for sending telemetry events when an e2e command finishes.,C3_D056_0012,212,22
+Q012,C1,"The documentation excerpts do not specify which Android emulator profiles are preinstalled on the Ubuntu image of the CI service. Therefore, I cannot provide an answer to that question based on the provided context.",C1_D011_0002,613,38
+Q012,C2,"The preinstalled Android emulator profiles on the Ubuntu image of the CI service are `emulator` (API 34), `emulator-35`, and `emulator-36`.",C2_D010_0001,616,37
+Q012,C3,"The preinstalled Android emulator profiles on the Ubuntu image of the CI service are `emulator` (API 34), `emulator-35`, and `emulator-36`.",C3_D010_0002,781,37
+Q013,C1,"The e2e's Limrun integration provides the following device configuration options and defaults:
+
+1. **Device Creation**: It creates a device for each worker, installs your app, and releases the device when the run ends.
+
+2. **Supported Platforms**: It supports hosted iOS simulators and Android emulators.
+
+3. **Configuration**: You need to set `device: limrun()` on the mobile engine and point `appPath` at your build.
+
+4. **Environment Requirements**:
+   - For Android, `adb` from the Android SDK Platform-Tools must be on `PATH`, but no local emulator is needed.
+   - For iOS, no local Xcode or simulator is required.
+
+5. **App Build**: You must build your app separately for an iOS simulator or as an Android APK.
+
+These options allow you to run mobile app tests effectively using the Limrun integration within the e2e framework.",C1_D026_0001,604,190
+Q013,C2,"The e2e's Limrun integration provides the following device configuration options and defaults:
+
+1. **Device Creation**: It creates a device for each worker, installs your app, and releases the device when the run ends.
+
+2. **Supported Platforms**: It supports hosted iOS simulators and Android emulators.
+
+3. **Configuration**: You need to set `device: limrun()` on the mobile engine and point `appPath` at your build.
+
+4. **Installation Requirements**: The integration requires the installation of several packages, including `e2e`, `@e2e-dev/mobile`, `@e2e-dev/limrun`, and `@limrun/api`.
+
+5. **Environment Variable**: You must set the `LIMRUN_API_KEY` in the environment that starts e2e, which should have permission to create and control instances.
+
+6. **No Local Emulators Needed**: For Android, you need to have `adb` from the Android SDK Platform-Tools on your PATH, but no local emulator is required. For iOS, no local Xcode or simulator is needed.
+
+7. **App Build Requirement**: You must build your app separately for an iOS simulator or as an Android APK.
+
+These options and defaults facilitate the testing of mobile applications using the Limrun integration within the e2e framework.",C2_D026_0001,604,276
+Q013,C3,"The provided documentation excerpts do not specify any device configuration options or defaults for e2e's Limrun integration. Therefore, I cannot provide an answer regarding those details.",C3_D026_0001,188,33
+Q014,C1,The provided documentation excerpts do not contain sufficient information to determine whether a failed `mutates: true` project tool call still consumes the agent step's action budget.,C1_D001_0002,609,32
+Q014,C2,The provided documentation excerpts do not contain sufficient information to determine whether a failed `mutates: true` project tool call still consumes the agent step's action budget.,C2_D038_0007,607,32
+Q014,C3,The provided documentation excerpts do not contain sufficient information to determine whether a failed `mutates: true` project tool call consumes the agent step's action budget.,C3_D038_0008,430,31
+Q015,C1,"Developers execute a script before a web page starts in an e2e test to perform tasks such as mocking a browser API, seeding `Math.random`, or setting a flag. This allows them to prepare the environment or manipulate the state before the page's own scripts run.",C1_D005_0002,614,56
+Q015,C2,"Developers execute a script before a web page starts in an e2e test to prepare the browser environment by signing in or setting up necessary state. The `prepare` function is used to drive each warm browser before any test attempts, ensuring that each test starts with the appropriate cookies, storage, and pages left by the previous session. This setup allows for a consistent starting point for tests, which is crucial for reliable and repeatable testing outcomes.",C2_D027_0002,602,89
+Q015,C3,"Developers execute a script before a web page starts in an e2e test to perform tasks such as mocking a browser API, seeding `Math.random`, or setting a flag that the application reads at boot. This allows for controlled testing environments and predictable outcomes during tests.",C3_D005_0007,233,55
+Q016,C1,"After a failed test is recorded on video, e2e tells developers where to find the recording by printing the path or the URL in the failure recap. Each recording is stored in its attempt's directory, with the format being WebM for web pages and MP4 for devices.",C1_D015_0005,604,56
+Q016,C2,"After a failed test is recorded on video, e2e tells developers where to find the recording by printing the path or the URL in the failure recap. Each recording is stored in its attempt's directory, with the format being WebM for web pages and MP4 for devices.",C2_D015_0006,604,56
+Q016,C3,"After a failed test is recorded on video, e2e tells developers where to find the recording by printing the path or the URL of the recording in the failure recap. Each recording is stored in its attempt's directory, with the format being WebM for web pages and MP4 for devices.",C3_D015_0008,556,59
+Q017,C1,"The provided documentation excerpts do not specify which Node.js facilities can replace `cy.task` or `cy.exec` operations that access files or a database when migrating to the e2e testing framework. Therefore, I cannot answer the question based on the given context.",C1_D030_0001,613,52
+Q017,C2,"The provided documentation excerpts do not specify which Node.js facilities can replace `cy.task` or `cy.exec` operations that access files or a database when migrating to the e2e testing framework. Therefore, I cannot answer the question based on the given context.",C2_D030_0001,613,52
+Q017,C3,"The provided documentation excerpts do not specify which Node.js facilities can replace `cy.task` or `cy.exec` operations that access files or a database during the migration to the e2e testing framework. Therefore, I cannot answer the question based on the given context.",C3_D030_0001,758,53
+Q018,C1,"The unsupported Playwright locator-composition methods in e2e are `locator.and(other)` and `locator.or(other)`. For nested selectors, the alternatives are to use `browser.locator('css').getByRole(...)` or to use one `browser.locator` selector for the whole path.",C1_D033_0006,614,61
+Q018,C2,"The unsupported Playwright locator-composition methods in e2e are:
+
+- `locator.and(other)`
+- `locator.or(other)`
+- `filter({ hasNot, hasNotText })`
+- `locator.locator('css')`
+
+For nested selectors, the alternatives that exist are:
+
+- Use `browser.locator('css').getByRole(...)` for a semantic query inside the scope.
+- Use a single `browser.locator` selector for the whole path.",C2_D033_0007,613,94
+Q018,C3,"The unsupported Playwright locator-composition methods in e2e are `below`, `above`, `leftOf`, `rightOf`, and `containsDescendants`. 
+
+For alternatives to nested selectors, e2e provides `filter({ has, hasText })` and chaining for structure. Additionally, you can use `getByLabel`, a test id, or a goal, such as `agent.act('enter {email} in the email field', { params })` to find specific elements.",C3_D032_0008,425,100
+Q019,C1,"The e2e framework restricts `browser.evaluate` to JSON input and output values because it ensures that the arguments passed to and returned from the evaluated code are valid JSON values. This restriction is enforced to maintain the integrity and safety of the evaluation process, as indicated by the `INVALID_ARGUMENT` error, which is thrown when the `arg` or the return value is not a `JsonValue`. By limiting the input and output to JSON, the framework can effectively serialize and deserialize data, preventing issues that could arise from more complex data types that may not be safely handled in the context of the page's execution environment.",C1_D053_0012,608,124
+Q019,C2,"The e2e framework restricts `browser.evaluate` to JSON input and output values to ensure that the data being passed between the test code and the browser context is compatible with JSON serialization. This restriction allows for reliable data transfer, as JSON is a widely supported format that can represent various data types, including primitives, objects, and arrays. By limiting the input and output to JSON values, the framework can maintain consistency and avoid issues that may arise from unsupported data types or structures.",C2_D053_0028,337,96
+Q019,C3,"The documentation excerpts do not provide a specific reason for why e2e restricts `browser.evaluate` to JSON input and output values. Therefore, I cannot answer the question based on the provided context.",C3_D005_0006,200,40
+Q020,C1,"When migrating Maestro text taps and visibility-conditional flows to e2e, the calls change from being part of YAML flows to awaited calls in TypeScript tests. Each command in Maestro becomes an awaited call, typically on a locator, or one agent goal can cover several commands. The text-matching behavior is not explicitly detailed in the provided excerpts, so there is insufficient information to describe how it changes during the migration.",C1_D032_0001,613,83
+Q020,C2,"When migrating Maestro text taps and visibility-conditional flows to e2e, the behavior changes in the following ways:
+
+1. **Text Matching**: In e2e, text matching uses regular expressions, allowing for more flexible matching. For example, `tapOn: "".*Save.*""` will match any text containing ""Save"", while `""Mute Account""` will match ""Mute account"" exactly. To match patterns or perform case-insensitive searches, you can use `getByText(/^mute account$/i)` or `getByTestId(/^row-/)`. In contrast, Maestro taps the first of several matches, while e2e will fail with `LOCATOR_AMBIGUOUS` if there are multiple matches. Therefore, you should use `.first()` when you intend to select the first match.
+
+2. **Visibility Checks**: The visibility check in e2e replaces the `optional` and `runFlow: { when }` checks from Maestro with `isVisible()`. In e2e, `isVisible()` returns `false` if there are zero matches and `LOCATOR_AMBIGUOUS` if there are multiple matches. To ensure visibility, you can add `{ visible: true }` to the query or use `.first()` when there may be hidden duplicates.
+
+3. **Spatial Queries**: Spatial queries such as `below`, `above`, `leftOf`, `rightOf`, and `containsDescendants` are not supported in e2e. Instead, e2e uses `filter({ has, hasText })` and chaining for structural queries, without any spatial considerations. 
+
+Overall, the migration involves adapting to a more flexible text matching system, handling visibility checks differently, and using new methods for querying elements.",C2_D032_0010,521,354
+Q020,C3,"When migrating Maestro text taps and visibility-conditional flows to e2e, the calls and text-matching behavior change in the following ways:
+
+1. **Calls**: In e2e, each command must be rewritten as a separate awaited call in the `.e2e.ts` test. This means that instead of executing multiple commands in a single flow, each command is executed one at a time, starting with `app.open()`.
+
+2. **Text-Matching Behavior**: e2e matches the whole string and will fail if there are several matches. This is different from Maestro, where the text-matching behavior may not have been as strict. Therefore, when rewriting selectors, care must be taken to ensure that the text matches exactly as expected to avoid failures.
+
+Additionally, if there are any commands or behaviors that do not have an equivalent in e2e, the migration guide suggests using workarounds or leaving that flow in Maestro.",C3_D032_0002,861,190
+Q021,C1,"Developers should enter text into an autocomplete that relies on keyboard events by using the `keyboard` implementation to type into a control after the agent focuses it. The `keyboard.type` method must go through the platform's keyboard path to ensure that the app receives the appropriate key events (such as `keydown`, `keypress`, `input`, and `keyup`) for each character typed. 
+
+If no editable field has focus, the custom e2e engine must throw a `NOT_ACTIONABLE` error.",C1_D060_0004,624,100
+Q021,C2,"Developers should enter text into an autocomplete that relies on keyboard events by using the `type` method of the `EngineKeyboard` interface, which simulates typing as a person would through the platform's keyboard path. This method dispatches key events for each character typed, ensuring that the app receives the key events as expected.
+
+If no editable field has focus, the custom e2e engine must throw a `NOT_ACTIONABLE` error, indicating that there is nothing that accepts text input.",C2_D042_0013,622,98
+Q021,C3,"Developers should enter text into an autocomplete that relies on keyboard events by using the `type` method of the custom e2e engine. This method types the text into the focused field as a person would type, dispatching the key events for each character. It is important that the app receives these key events, as setting the value without keystrokes is not compliant. If no editable field has focus, the custom e2e engine must throw a `NOT_ACTIONABLE` error, indicating that the keystrokes cannot be processed because there is nothing that accepts text in focus.",C3_D042_0009,550,117
+Q022,C1,"The documentation excerpts do not specify the exact error that e2e throws when `locator.nth()` receives a negative or non-integer index. Therefore, I cannot provide an answer based on the provided context.",C1_D053_0011,611,42
+Q022,C2,The e2e testing framework throws an `INVALID_LOCATOR` error when `locator.nth()` receives a negative or non-integer index.,C2_D050_0008,616,29
+Q022,C3,"The provided documentation excerpts do not specify the exact error that e2e throws when `locator.nth()` receives a negative or non-integer index. Therefore, I cannot provide an answer based on the available information.",C3_D042_0026,321,43
+Q023,C1,"A failure can be reported in the beforeEach phase even though no beforeEach hook has executed because of the way the framework handles failures in the setup phase. Specifically, if a `beforeAll` hook fails, it throws a `HOOK_FAILED` error, which causes the suite's tests to be skipped with the cause `hook-failed`. This means that if there is a failure in the setup phase (like `beforeAll`), it can lead to a failure being reported before any `beforeEach` hooks are executed.",C1_D052_0005,607,105
+Q023,C2,"A failure can be reported in the beforeEach phase even though no beforeEach hook has executed because certain errors can occur during the setup process before any hooks are run. Specifically, if there is a mistake in the test setup, such as a definition that throws an error before calling `use`, this will result in a failure being reported in the beforeEach phase. Additionally, if there are issues with the definitions or naming conventions that lead to a `TEST_SETUP_FAILED` error, these will also be reported in the beforeEach phase, indicating that the setup for the test could not be completed successfully.",C2_D052_0013,607,119
+Q023,C3,"A failure can be reported in the beforeEach phase even though no beforeEach hook has executed because certain conditions can trigger a failure before the execution of the hook. For example, if a definition throws an error before calling `use`, this will result in an attempt in the beforeEach phase with that error being reported. Additionally, if there is an issue with the naming or structure of the fixture, such as using a name that is not valid or a core name, this can also lead to a failure being reported at import, which is associated with the beforeEach phase.",C3_D052_0010,390,114
+Q024,C1,"The mechanism that gives e2e role queries consistent meaning across browser and device engines is the use of a `selector` expression kind that carries a platform-native selector string. This ensures that the queries are interpreted consistently regardless of the underlying engine. Additionally, the `frame` scopes a query into a nested document, further maintaining consistency in how queries are executed across different environments.",C1_D042_0043,602,74
+Q024,C2,"The mechanism that gives e2e role queries consistent meaning across browser and device engines is the use of a common contract implemented by `@e2e-dev/web` and `@e2e-dev/mobile`, which both adhere to the same public `defineEngine`. This ensures that the queries behave consistently regardless of the platform.",C2_D042_0054,412,65
+Q024,C3,The mechanism that gives e2e role queries consistent meaning across browser and device engines is the implementation of the same public `defineEngine` in both `@e2e-dev/web` and `@e2e-dev/mobile`.,C3_D042_0041,164,46
+Q025,C1,"The size limit that applies to an `agent.act` instruction after Unicode normalization is not explicitly stated in the provided documentation excerpts. Therefore, I cannot provide an answer based on the given context.",C1_D038_0012,606,38
+Q025,C2,The size limit that applies to an `agent.act` instruction after Unicode normalization is 1 through 8192 UTF-8 bytes after NFC normalization.,C2_D038_0002,603,30
+Q025,C3,The size limit that applies to an `agent.act` instruction after Unicode normalization is 512 characters.,C3_D059_0009,225,20
+Q026,C1,"When an element may appear after a delay, `expect(locator).toBeVisible()` and `locator.isVisible()` behave differently in the following ways:
+
+- `expect(locator).toBeVisible()` waits for the element to become visible. If the element is currently absent or hidden, this expectation will continue to check until the element is visible or the timeout is reached.
+
+- `locator.isVisible()`, on the other hand, checks the visibility of the element at the moment it is called. If the element is currently absent or hidden, `locator.isVisible()` will return `false` immediately without waiting for any delay.
+
+In summary, `toBeVisible()` is an asynchronous expectation that waits for visibility, while `isVisible()` provides an immediate check of the element's visibility status.",C1_D045_0002,646,157
+Q026,C2,"When an element may appear after a delay, `expect(locator).toBeVisible()` and `locator.isVisible()` behave differently in the following ways:
+
+- `expect(locator).toBeVisible()` is an assertion that will wait for the element to become visible. If the element is currently absent or hidden, this method will keep checking until the element is visible or a timeout occurs.
+
+- `locator.isVisible()` is a method that checks the visibility of the element at the moment it is called. If the element is currently absent or hidden, it will return `false` immediately without waiting for the element to appear.
+
+In summary, `expect(locator).toBeVisible()` will wait for the element to become visible, while `locator.isVisible()` will return the current visibility state without waiting.",C2_D050_0007,632,158
+Q026,C3,"When an element may appear after a delay, `expect(locator).toBeVisible()` and `locator.isVisible()` behave differently in the following ways:
+
+- `expect(locator).toBeVisible()` waits for the element to become visible. It polls until the element is shown or until its timeout passes. If the element is currently absent or hidden, this matcher will continue to wait until the element is visible.
+
+- On the other hand, `locator.isVisible()` checks the visibility of the element at the moment it is called. If the element is currently absent or hidden, `locator.isVisible()` will return `false` immediately without waiting for any delay.
+
+In summary, `expect(locator).toBeVisible()` will wait for the element to appear and become visible, while `locator.isVisible()` will provide an immediate check of the element's visibility status, returning `false` if it is not currently visible.",C3_D045_0003,953,182
+Q027,C1,"The `toHaveScreenshot()` matcher handles baseline screenshots in the following ways:
+
+1. **Without `--update-snapshots`:** If a baseline screenshot was written earlier in the same run and the current screenshot does not match the baseline, the matcher will report a failure. It will provide details about the number of differing pixels and include three images in the test results: a diff image showing the changed pixels, the actual screenshot taken during the test, and the expected baseline screenshot.
+
+2. **With `--update-snapshots`:** When `--update-snapshots` is used, the matcher will update the baseline screenshot with the current screenshot if there is a mismatch. This allows the new screenshot to replace the old one, effectively updating the baseline for future tests.
+
+3. **Negated Assertions:** The documentation does not provide specific information on how negated assertions are handled by `toHaveScreenshot()`. Therefore, it is unclear how negated assertions would behave in relation to baseline screenshots.",C1_D058_0002,626,200
+Q027,C2,"The `toHaveScreenshot()` function handles baseline screenshots in the following ways:
+
+1. **Without `--update-snapshots`:** If a screenshot is missing, the test fails, and the run saves the screenshot in the test's results for you to download and commit later. This means that the baseline is not updated, and any mismatches will result in a failure.
+
+2. **With `--update-snapshots`:** Running with this flag allows the test to write the new baseline screenshots directly into the project. This means that if a screenshot does not match, it can be updated to the new baseline during the same run.
+
+3. **Negated Assertions:** The documentation does not provide specific information on how negated assertions are handled by `toHaveScreenshot()`. Therefore, it is unclear how negated assertions interact with the baseline handling.
+
+In summary, without `--update-snapshots`, the baseline is not updated, and mismatches fail the test. With `--update-snapshots`, the baseline can be updated during the run. The handling of negated assertions is not specified in the provided excerpts.",C2_D058_0002,623,226
+Q027,C3,"The documentation excerpts do not provide specific information on how `toHaveScreenshot()` handles a baseline written earlier in the same run, with and without `--update-snapshots`, including negated assertions. Therefore, I cannot answer the question based on the provided context.",C3_D058_0004,387,53
+Q028,C1,"The e2e integration for coding agents returns the following numeric process statuses when a client disconnects, an unhandled error occurs, the launch arguments are invalid, or startup fails:
+
+- `INVALID_ARGUMENT` (1) - for invalid launch arguments.
+- `ERROR` (1) - for unhandled errors.
+- `INTERRUPTED` (130) - for client disconnections or if a user or CI signal aborts the run.
+
+Thus, the relevant statuses are `1` and `130`.",C1_D044_0013,506,102
+Q028,C2,"The e2e integration for coding agents returns the following numeric process statuses when a client disconnects, an unhandled error occurs, the launch arguments are invalid, or startup fails:
+
+- `INVALID_ARGUMENT` (1) - for invalid launch arguments.
+- `ERROR` (1) - for unhandled errors.
+- `INTERRUPTED` (130) - for a client disconnecting.
+
+The specific status for startup failures is not provided in the excerpts.",C2_D044_0016,506,92
+Q028,C3,"The e2e integration for coding agents returns the following numeric process statuses when a client disconnects, an unhandled error occurs, the launch arguments are invalid, or startup fails:
+
+- `APP_UNREACHABLE` - Status code `3` (infrastructure)
+- `ENVIRONMENT_UNAVAILABLE` - Status code `3` (infrastructure)
+- Any configuration-related errors such as `AUTH_CREDENTIAL_UNAVAILABLE`, `AUTH_CREDENTIAL_INVALID`, `SECRET_UNAVAILABLE`, `SEED_DATA_MISSING`, `TEST_SETUP_FAILED`, `MODEL_UNAVAILABLE`, `POLICY_DENIED` - Status code `2` (configuration)
+
+Thus, the relevant numeric process statuses are `2` and `3`.",C3_D044_0004,928,143
+Q029,C1,"The documentation excerpts do not provide specific information about the shortcuts used during an interactive `e2e run --watch` session to rerun unsuccessful tests, refresh screenshot baselines, or filter execution by file or test title. Therefore, I cannot answer the question based on the provided context.",C1_D040_0020,614,57
+Q029,C2,"The documentation excerpts do not provide specific information about the shortcuts used during an interactive `e2e run --watch` session to rerun unsuccessful tests, refresh screenshot baselines, or filter execution by file or test title. Therefore, I cannot answer the question based on the provided context.",C2_D040_0025,614,57
+Q029,C3,"During an interactive `e2e run --watch` session, the following shortcuts are used for specific actions:
+
+- To rerun unsuccessful tests: `f`
+- To refresh screenshot baselines: `u`
+- To filter execution by file or test title: `p` (for file) and `t` (for test title) 
+
+These shortcuts allow you to manage your test runs effectively during the session.",C3_D040_0017,879,83
+Q030,C1,"e2e rejects a `Secret` handle reaching a JSON sink because the app could potentially display the secret value anywhere, not just in the masked input field. This leads to a security concern where sensitive information might be exposed. The error produced in this case is `POLICY_DENIED`, which occurs after any secret fill, resulting in the unavailability of screenshot and pixel tools, and causing failures for certain assertions and actions that involve capturing screenshots.",C1_D051_0004,616,89
+Q030,C2,e2e rejects a `Secret` handle reaching a JSON sink because it cannot fall back to a screenshot if the semantic capture times out after a secret fill. The error produced in this case is that it can't fall back to a screenshot.,C2_D051_0004,608,48
+Q030,C3,"The e2e framework rejects a `Secret` handle reaching a JSON sink because a `Secret` is an opaque handle with no plaintext accessor, meaning it cannot be converted to a plaintext value that could be exposed in a JSON format. The error produced in this case is not explicitly mentioned in the provided excerpts, so I cannot provide the specific error message.",C3_D051_0008,358,71
+Q031,C1,"The `@e2e-dev/github` reporter uses the following GitHub Actions environment variables to identify a pull request, update its own comment on reruns, and construct artifact links:
+
+1. `GITHUB_TOKEN` - This token is passed to the test step to allow the reporter to post comments on the pull request.
+2. `GITHUB_WORKSPACE` - This variable is used to determine the source links for artifacts, starting from the nearest directory containing `.git`.
+
+These variables enable the functionality of posting comments and managing artifact links effectively within the GitHub Actions environment.",C1_D020_0001,621,115
+Q031,C2,"The `@e2e-dev/github` reporter uses the following GitHub Actions environment variables to identify a pull request, update its own comment on reruns, and construct artifact links:
+
+1. **`GITHUB_TOKEN`** - This token is passed to the test step to allow the reporter to post comments on the pull request.
+2. **`GITHUB_WORKSPACE`** - This variable is used to determine the source links for artifacts, as it indicates the root directory of the repository where the `.git` directory is located.
+
+These variables enable the functionality of posting comments and linking artifacts appropriately in the context of GitHub Actions.",C2_D020_0001,621,128
+Q031,C3,"`@e2e-dev/github` uses the following GitHub Actions environment variables to identify a pull request, update its own comment on reruns, and construct artifact links:
+
+1. **To identify a pull request**: `GITHUB_EVENT_PATH` and `GITHUB_REF` are used. `GITHUB_REF` contains the pull request number from the event payload or from the `refs/pull/N/merge` format.
+
+2. **To update its own comment on reruns**: `GITHUB_WORKFLOW` and `GITHUB_JOB` are used to join the marker that allows the rerun to find its own comment.
+
+3. **To construct artifact links**: `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` are used to build the artifacts link.",C3_D043_0009,592,160
+Q032,C1,"Under `on-all-retries`, e2e trace pages and videos differ in what they preserve as follows:
+
+- **Trace Pages**: They preserve every step with what it did, the cache's decisions, what the app logged, and the screen at failure. This means that traces provide detailed information about the test execution and its context, especially at the point of failure.
+
+- **Videos**: Videos preserve what the screen showed during the test attempts. They are recorded based on the specified mode (e.g., `retain-on-failure`), and they can include sensitive information since they capture the visual output of the application.
+
+If a test is never retried, the run does not ask for any video recordings, as only a mode that records on some attempt counts. If all tests resolve to `off`, or to a retry mode with `retries: 0`, the engine is not required to produce any video artifacts.",C1_D041_0016,620,187
+Q032,C2,"Under `on-all-retries`, e2e trace pages and videos differ in what they preserve as follows:
+
+- **Trace Pages**: A trace page is preserved for every test attempt, and it contains detailed information about each step taken during the test, including the cache's decisions, application logs, and the screen at the point of failure. The trace page is saved as a markdown file (`trace.md`) in the test's directory under `<output>/results/`.
+
+- **Videos**: Videos are recorded only for attempts that are retried. If a test is never retried, no video will be preserved for that test.
+
+In summary, if a test is never retried, it will have a trace page preserved, but no video will be recorded.",C2_D041_0019,620,153
+Q032,C3,"Under `on-all-retries`, e2e trace pages and videos differ in what they preserve as follows:
+
+- **Trace Pages**: A trace page is preserved for every retry attempt. It contains detailed information about each step taken during the test, including decisions made by the cache, application logs, and the screen at the point of failure. The trace page is saved as `trace.md` in the test's directory under `<output>/results/`.
+
+- **Videos**: Videos are recorded only for the attempts that are retried. The recording captures what was displayed on the screen during the test attempts. However, if a test is never retried, no video will be preserved.
+
+If a test is never retried, then neither the trace page nor the video will be preserved for that test attempt.",C3_D041_0014,878,162
+Q033,C1,"Developers should configure the observation-size and model-input budgets for named agents in a multi-worker run by setting the `agents.<name>.maxObservationBytes` and `agents.<name>.maxInputTokens` values, respectively. The run report represents these budgets in the `run.limits` block, specifically under the fields `maxObservationBytes` for the observation size and `maxModelTokensPerCall` for the model input budget.",C1_D041_0025,615,87
+Q033,C2,"Developers should configure the observation-size and model-input budgets for named agents in a multi-worker run by specifying the `model`, `judge`, `context`, and `maxModelCalls` in the agent's configuration. Each agent can have its own settings, and these budgets will apply to the respective agents during the run.
+
+The run report represents these budgets by detailing the configurations for each agent, including the limits set for model calls and the sizes of observations and inputs. Specifically, the `judge` allows for 8192 output tokens per call, while the `context` has a maximum size of 16384 bytes. Additionally, the `maxModelCalls` parameter limits the number of model turns for each step of the agent's actions.",C2_D041_0024,615,148
+Q033,C3,"Developers should configure the observation-size and model-input budgets for named agents in a multi-worker run by setting the parameters `agents.<name>.maxModelCalls` and `agents.<name>.maxSteps`. These parameters define the maximum number of model calls and action steps that each agent can perform, respectively. The values for these budgets must be positive integers and cannot exceed the configured limits.
+
+In the run report, these budgets are represented under the method categories such as `act`, `waitFor`, `extract`, and `assert`, showing the respective model calls, action steps, and default timeout for each method. For example, for the `act` method, the report would indicate the maximum model calls and action steps as defined by `agents.<name>.maxModelCalls` and `agents.<name>.maxSteps`, along with the default timeout specified by `config.timeout`.",C3_D038_0008,440,175
+Q034,C1,"A live e2e `ModelInstance` is distinguished from an object containing only `specificationVersion`, `provider`, and `modelId` by the presence of the `doGenerate` method. This method is a key feature of a live instance, as it is the function that every AI SDK language model implements to perform generation tasks. In contrast, an object with just the three identifiers lacks this functionality and does not represent a live instance capable of generating outputs.",C1_D041_0032,618,93
+Q034,C2,"A live e2e `ModelInstance` is distinguished from an object containing only `specificationVersion`, `provider`, and `modelId` by its additional functionality and capabilities. Specifically, a `ModelInstance` is an instance of an AI SDK LanguageModelV2+ that includes not only the basic properties (like `specificationVersion`, `provider`, and `modelId`) but also handles transport and credentials, allowing it to perform actions and interact with the e2e testing framework. In contrast, an object with only the mentioned properties lacks these operational capabilities and is merely a representation of the model's metadata without the ability to execute tasks or interact with the system.",C2_D041_0039,618,135
+Q034,C3,"A live e2e `ModelInstance` is distinguished from an object containing only `specificationVersion`, `provider`, and `modelId` by the presence of the `doGenerate` method. This method is implemented by every AI SDK language model and is what differentiates a live instance from one that only has the three id strings.",C3_D041_0036,248,68
+Q035,C1,"To prevent Git from tracking the run artifacts after configuring e2e to write them to a custom directory, you need to add that directory to `.gitignore` yourself. The documentation states that `e2e init` writes `.gitignore` entries for the default `.e2e/` paths only, so for any custom output directory, you must manually include it in `.gitignore`.",C1_D041_0012,613,79
+Q035,C2,"To prevent Git from tracking the run artifacts written to a custom directory after configuring e2e, you need to add that directory to `.gitignore` yourself. The default `.gitignore` entries created by `e2e init` only cover the default `.e2e/` paths.",C2_D041_0015,611,59
+Q035,C3,"To prevent Git from tracking the run artifacts after configuring e2e to write them to a custom directory, you should add that custom directory to your `.gitignore` file.",C3_D007_0010,358,35
+Q036,C1,The provided documentation excerpts do not contain sufficient information to determine whether multiple e2e workers can rely on sharing a single constructed instance of a custom store for saved agent actions.,C1_D002_0003,607,34
+Q036,C2,The provided documentation excerpts do not contain sufficient information to determine whether multiple e2e workers can rely on sharing a single constructed instance of a custom store for saved agent actions.,C2_D041_0021,609,34
+Q036,C3,"The provided documentation excerpts do not contain any information regarding whether multiple e2e workers can rely on sharing a single constructed instance of a custom store for saved agent actions. Therefore, I cannot answer this question based on the given context.",C3_D002_0002,506,46
+Q037,C1,"The design choice that allows a target's `app` fields to use values from `process.env` directly is not explicitly mentioned in the provided documentation excerpts. Therefore, I cannot provide an answer based on the given context.",C1_D041_0007,611,44
+Q037,C2,The design choice that allows a target's `app` fields to use values from `process.env` directly is that an app `command` receives environment variables that match `command.inheritEnv` and any additional variables set in `command.env`. This means that the app can directly access values from the environment variables defined in `process.env`.,C2_D043_0009,492,68
+Q037,C3,The design choice that allows a target's `app` fields to use values from `process.env` directly is the use of the nullish coalescing operator (`??`). This operator allows the `app` field to fall back to a default value ('http://localhost:3000') if `process.env.APP_URL` is not defined.,C3_D059_0002,195,69
+Q038,C1,"The documentation excerpts do not provide specific information about the differences between `WORKER_EXIT` and `WORKER_CRASH` when a worker terminates unexpectedly during test-file execution. Additionally, there is no information regarding what happens to the other test results in such scenarios. Therefore, I cannot answer the question based on the provided context.",C1_D044_0013,506,66
+Q038,C2,"`WORKER_EXIT` indicates that a worker exited unexpectedly while running a file, resulting in the test in flight failing with `WORKER_CRASH`, and all other tests in that file being skipped. However, attempts that finished before the exit remain in the report, including any earlier attempts from retries and finished members of a serial group. The crash is recorded as the attempt after these finished attempts or on the last attempt if it occurred after them (such as in an `afterAll`).
+
+On the other hand, `WORKER_CRASH` specifically refers to a worker exiting during a particular test.
+
+In summary, `WORKER_EXIT` affects the entire file's tests by skipping them, while `WORKER_CRASH` pertains to a single test. The results of tests that completed before the worker exit are still included in the report.",C2_D044_0015,627,168
+Q038,C3,"`WORKER_EXIT` indicates that a worker exited unexpectedly while running a test file. In this case, the test that was in progress fails with `WORKER_CRASH`, and all other tests in that file are skipped. However, attempts that finished before the exit are still included in the report, including any retries and finished members of a serial group. The crash is recorded as the attempt after those that finished.
+
+On the other hand, `WORKER_CRASH` specifically refers to the failure of the test that was running at the time of the worker's unexpected exit. 
+
+In summary, `WORKER_EXIT` pertains to the worker's unexpected termination, while `WORKER_CRASH` refers to the failure of the currently running test due to that termination. The results of other tests that completed before the exit are preserved in the report.",C3_D044_0010,921,169
+Q039,C1,"The provided documentation excerpts do not contain sufficient information on how to generate a key-repeat event using `browser.keyboard.down()`. Therefore, I cannot answer the question based on the available context.",C1_D053_0016,608,37
+Q039,C2,"The provided documentation excerpts do not contain any information about generating a key-repeat event using `browser.keyboard.down()`. Therefore, I cannot answer the question based on the available context.",C2_D053_0020,609,35
+Q039,C3,"The documentation excerpts do not provide specific information on how to generate a key-repeat event using `browser.keyboard.down()`. Therefore, I cannot answer the question based on the provided context.",C3_D060_0007,304,36
+Q040,C1,"The `smol()` function uses the outbound destination of the Playwright Ubuntu image from smol machines. When installing dependencies, the `e2e init` command contacts the destination category of the npm registry.",C1_D027_0001,613,42
+Q040,C2,"The `smol()` function uses the outbound destination of the Playwright Ubuntu image from smol machines. When installing dependencies, the `e2e init` command contacts the destination category of the npm registry.",C2_D027_0001,613,42
+Q040,C3,"The `smol()` function uses the Playwright Ubuntu image as its outbound destination. When installing dependencies, the `e2e init` command contacts the npm destination category.",C3_D027_0002,514,35
+Q041,C1,"To prepare for a native JavaScript dialog in an e2e browser test, you should implement a custom handler for the dialog. If the custom handler neither accepts nor dismisses the dialog, the dialog will remain open, which may cause the test to hang or fail, as the test execution cannot proceed until the dialog is handled.",C1_D005_0001,628,66
+Q041,C2,"To prepare for a native JavaScript dialog in an e2e browser test, you should implement a custom handler for the dialog. If the custom handler neither accepts nor dismisses the dialog, the dialog will remain open, which may cause the test to hang or fail, as the test execution cannot proceed until the dialog is handled.",C2_D005_0001,628,66
+Q041,C3,"To prepare for a native JavaScript dialog in an e2e browser test, you should register a handler using `browser.onDialog()`. This handler will manage the dialog that appears. For example:
+
+```ts
+const off = await browser.onDialog('accept');
+await screen.getByRole('button', 'Delete').tap();
+await off();
+```
+
+If the custom handler neither accepts nor dismisses the dialog, it will result in an unhandled dialog, which will cause the next step in the test to fail.",C3_D005_0003,197,104
+Q042,C1,"A mobile test should call `device.setPermission()` before `app.open()` because the permissions are set on the app by name before it starts. If permissions are changed after the app has started, iOS will terminate the running app, and Android will revoke the permission, which could lead to unexpected behavior. By setting the permissions first, the app can start with the correct permissions already configured.
+
+Configuring `app.permissions` affects subsequent app restarts and state resets because `app.permissions` is applied every time the app is launched, including during `app.open()`, `app.restart()`, and `app.clearState()`. This means that the permissions will be reset to the specified state (grant, deny, or reset) each time the app is launched, ensuring that the app starts with the intended permissions regardless of its previous state.",C1_D047_0006,624,167
+Q042,C2,"A mobile test should call `device.setPermission()` before `app.open()` because the permissions are set on the app by name before it starts. If permissions are changed after the app has already started, iOS will terminate the running app, and Android will revoke the permission, prompting the user again when the app requests it. Therefore, setting permissions before opening the app ensures that the app starts with the desired permissions without interruption.
+
+Configuring `app.permissions` affects subsequent app restarts and state resets because these permissions are applied every time the app is launched, including during `app.restart()` and `app.clearState()`. When the app is restarted or its state is cleared, the permissions are reset according to the configuration specified in `app.permissions`. This means that the permissions will be reapplied each time the app is launched, ensuring consistent behavior across test runs.",C2_D047_0007,625,172
+Q042,C3,"A mobile test should call `device.setPermission()` before `app.open()` because permissions are set before the app launch, ensuring that no system prompt appears during the app's startup. This allows the app to start with the specified permissions already configured, which is crucial for the test to run smoothly without interruptions.
+
+Configuring `app.permissions` affects subsequent app restarts and state resets in that these permissions apply to every fresh launch of the app. When `app.clearState()` is called, it resets the app's state along with the permissions, and then sets them again according to the specified configuration. If the app is relaunched without specifying new permissions, the previously set permissions will remain in effect. Thus, any changes made to permissions during a test will persist across app restarts unless explicitly overridden.",C3_D035_0004,424,159
+Q043,C1,"When an `agent-device` command times out, the session is ended by TestMu AI's idle timeout, which is set to 120 seconds by default. This process takes about three minutes after the last command was issued. As a result, device settings, system alerts, and other functionalities become unavailable. The next test attempt may be affected because the session will not be able to access the previously configured device settings or logs, and it may require re-establishing the session or reconfiguring the device settings.",C1_D028_0004,263,103
+Q043,C2,"When an `agent-device` command times out, it results in an `ENGINE_FAILURE` with the agent-device's message and hint. This timeout does not lead to a `LAUNCH_TIMEOUT`, `ACTION_FAILED`, or `STEP_TIMEOUT`. Specifically, if an action such as a tap or swipe exceeds its timeout (default `actionTimeout`), it fails with `ACTION_FAILED` and is not retried, meaning the input may have already been processed. 
+
+As for the next test attempt, the documentation does not provide specific information on how a timeout affects subsequent test attempts. Therefore, it is unclear how the timeout impacts the next test attempt based on the provided excerpts.",C2_D035_0019,547,134
+Q043,C3,"When an `agent-device` command times out, the session will eventually be ended by TestMu AI's idle timeout, which is set to 120 seconds by default. This timeout occurs if no commands are sent to the session, and it takes about three minutes after the last command for the session to be terminated. 
+
+As for the next test attempt, the documentation does not provide specific information on how a timeout affects subsequent test attempts. Therefore, it is unclear how the timeout of an `agent-device` command influences the next test attempt.",C3_D028_0005,304,108
+Q044,C1,"The documentation excerpts do not provide specific reasons for why only two specific failure codes are allowed to be retryable. Additionally, there is no information on what happens when a different code claims retryability. Therefore, I cannot answer the question based on the provided context.",C1_D044_0013,494,52
+Q044,C2,"The documentation excerpts do not provide specific information about why only two specific failure codes are allowed to be retryable or what happens when a different code claims retryability. Therefore, I cannot answer that question based on the provided context.",C2_D044_0016,494,45
+Q044,C3,"Only two specific failure codes, `SESSION_EXPIRED` and `SESSION_INVALID`, are allowed to be retryable. When a different code claims retryability, it is not specified in the provided excerpts what the consequences are or how the system handles such a situation. Therefore, the documentation does not provide sufficient information to answer what happens when a different code claims retryability.",C3_D044_0010,909,73
+Q045,C1,"The `actions` and `location` capabilities both depend on `observation` because they require information about the current state of the user interface to function correctly. 
+
+For `actions`, the input includes a node id that is derived from the newest observation, indicating that the action's execution is contingent upon the latest state of the UI. Similarly, for `location`, the capability relies on the observation to determine how many nodes match a semantic locator and which ones they are. This means that both capabilities need to observe the current state of the application to accurately perform their functions and provide relevant feedback or results.",C1_D046_0004,608,120
+Q045,C2,"The `actions` and `location` capabilities both depend on `observation` because they require the ability to observe the state of the application or environment in order to perform their functions effectively. Specifically, the `actions` capability, which involves performing node actions with platform actionability checks, relies on the `observe` capability to understand the current state of the nodes. Similarly, the `location` capability, which involves locating elements on the screen, also requires the `observe` capability to accurately identify and interact with those elements. Thus, both capabilities are contingent upon the ability to observe the environment.",C2_D042_0010,608,119
+Q045,C3,"The `actions` and `location` capabilities both depend on `observation` because they require the ability to observe the context in which they operate. Specifically, the `actions` capability, which includes performing node actions, and the `location` capability, which involves locating elements on the screen, both rely on the `observe(context, options?)` method to enable agent observations and the replay cache. Without the ability to observe, these capabilities cannot function properly, as they need to understand the current state and context of the application to perform actions or locate elements effectively.",C3_D060_0004,474,113
+Q046,C1,"The runner imposes no timeout on the `prepare()` hook during provisioning because it is designed to run once per target, before any workers are initiated. This allows the `prepare()` hook to complete its tasks without the constraint of a timeout, ensuring that it can fully provision the necessary resources before the testing process begins. The absence of a timeout for `prepare()` is explicitly stated in the documentation, indicating that it is a deliberate design choice.",C1_D042_0012,606,88
+Q046,C2,"The documentation excerpts do not provide a specific reason why the runner imposes no timeout on the `prepare()` hook during provisioning. Therefore, I cannot answer that question based on the provided context.",C2_D042_0015,605,38
+Q046,C3,"The runner imposes no timeout on the `prepare()` hook during provisioning because it runs once per target in the runner process, after collection and before any workers are started. This allows the `prepare()` hook to complete its operations without the constraints of a timeout, ensuring that it can fully set up the necessary environment before any tests begin.",C3_D042_0010,519,67
+Q047,C1,"The app information passed to `prepare()` and `init()` differs between web and device targets in that for device targets, the app configuration includes specific details such as `bundleId`, `launchArguments`, and `permissions`. For web targets, the documentation does not provide specific details, so we cannot determine how they differ.
+
+During warm-up, it is noted that no launch arguments are passed and no permissions are touched. This means that the device launch arguments and permissions are not altered or set during the warm-up phase. Instead, they are set before the app starts, and any changes to permissions would require the app to be terminated and restarted on iOS or would prompt the user on Android if permissions were revoked.",C1_D047_0006,624,142
+Q047,C2,"The app information passed to `prepare()` and `init()` differs between web and device targets in that for device targets, specific properties such as `bundleId`, `launchArguments`, and `permissions` are utilized to configure the app's launch behavior. For web targets, the documentation does not provide specific details, so we cannot ascertain how they differ.
+
+During the warm-up phase before the run, neither launch arguments nor permissions are passed. This means that to start each test, you must call `app.open()`, which will apply the specified launch arguments and permissions for that fresh launch.",C2_D035_0002,625,117
+Q047,C3,"The app information passed to `prepare()` and `init()` differs between web and device targets in that the device targets utilize `app.launchArguments` and `app.permissions`, which are specifically set for each fresh launch. For device targets, these launch arguments and permissions are configured before the app launches, ensuring that no system prompts appear during the launch process.
+
+During the warm-up phase before the run, neither launch arguments nor permissions are passed. This means that to start each test, the app must be opened using `app.open()`, which initiates the app without the previously set launch arguments and permissions.
+
+In contrast, the documentation does not provide specific details about how app information is handled for web targets, so it is unclear how it differs from device targets in that context.",C3_D035_0004,424,154
+Q048,C1,"A developer can choose from the following example projects for a Chromium test where e2e starts the web app:
+
+- [Vite](https://github.com/tester-army/e2e/tree/main/examples/with-vite): React with Vite.
+- [Next.js](https://github.com/tester-army/e2e/tree/main/examples/with-next): Next.js App Router.
+- [Astro](https://github.com/tester-army/e2e/tree/main/examples/with-astro): An Astro page with no UI framework.
+
+To run the examples without an AI Gateway API key, the developer should follow the project's README to install, build, and run it. The locator tests do not require a model, and the agent tests will skip if the AI Gateway API key is not provided.",C1_D017_0001,627,163
+Q048,C2,"A developer can choose from the following example projects for a Chromium test where e2e starts the web app:
+
+- [Vite](https://github.com/tester-army/e2e/tree/main/examples/with-vite): React with Vite.
+- [Next.js](https://github.com/tester-army/e2e/tree/main/examples/with-next): Next.js App Router.
+- [Astro](https://github.com/tester-army/e2e/tree/main/examples/with-astro): An Astro page with no UI framework.
+
+To run the examples without an AI Gateway API key, the developer should follow the project's README to install, build, and run it. The locator tests do not require a model, and the agent tests will skip if the AI Gateway API key is not provided.",C2_D017_0001,627,163
+Q048,C3,"A developer can choose from the following example projects for a Chromium test where e2e starts the web app: Vite, Next.js, Astro, Expo, SwiftUI, Jetpack Compose, Kotlin Multiplatform, Flutter, and .NET MAUI.
+
+To run the examples without an AI Gateway API key, the documentation does not provide specific instructions. Therefore, it is unclear how to run the examples without an AI Gateway API key based on the provided excerpts.",C3_D017_0001,208,93
