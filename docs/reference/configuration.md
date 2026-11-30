@@ -288,13 +288,12 @@ beschrieben.
 | `FIGURE_STRESS_COLORBAR` | `{"shrink": 0.8, "aspect": 15, "pad": 0.02}` | Maße der Farbleiste der Heatmap | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_W_TICK`, `FIGURE_STRESS_W_DECIMALS` | `0.05`, `2` | Schrittweite und Nachkommastellen der y-Achse (Kendalls W) von `explore_stress_effect` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_W_HEADROOM` | `0.5` | mindestens dieser Anteil eines Schritts bleibt über dem größten W frei | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
-| `FIGURE_STRESS_K_PAD` | `(0.4, 1.9)` | Platz links vom ersten und rechts vom letzten k (für die Beschriftung der Linien am Ende) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
-| `FIGURE_STRESS_END_LABEL_OFFSET` | `(6, 0)` | Versatz der Generator-Beschriftung rechts vom letzten Punkt ihrer Linie (pt) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_STRESS_K_PAD` | `(0.4, 0.4)` | Platz links vom ersten und rechts vom letzten k | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_MARKER_EDGE` | `1.2` | Markerrand in `explore_stress_effect` (hohl: p nicht unter `ANALYSIS_ALPHA`) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_NO_LINE` | `"none"` | Legendeneinträge nur mit Marker | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_DODGE` | `{"luna": -0.1, "mini": 0.1}` | Abbildung zu Kendalls W: waagerechter Versatz (in k) von Linie und Punkten je Generator, damit sich die Punkte bei gleichem k nicht verdecken; die Achsenmarken bleiben bei k | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `FIGURE_STRESS_LEGEND_COLUMNS` | `2` | Spalten ihrer Legende über dem Feld: Generatoren und gefüllter/hohler Marker in zwei Zeilen | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
-| `FIGURE_STRESS_GENERATOR_STYLE` | `luna`: Schwarz, durchgezogen, Kreis; `mini`: Grau, gestrichelt, Quadrat | eine Linie je Generator; die Farben der Strategien bleiben C1–C3 vorbehalten, deshalb tragen Tinte, Strichmuster, Marker und eine Beschriftung am Linienende den Generator | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `FIGURE_STRESS_GENERATOR_STYLE` | `luna`: Schwarz, durchgezogen, Kreis; `mini`: Grau, gestrichelt, Quadrat | eine Linie je Generator; die Farben der Strategien bleiben C1–C3 vorbehalten, deshalb tragen Tinte, Strichmuster und Marker den Generator, benannt in der Legende | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 
 ## Explorative Auswertung und Stresstest
 

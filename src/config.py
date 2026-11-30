@@ -548,8 +548,7 @@ FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour ba
 FIGURE_STRESS_W_TICK = 0.05  # y tick step of the effect figure (Kendall's W)
 FIGURE_STRESS_W_DECIMALS = 2  # decimals of its tick labels
 FIGURE_STRESS_W_HEADROOM = 0.5  # at least this share of a tick step stays free above the largest W
-FIGURE_STRESS_K_PAD = (0.4, 1.9)  # effect figure: x room left of the first and right of the last k
-FIGURE_STRESS_END_LABEL_OFFSET = (6, 0)  # generator label right of a line's last point (points)
+FIGURE_STRESS_K_PAD = (0.4, 0.4)  # effect figure: x room left of the first and right of the last k
 FIGURE_STRESS_MARKER_EDGE = 1.2  # marker edge of the effect figure (hollow: p not below alpha)
 FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
 # effect figure: horizontal offset of each generator's line and points (in k), so the two
