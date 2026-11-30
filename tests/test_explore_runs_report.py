@@ -191,6 +191,9 @@ def test_noise_is_the_change_of_the_paired_strategy_difference():
         )
     for s in STRATEGY_IDS:
         assert n["strategies"][s] == _ci([x[s][q] for q in QIDS], [y[s][q] for q in QIDS])
+    # hand-computed anchor (review M3): per question (x_C1 - x_C3) - (y_C1 - y_C3) on the total's
+    # levels is (-1, -1, 2, 1, 1, 1) - (0, -1, 2, 0, 1, 0), sum +1 level of 1/5 over 6 questions
+    assert n["pairs"][pair_key("C1", "C3")]["mean_diff"] == pytest.approx(1 / 30)
     ends = [abs(v) for c in n["pairs"].values() for v in (c["low"], c["high"])]
     assert n["band"] == max(ends)
     assert set(n["within_margin"]) == {"0.2", "0.25"}

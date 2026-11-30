@@ -144,6 +144,8 @@ EXPERIMENT = ",".join(STRATEGY_IDS)
 (K0,) = CONTROL_ANSWER_STRATEGIES  # closed-book control, rated only by judge2-main
 KNOWN = (*ROBUST_RUNS, ROBUST_EMBED_RUN)
 EMBED_STEP = "embed_small"  # the record of E (its last and only paid step), strategy EXPERIMENT
+SCORES_STEP = "explore_scores"  # the set's scores.csv: the LLM's values, unblinded (ADR 0052)
+CONTROL_SCORES_STEP = "summarise_control"  # the set's scores_control.csv (control_k0)
 CONTEXT_STEP = "explore_context"  # the set's retrieved_results.csv: the run's context
 MAIN_ANSWERS_STEP = explore_sets.MAIN_ANSWERS_STEP  # byte copies of the main answers
 C3TOK_HEADER = ["question_id", "k", "c3_tokens", "c1_tokens"]
@@ -577,10 +579,30 @@ def final_steps(name: str) -> list[tuple[str, str]]:
     return steps
 
 
-def finished(robust_dir: Path, name: str) -> bool:
-    """Whether the set of `name` holds the record of every one of its final steps."""
+def output_steps(name: str) -> list[tuple[str, str]]:
+    """(step, strategy) of the local records that write the values of a rated run after its
+    judge: scores.csv (`rate_run`) and, where K0 is rated, scores_control.csv."""
+    if name == ROBUST_EMBED_RUN:
+        return []
+    steps = [(SCORES_STEP, EXPERIMENT)]
+    if ROBUST_RUNS[name]["with_control"]:
+        steps.append((CONTROL_SCORES_STEP, K0))
+    return steps
+
+
+def paid_done(robust_dir: Path, name: str) -> bool:
+    """Whether the set of `name` holds the record of every one of its final paid steps."""
     runs = robust_dir / name / PILOT_RUNS_FILE_NAME
     return all(latest_run(runs, step, strategy) is not None for step, strategy in final_steps(name))
+
+
+def finished(robust_dir: Path, name: str) -> bool:
+    """Whether the set of `name` holds the record of every one of its final steps: the paid
+    ones and those that write its values (`output_steps`). A run stopped between the two is not
+    finished: `rate_run` may run again (it pays nothing more) and writes the values."""
+    runs = robust_dir / name / PILOT_RUNS_FILE_NAME
+    steps = [*final_steps(name), *output_steps(name)]
+    return all(latest_run(runs, step, strategy) is not None for step, strategy in steps)
 
 
 def weak_reference_condition() -> str:
@@ -1238,7 +1260,6 @@ def generate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Pa
 # Rating (A1, A2, B with the main judge; C with the second judge)
 # ---------------------------------------------------------------------------
 
-SCORES_STEP = "explore_scores"  # the set's scores.csv: the LLM's values, unblinded (ADR 0052)
 SCAFFOLD_SKIPS = ("scores_file", "checks_file", "key_points_file")  # not scaffold's keys
 
 

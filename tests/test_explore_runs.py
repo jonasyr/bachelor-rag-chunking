@@ -768,6 +768,8 @@ def _finish(robust_dir: Path, name: str, cost: float) -> None:
     runs = robust_dir / name / PILOT_RUNS_FILE_NAME
     for step, strategy in explore_runs.final_steps(name):
         append_record({"step": step, "strategy": strategy, "cost_usd": cost}, runs)
+    for step, strategy in explore_runs.output_steps(name):  # the values, written locally
+        append_record({"step": step, "strategy": strategy}, runs)
 
 
 def test_preflight_rerun_leaves_finished_runs_out(main_root, tmp_path):
