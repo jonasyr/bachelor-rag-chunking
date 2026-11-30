@@ -1,0 +1,28 @@
+\begin{table}[htbp]
+\caption{Gesamtwert je Strategie und Bedingung im Stresstest (explorativ)}
+\label{tab:explore_stress_answers}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{Gesamtwert} & \multicolumn{2}{c}{Friedman} & \multicolumn{3}{c}{Differenz (95-\%-KI)} &  \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}
+k & C1 & C2 & C3 & W & p & C1−C2 & C1−C3 & C2−C3 & n \\
+\midrule
+\multicolumn{10}{@{}l}{\textit{gpt-6-luna}} \\
+1 & 1,35 & 1,43 & 1,39 & 0,00 & 0,871 & −0,08 & −0,04 & 0,04 & 48 \\
+ &  &  &  &  &  & [−0,19; 0,04] & [−0,17; 0,09] & [−0,10; 0,18] &  \\
+3 & 1,67 & 1,69 & 1,68 & 0,00 & 0,815 & −0,02 & −0,02 & 0,01 & 48 \\
+ &  &  &  &  &  & [−0,13; 0,08] & [−0,15; 0,11] & [−0,10; 0,12] &  \\
+5 & 1,70 & 1,74 & 1,78 & 0,03 & 0,220 & −0,04 & −0,08 & −0,04 & 48 \\
+ &  &  &  &  &  & [−0,10; 0,01] & [−0,19; 0,03] & [−0,15; 0,07] &  \\
+\addlinespace
+\multicolumn{10}{@{}l}{\textit{gpt-4o-mini-2024-07-18}} \\
+1 & 1,13 & 1,09 & 1,10 & 0,01 & 0,736 & 0,04 & 0,03 & −0,01 & 48 \\
+ &  &  &  &  &  & [−0,10; 0,18] & [−0,11; 0,19] & [−0,17; 0,15] &  \\
+3 & 1,33 & 1,43 & 1,36 & 0,03 & 0,187 & −0,10 & −0,02 & 0,07 & 48 \\
+ &  &  &  &  &  & [−0,19; −0,01] & [−0,15; 0,10] & [−0,06; 0,20] &  \\
+5 & 1,33 & 1,40 & 1,49 & 0,03 & 0,215 & −0,06 & −0,16 & −0,10 & 48 \\
+ &  &  &  &  &  & [−0,19; 0,06] & [−0,30; −0,01] & [−0,23; 0,04] &  \\
+\bottomrule
+\end{tabular}
+\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0052). Nur Werte des Sprachmodells (gpt-6-sol), in jeder Zelle dasselbe Messinstrument; Mittelwerte über n gepaarte Fragen (Skala 0 bis 2). W: Kendalls W des Friedman-Tests über C1 bis C3; p unkorrigiert, ohne Korrektur für die Zahl der Bedingungen. Differenz: erste minus zweite Strategie mit 95-\%-Bootstrap-Intervall über die Fragen (2.000 Wiederholungen). k = 5 bei gpt-6-luna: Antworten und Werte des Hauptlaufs (llm\_rater/scores.csv).}
+\end{table}
