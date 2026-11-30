@@ -41,6 +41,7 @@ import json
 import random
 import re
 import statistics
+from collections.abc import Iterable
 from pathlib import Path
 
 import scoring_rules as rules
@@ -129,20 +130,26 @@ def scored_questions(
     return qids[:limit]
 
 
-def check_grid(path: Path, rows: list[dict], qids: list[str]) -> None:
+def check_grid(
+    path: Path, rows: list[dict], qids: list[str], strategies: Iterable[str] = STRATEGY_IDS
+) -> None:
     """Every question of the catalogue has exactly one row per experiment strategy, nothing
-    else, so no strategy is compared on fewer questions than the others."""
+    else, so no strategy is compared on fewer questions than the others. `strategies` (a part
+    of C1-C3) only for a C3-only set of the robustness runs (ADR 0053)."""
+    strategies = list(strategies)
     pairs = [(r["question_id"], r["strategy"]) for r in rows]
-    foreign = sorted({s for _, s in pairs} - set(STRATEGY_IDS))
+    foreign = sorted({s for _, s in pairs} - set(strategies))
     if foreign:
-        raise ValueError(f"{path}: strategy {foreign} is not in the experiment C1-C3 (no K1)")
+        raise ValueError(
+            f"{path}: strategy {foreign} is not in the experiment {', '.join(strategies)} (no K1)"
+        )
     duplicates = sorted({p for p in pairs if pairs.count(p) > 1})
     if duplicates:
         raise ValueError(f"{path}: duplicate rows {duplicates}")
     foreign_questions = sorted({q for q, _ in pairs} - set(qids))
     if foreign_questions:
         raise ValueError(f"{path}: questions {foreign_questions} are not in the catalogue")
-    missing = [f"{q}/{s}" for q in qids for s in STRATEGY_IDS if (q, s) not in pairs]
+    missing = [f"{q}/{s}" for q in qids for s in strategies if (q, s) not in pairs]
     if missing:
         raise ValueError(f"{path}: rows missing for {missing}")
 
@@ -170,12 +177,16 @@ def scaffold(
     generation_runs_file: Path = GENERATION_RUNS_FILE,
     limit: int | None = None,
     answers_step: str = "generate",
+    strategies: tuple[str, ...] | None = None,
 ) -> int:
     """Write packet, sheet and key for blind scoring; return the number of answers.
 
     `limit` (pilot sets only) scores the first questions in ID order; all answers are still
     checked. `answers_step` names the record that made the answers (exploratory main-k5 set,
-    ADR 0052: `explore_main_answers`, byte copies of the main run's)."""
+    ADR 0052: `explore_main_answers`, byte copies of the main run's). `strategies` (a part of
+    C1-C3) only for a C3-only set of the robustness runs (ADR 0053): the answers hold only
+    those, the records keep the step's strategy "C1,C2,C3"."""
+    answered = list(STRATEGY_IDS) if strategies is None else list(strategies)
     questions, truth = catalogue(
         questions_file, ground_truth_file, sections_file, documents_file, freeze_file
     )
@@ -193,7 +204,7 @@ def scaffold(
     if not answers:
         raise ValueError(f"{answers_file} has no answers; run src/generate.py first")
     qids = sorted(questions)
-    check_grid(answers_file, answers, qids)
+    check_grid(answers_file, answers, qids, answered)
     if sorted(chunk_files) != sorted(STRATEGY_IDS):
         raise ValueError(f"chunk_files must cover exactly the strategies {sorted(STRATEGY_IDS)}")
     # the packet must show the excerpts the model saw: the chunk files and answers of the run
@@ -221,7 +232,7 @@ def scaffold(
         "scoring_key.csv before every code is scored.",
     ]
     for qid in scored:
-        order = list(STRATEGY_IDS)
+        order = list(answered)
         rng.shuffle(order)
         packet += [
             "",
@@ -338,13 +349,14 @@ def unblind_rows(
     qids: list[str],
     where: Path,
     key_where: Path | None = None,
+    strategies: Iterable[str] = STRATEGY_IDS,
 ) -> list[dict]:
     """`unblind` on rows already read (or merged in memory); `where` names the sheet in errors,
-    `key_where` the key (default: `where`)."""
+    `key_where` the key (default: `where`); `strategies` as `check_grid`."""
     key_where = key_where or where
     if not sheet or not key:
         raise ValueError("sheet or key is empty; run --mode scaffold first")
-    check_grid(key_where, key, qids)
+    check_grid(key_where, key, qids, strategies)
     codes = [r["code"] for r in sheet]
     if sorted(codes) != sorted(r["code"] for r in key):
         raise ValueError(f"{where}: the codes do not match the key {key_where}")

@@ -22,6 +22,7 @@ Run record `llm_rater` in the run log (main: generation_runs.jsonl).
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -35,6 +36,9 @@ from atomic_csv import read_csv, write_csv
 from config import (
     GENERATION_RUNS_FILE,
     GROUND_TRUTH_FILE,
+    JUDGE2_MODEL,
+    JUDGE2_PRICE_INPUT_PER_MTOK,
+    JUDGE2_PRICE_OUTPUT_PER_MTOK,
     LLM_RATER_CONTROL_JOURNAL_FILE_NAME,
     LLM_RATER_CONTROL_SYSTEM_PROMPT,
     LLM_RATER_CONTROL_USER_TEMPLATE,
@@ -80,6 +84,22 @@ STEP = "llm_rater"
 CONTROL_STEP = "llm_rater_control"  # the closed-book control K0 (ADR 0041, 0051)
 STRATEGY = ",".join(STRATEGY_IDS)
 SCOPES = ("all", "sample")
+# judge model -> the settings it is asked with: the judge of the experiment (reasoning effort,
+# strict fingerprint, judge prices) and the second judge of the robustness runs (ADR 0053): no
+# reasoning model, so no reasoning_effort; changing fingerprints logged, not fatal (as the weak
+# generator, ADR 0052); its own prices
+JUDGES = {
+    LLM_RATER_MODEL: {
+        "reasoning_effort": LLM_RATER_REASONING_EFFORT,
+        "strict_fingerprint": True,
+        "price": None,
+    },
+    JUDGE2_MODEL: {
+        "reasoning_effort": None,
+        "strict_fingerprint": False,
+        "price": (JUDGE2_PRICE_INPUT_PER_MTOK, JUDGE2_PRICE_OUTPUT_PER_MTOK),
+    },
+}
 
 
 def paths(set_dir: Path | None) -> dict:
@@ -237,10 +257,24 @@ def _control_items(p: dict) -> list[dict]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def run(p: dict, client: Any = None, control: bool = False) -> dict:
+def run(
+    p: dict,
+    client: Any = None,
+    control: bool = False,
+    *,
+    judge: str = LLM_RATER_MODEL,
+    extra: dict | None = None,
+) -> dict:
     """Ask the judge for every item of the scope (or take its answer from the journal), write
     the checks and the sheet and append the run record; return the record. With `control` the
-    judge rates the whole closed-book K0 set instead (no excerpts, no grounded)."""
+    judge rates the whole closed-book K0 set instead (no excerpts, no grounded).
+
+    `judge` (a model of JUDGES) and `extra` (fields added to the record) are for the robustness
+    runs (ADR 0053); with the defaults the request, journal and record are those of the
+    experiment's judge."""
+    if judge not in JUDGES:
+        raise ValueError(f"unknown judge {judge!r}; known: {sorted(JUDGES)}")
+    settings = JUDGES[judge]
     out = p["out_dir"]
     step, strategy = (CONTROL_STEP, CODE_SUFFIX) if control else (STEP, STRATEGY)
     if control:
@@ -280,8 +314,8 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         return llm_client.complete(
             msgs,
             client,
-            model=LLM_RATER_MODEL,
-            reasoning_effort=LLM_RATER_REASONING_EFFORT,
+            model=judge,
+            reasoning_effort=settings["reasoning_effort"],
             temperature=LLM_RATER_TEMPERATURE,
             max_tokens=LLM_RATER_MAX_TOKENS,
             seed=LLM_RATER_SEED,
@@ -289,7 +323,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         )
 
     def model_created() -> int:
-        return llm_client.model_created(client, model=LLM_RATER_MODEL)
+        return llm_client.model_created(client, model=judge)
 
     inputs_sha256 = {f.name: sha256_of(f) for f in inputs}
     created_before = model_created()  # free lookup, only after every local check
@@ -298,7 +332,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         {
             "step": step,
             "strategy": strategy,
-            **llm_rater_settings(scope),
+            **llm_rater_settings(scope, judge, settings["reasoning_effort"]),
             "prompts_sha256": prompts_sha256(control),
             "model_created": created_iso(created_before),
             "inputs_sha256": inputs_sha256,
@@ -337,7 +371,11 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
                     "written (ADR 0050)"
                 )
             answer = checked(
-                Completion(**{f: entry[f] for f in COMPLETION_FIELDS}), code, models, fingerprints
+                Completion(**{f: entry[f] for f in COMPLETION_FIELDS}),
+                code,
+                models,
+                fingerprints,
+                settings["strict_fingerprint"],
             )
             try:
                 parsed = json.loads(answer.text)
@@ -347,7 +385,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         created_after = model_created()
         if created_after != created_before:
             raise RuntimeError(
-                f"the model behind {LLM_RATER_MODEL} changed during the run (created "
+                f"the model behind {judge} changed during the run (created "
                 f"{created_iso(created_before)}, now {created_iso(created_after)}); nothing was "
                 "written (ADR 0033)"
             )
@@ -370,7 +408,7 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
     completion_tokens = sum(e["completion_tokens"] for e in entries)
     record = {
         "date": date.today().isoformat(),
-        **llm_rater_settings(scope),
+        **llm_rater_settings(scope, judge, settings["reasoning_effort"]),
         **environment(),
         "step": step,
         "strategy": strategy,
@@ -389,10 +427,15 @@ def run(p: dict, client: Any = None, control: bool = False) -> dict:
         "completion_tokens": completion_tokens,
         "reasoning_tokens": sum(usage_detail(e["response"], "reasoning_tokens") for e in entries),
         "cached_tokens": sum(usage_detail(e["response"], "cached_tokens") for e in entries),
-        "cost_usd": llm_rater_cost(prompt_tokens, completion_tokens),
+        "cost_usd": llm_rater_cost(prompt_tokens, completion_tokens, settings["price"]),
     }
+    if not settings["strict_fingerprint"]:  # every reported configuration and its answers
+        counts = Counter(e["system_fingerprint"] for e in entries if e.get("system_fingerprint"))
+        record["system_fingerprint"] = next(iter(fingerprints)) if len(fingerprints) == 1 else None
+        record["system_fingerprints"] = dict(sorted(counts.items()))
     if control:
         record["control"] = True
+    record |= extra or {}
     append_record(record, p["runs_file"])
     return record
 

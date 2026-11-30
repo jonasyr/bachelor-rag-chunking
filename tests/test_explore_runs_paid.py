@@ -389,3 +389,234 @@ def test_generate_defaults_keep_the_main_behaviour():
     assert params["strategies"].default is None
     assert params["expect_messages_sha256"].default is None
     assert params["k"].default == config.TOP_K
+
+
+# ---------------------------------------------------------------- Task 5: rating (A1, A2, B, C)
+
+
+def _rate(name, robust_dir, root, client=None):
+    client = client or FakeAPI()
+    return explore_runs.rate_run(name, client, robust_dir, root), client
+
+
+def _records(set_dir: Path, step: str, strategy: str) -> list[dict]:
+    lines = (set_dir / PILOT_RUNS_FILE_NAME).read_text(encoding="utf-8").splitlines()
+    return [
+        r for r in map(json.loads, lines) if (r.get("step"), r.get("strategy")) == (step, strategy)
+    ]
+
+
+def _ledger(robust_dir: Path) -> list[dict]:
+    path = robust_dir / config.ROBUST_LEDGER_FILE_NAME
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_judge2_request_without_reasoning_effort(main_root, robust):  # noqa: F811
+    _, client = _rate("judge2-main", robust, main_root)
+    assert len(client.judged) == len(QIDS) * (len(KEYS) + 1)  # C1-C3 and K0
+    for r in client.judged:
+        assert r["model"] == JUDGE2_MODEL and "reasoning_effort" not in r
+        assert r["temperature"] == 0 and r["seed"] == config.LLM_RATER_SEED
+        assert r["max_completion_tokens"] == config.LLM_RATER_MAX_TOKENS
+
+
+def test_judge2_cost_at_its_prices_and_both_steps_in_the_ledger(main_root, robust):  # noqa: F811
+    _rate("judge2-main", robust, main_root)
+    set_dir = robust / "judge2-main"
+    price = (config.JUDGE2_PRICE_INPUT_PER_MTOK, config.JUDGE2_PRICE_OUTPUT_PER_MTOK)
+    for step, strategy in explore_runs.final_steps("judge2-main"):
+        rec = latest_run(set_dir / PILOT_RUNS_FILE_NAME, step, strategy)
+        assert rec["model"] == JUDGE2_MODEL and rec["reasoning_effort"] is None
+        assert rec["label"] == "explorativ" and rec["run"] == "judge2-main"
+        expected = (rec["prompt_tokens"] * price[0] + rec["completion_tokens"] * price[1]) / 1e6
+        assert rec["cost_usd"] == pytest.approx(expected)
+    ledger = _ledger(robust)
+    assert sorted((e["run"], e["step"]) for e in ledger) == [
+        ("judge2-main", "llm_rater"),
+        ("judge2-main", "llm_rater_control"),
+    ]
+    assert explore_runs.finished(robust, "judge2-main")
+    total = sum(e["cost_usd"] for e in ledger)
+    assert explore_runs.spent_usd(robust) == pytest.approx(total)
+
+
+def test_judge2_logs_a_changing_fingerprint(main_root, robust):  # noqa: F811
+    _rate("judge2-main", robust, main_root, FakeAPI(fingerprints={2: "fp_b", 7: "fp_c"}))
+    set_dir = robust / "judge2-main"
+    rec = latest_run(set_dir / PILOT_RUNS_FILE_NAME, "llm_rater", EXPERIMENT)
+    assert rec["system_fingerprints"] == {"fp_a": len(QIDS) * len(KEYS) - 1, "fp_b": 1}
+    assert rec["system_fingerprint"] is None
+    k0 = latest_run(set_dir / PILOT_RUNS_FILE_NAME, "llm_rater_control", "K0")
+    assert k0["system_fingerprints"] == {"fp_a": len(QIDS) - 1, "fp_c": 1}
+
+
+def test_main_judge_still_stops_on_a_changing_fingerprint(main_root, robust):  # noqa: F811
+    with pytest.raises(RuntimeError, match="system_fingerprint"):
+        _rate("repeat-rate", robust, main_root, FakeAPI(fingerprints={2: "fp_b"}))
+    assert not (robust / "repeat-rate" / config.SCORES_FILE.name).exists()
+
+
+def test_judge2_rates_k0_with_the_k0_rules(main_root, robust):  # noqa: F811
+    from atomic_csv import read_csv
+    from control_k0 import CONTROL_SCORES_HEADER
+
+    _, client = _rate("judge2-main", robust, main_root)
+    set_dir = robust / "judge2-main"
+    k0 = [
+        r
+        for r in client.judged
+        if "grounded" not in r["response_format"]["json_schema"]["schema"]["properties"]
+    ]
+    assert len(k0) == len(QIDS)
+    scores = read_csv(set_dir / config.SCORES_CONTROL_FILE.name, CONTROL_SCORES_HEADER)
+    assert sorted(r["question_id"] for r in scores) == QIDS
+    assert {r["strategy"] for r in scores} == {"K0"}
+
+
+def test_repeat_rate_uses_the_main_judge_unchanged(main_root, robust):  # noqa: F811
+    from atomic_csv import read_csv
+    from evaluate_answers import SCORES_HEADER
+
+    _, client = _rate("repeat-rate", robust, main_root)
+    assert len(client.judged) == len(QIDS) * len(KEYS)
+    for r in client.judged:
+        assert r["model"] == LLM_RATER_MODEL
+        assert r["reasoning_effort"] == config.LLM_RATER_REASONING_EFFORT
+        assert r["seed"] == config.LLM_RATER_SEED
+    set_dir = robust / "repeat-rate"
+    rec = latest_run(set_dir / PILOT_RUNS_FILE_NAME, "llm_rater", EXPERIMENT)
+    assert "system_fingerprints" not in rec and rec["system_fingerprint"] == "fp_a"
+    expected = (
+        rec["prompt_tokens"] * config.RAGAS_JUDGE_PRICE_INPUT_PER_MTOK
+        + rec["completion_tokens"] * config.RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK
+    ) / 1e6
+    assert rec["cost_usd"] == pytest.approx(expected)
+    scores = read_csv(set_dir / config.SCORES_FILE.name, SCORES_HEADER)
+    assert [(r["question_id"], r["strategy"]) for r in scores] == [
+        (q, k) for q in QIDS for k in KEYS
+    ]
+    assert not (set_dir / config.SCORES_CONTROL_FILE.name).exists()
+    assert explore_runs.finished(robust, "repeat-rate")
+
+
+def test_llm_rater_defaults_keep_the_main_judge():
+    import inspect
+
+    import llm_rater
+
+    params = inspect.signature(llm_rater.run).parameters
+    assert params["judge"].default == LLM_RATER_MODEL
+    assert params["extra"].default is None
+    assert params["control"].default is False
+
+
+@pytest.mark.parametrize("name", ["repeat-gen", "c3tok-luna", "c3tok-mini"])
+def test_generated_runs_are_rated_after_generation(name, main_root, robust):  # noqa: F811
+    from atomic_csv import read_csv
+    from evaluate_answers import SCORES_HEADER
+
+    client = FakeAPI()
+    with pytest.raises(RuntimeError, match="generate"):
+        _rate(name, robust, main_root, client)
+    assert client.requests == []
+    _gen(name, robust, main_root)
+    _, client = _rate(name, robust, main_root)
+    strategies = config.ROBUST_RUNS[name]["strategies"]
+    assert len(client.judged) == len(QIDS) * len(strategies)
+    scores = read_csv(robust / name / config.SCORES_FILE.name, SCORES_HEADER)
+    assert [(r["question_id"], r["strategy"]) for r in scores] == [
+        (q, k) for q in QIDS for k in strategies
+    ]
+    assert explore_runs.finished(robust, name)
+    assert [(e["run"], e["step"]) for e in _ledger(robust)] == [
+        (name, "generate"),
+        (name, "llm_rater"),
+    ]
+
+
+def test_c3tok_judge_sees_the_k_q_excerpts(main_root, robust):  # noqa: F811
+    _gen("c3tok-luna", robust, main_root)
+    _, client = _rate("c3tok-luna", robust, main_root)
+    k = {
+        r["question_id"]: int(r["k"])
+        for r in _csv_rows(robust / "c3tok-luna" / C3TOK_CONTEXT_FILE_NAME)
+    }
+    assert len(client.judged) == len(QIDS)
+    items = [
+        json.loads(line)
+        for line in (robust / "c3tok-luna" / config.SCORING_ITEMS_FILE.name)
+        .read_text()
+        .splitlines()
+    ]
+    assert sorted(len(i["excerpts"]) for i in items) == sorted(k.values())
+
+
+def test_judge_estimate_from_the_actual_answers(main_root, robust):  # noqa: F811
+    copied = explore_runs.rater_estimate("repeat-rate", robust, main_root)
+    _gen("repeat-gen", robust, main_root, FakeAPI(usage=(1000, 500)))  # far longer answers
+    longer = explore_runs.rater_estimate("repeat-gen", robust, main_root)
+    assert longer > copied
+    # the copied main answers: exactly the main judge's tokens per answer
+    rec = latest_run(at(main_root, config.GENERATION_RUNS_FILE), "llm_rater", EXPERIMENT)
+    assert copied == pytest.approx(rec["cost_usd"])
+    # K0 counted only where the run rates it, at the second judge's prices
+    with_k0 = explore_runs.rater_estimate("judge2-main", robust, main_root)
+    k0 = explore_runs.rater_estimate("judge2-main", robust, main_root, control=True)
+    assert with_k0 > k0 > 0
+
+
+def test_rating_refuses_over_budget_before_any_call(main_root, robust, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(explore_runs, "ROBUST_BUDGET_USD", 1e-9)
+    client = FakeAPI()
+    with pytest.raises(RuntimeError, match="Budget"):
+        _rate("judge2-main", robust, main_root, client)
+    assert client.requests == []
+    assert not (robust / "judge2-main" / config.SCORING_ITEMS_FILE.name).exists()
+
+
+def test_rating_stops_when_its_journal_eats_the_budget(main_root, robust, monkeypatch):  # noqa: F811
+    estimate = explore_runs.rater_estimate("repeat-rate", robust, main_root)
+    monkeypatch.setattr(
+        explore_runs, "ROBUST_BUDGET_USD", estimate * config.STRESS_COST_MARGIN * 1.5
+    )
+    client = FakeAPI(usage=(100_000_000, 0))
+    with pytest.raises(RuntimeError, match="Budget"):
+        _rate("repeat-rate", robust, main_root, client)
+    assert len(client.judged) == 1
+    assert _records(robust / "repeat-rate", "llm_rater", EXPERIMENT) == []
+
+
+def test_rating_resumes_without_a_second_call(main_root, robust):  # noqa: F811
+    first = FakeAPI(fail_at=3)
+    with pytest.raises(ConnectionError):
+        _rate("judge2-main", robust, main_root, first)
+    _, second = _rate("judge2-main", robust, main_root)
+    assert len(first.judged) + len(second.judged) == len(QIDS) * (len(KEYS) + 1)
+    journal = (
+        robust / "judge2-main" / config.LLM_RATER_DIR_NAME / config.LLM_RATER_JOURNAL_FILE_NAME
+    )
+    codes = [e["code"] for e in _journal_items(journal)]
+    assert len(codes) == len(set(codes)) == len(QIDS) * len(KEYS)
+    with pytest.raises(FileExistsError):  # a rated set is never rated again
+        _rate("judge2-main", robust, main_root)
+
+
+@pytest.mark.parametrize(
+    ("name", "model"), [("repeat-rate", LLM_RATER_MODEL), ("judge2-main", JUDGE2_MODEL)]
+)
+def test_rating_refuses_a_changed_judge(name, model, main_root, robust):  # noqa: F811
+    client = FakeAPI({**CREATED, model: CREATED[model] + 1})
+    with pytest.raises(RuntimeError, match="preflight"):
+        _rate(name, robust, main_root, client)
+    assert client.requests == []
+
+
+def test_rating_needs_a_clean_tree_first(main_root, robust, monkeypatch):  # noqa: F811
+    def dirty():
+        raise RuntimeError("uncommitted changes")
+
+    monkeypatch.setattr(run_log, "require_clean_tree", dirty)
+    client = FakeAPI()
+    with pytest.raises(RuntimeError, match="uncommitted"):
+        _rate("repeat-rate", robust, main_root, client)
+    assert client.requests == [] and client.lookups == []

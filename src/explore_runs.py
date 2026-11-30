@@ -42,13 +42,17 @@ from types import SimpleNamespace
 import numpy as np
 import openai
 
+import control_k0
+import evaluate_answers
 import explore_sets
 import generate
+import hybrid
 import llm_client
+import llm_rater
 import prompt
 import run_log
 import tokens
-from atomic_csv import write_csv
+from atomic_csv import read_csv, write_csv
 from config import (
     C3TOK_CONTEXT_FILE_NAME,
     C3TOK_MAX_K,
@@ -67,6 +71,7 @@ from config import (
     GENERATION_JOURNAL_FILE,
     GENERATION_RUNS_FILE,
     GROUND_TRUTH_FILE,
+    ID_SEPARATOR,
     JUDGE2_MODEL,
     JUDGE2_PRICE_INPUT_PER_MTOK,
     JUDGE2_PRICE_OUTPUT_PER_MTOK,
@@ -92,6 +97,8 @@ from config import (
     ROBUST_PREFLIGHT_FILE,
     ROBUST_RUNS,
     ROOT,
+    SCORES_FILE,
+    SCORING_ITEMS_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
     STRESS_COST_MARGIN,
@@ -101,6 +108,7 @@ from config import (
 )
 from embed import load_jsonl
 from embedding_client import _openai_client
+from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
 from explore_sets import _at
 from generate import ANSWERS_HEADER, created_iso
@@ -1181,3 +1189,230 @@ def generate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Pa
     )
     record_spending(robust_dir, name, latest_run(runs, "generate", EXPERIMENT))
     return count
+
+
+# ---------------------------------------------------------------------------
+# Rating (A1, A2, B with the main judge; C with the second judge)
+# ---------------------------------------------------------------------------
+
+SCORES_STEP = "explore_scores"  # the set's scores.csv: the LLM's values, unblinded (ADR 0052)
+SCAFFOLD_SKIPS = ("scores_file", "checks_file", "key_points_file")  # not scaffold's keys
+
+
+def _answer_rows(path: Path) -> list[dict]:
+    if not path.exists():
+        raise RuntimeError(f"{path} not found: generate the run first")
+    return read_rows(path, "answers", ANSWERS_HEADER, [], False)
+
+
+def _rater_part(
+    rows: list[dict],
+    main_rows: list[dict],
+    per_answer: tuple[float, float],
+    chunks: dict[str, dict] | None,
+) -> tuple[float, float]:
+    """Judge tokens (prompt, completion) of rating `rows`: per answer the main judge's tokens
+    per answer, the prompt longer or shorter by the answer's length over the main mean and (RAG
+    answers, `chunks`) by its excerpts over the main mean, the completion scaled up, never down,
+    by the length ratio."""
+    mean = sum(int(r["completion_tokens"]) for r in main_rows) / len(main_rows)
+
+    def excerpts(r: dict) -> int:
+        return _excerpts([c for c in r["sources"].split(ID_SEPARATOR) if c], chunks)
+
+    shift = 0.0
+    if chunks is not None:
+        shift = sum(excerpts(r) for r in main_rows) / len(main_rows)
+    prompt_tokens = completion = 0.0
+    for r in rows:
+        length = int(r["completion_tokens"])
+        own = excerpts(r) if chunks is not None else 0.0
+        prompt_tokens += per_answer[0] + length - mean + own - shift
+        completion += per_answer[1] * max(1.0, length / mean)
+    return max(prompt_tokens, 0.0), completion
+
+
+def rater_estimate(
+    name: str, robust_dir: Path = ROBUST_DIR, root: Path = ROOT, control: bool | None = None
+) -> float:
+    """USD (no margin) of the judge of run `name` on the answers of its set that its journals do
+    not hold yet (those are paid and in `spent_usd`), from the set's actual answers and
+    excerpts (`_rater_part`) at the prices of the run's judge. `control` None: C1-C3 and, where
+    the run rates it, K0; False: C1-C3 only; True: K0 only."""
+    run = ROBUST_RUNS[name]
+    set_dir = robust_dir / name
+    done = explore_sets.rater_done(set_dir)
+    price = JUDGE_PRICES[run["judge"]]
+    total = 0.0
+    if control is not True:
+        rows = _answer_rows(set_dir / GENERATED_ANSWERS_FILE.name)
+        rows = [r for r in rows if (r["question_id"], r["strategy"]) not in done]
+        main = _answer_rows(_at(GENERATED_ANSWERS_FILE, root))
+        per = _per_answer(root, RATER_STEPS[0], EXPERIMENT)
+        total += _cost(*_rater_part(rows, main, per, _all_chunks(root)), price)
+    if control is True or (control is None and run["with_control"]):
+        rows = _answer_rows(set_dir / GENERATED_ANSWERS_CONTROL_FILE.name)
+        rows = [r for r in rows if (r["question_id"], K0) not in done]
+        main = _answer_rows(_at(GENERATED_ANSWERS_CONTROL_FILE, root))
+        per = _per_answer(root, RATER_STEPS[1], K0)
+        total += _cost(*_rater_part(rows, main, per, None), price)
+    return total
+
+
+def _step_done(runs: Path, step: str, strategy: str, check: Callable[[], object]) -> bool:
+    """Whether `step` ran for this set: False while `runs` holds no record of it; with a record,
+    `check` (its files as they are now) must pass, any inconsistency is an error, never a reason
+    to run the step again."""
+    if latest_run(runs, step, strategy) is None:
+        return False
+    check()
+    return True
+
+
+def _require_answers(name: str, set_dir: Path, pre: dict) -> str:
+    """The step that made the set's answers; refused unless its record is there and, for new
+    answers, comes from the generator snapshot the preflight saw."""
+    run = ROBUST_RUNS[name]
+    step = MAIN_ANSWERS_STEP if run["kind"] == "rate" else "generate"
+    record = latest_run(set_dir / PILOT_RUNS_FILE_NAME, step, EXPERIMENT)
+    if record is None:
+        raise RuntimeError(
+            f"{set_dir} has no {step} record: "
+            + ("prepare the run first" if step == MAIN_ANSWERS_STEP else "generate the run first")
+        )
+    if step == "generate":
+        model = run["generator"]
+        want = pre.get("created", {}).get(model, {}).get("now")
+        if (record.get("model"), record.get("model_created")) != (model, want):
+            raise RuntimeError(
+                f"{set_dir}: its answers come from {record.get('model')} created "
+                f"{record.get('model_created')}, the preflight of {pre.get('time')} saw {model} "
+                f"created {want}; nothing was judged (model-change rule, ADR 0053)"
+            )
+    elif record.get("run") != name:
+        raise RuntimeError(f"{set_dir} holds the main answers of {record.get('run')}, not {name}")
+    return step
+
+
+def _rater_guard(name: str, robust_dir: Path, estimate_usd: float, calls: int, api):
+    guard = spend_guard(robust_dir, f"{name}: Bewertung", estimate_usd / max(calls, 1), calls)
+    return GuardedClient(api, guard)
+
+
+def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path = ROOT) -> dict:
+    """Rate the answers of run `name` with its judge and write the set's LLM-only scores
+    (scores.csv, and scores_control.csv where the run rates K0); return the counts.
+
+    The judge is `llm_rater.run` with the run's judge: LLM_RATER_MODEL as in the experiment, or
+    JUDGE2_MODEL (no reasoning_effort, temperature and seed of the experiment's judge, its
+    prices, changing fingerprints logged). The blind scaffold of the set (only C3 for a
+    c3tok set), the key points frozen on the main item file below `root`; scores.csv as
+    `hybrid.llm_scores` derives llm_rater/scores.csv (record SCORES_STEP); K0 (judge2-main) with
+    its own scaffold, the K0 rules and `hybrid.llm_control_scores`.
+
+    Guards before the first paid call: clean tree, stored preflight and its verdict, the
+    answers' record (new answers from the generator snapshot the preflight saw), scores not
+    written yet (a rated set is never rated again), the budget for what the journals do not hold
+    yet, estimated from the set's actual answers (`rater_estimate`), the judge's creation time
+    against the preflight (and the main run for LLM_RATER_MODEL). While running, `spend_guard`
+    checks the budget before every request. Each judge record, then the spending ledger."""
+    run_log.require_clean_tree()
+    if name not in ROBUST_RUNS:
+        raise ValueError(f"unknown run {name!r}; known: {sorted(ROBUST_RUNS)}")
+    run = ROBUST_RUNS[name]
+    pre = _begin_paid_step(name, robust_dir)
+    set_dir = robust_dir / name
+    if not set_dir.is_dir():
+        raise FileNotFoundError(f"{set_dir} not found: prepare the run first")
+    answers_step = _require_answers(name, set_dir, pre)
+    strategies = tuple(run["strategies"])
+    freeze_items = _at(SCORING_ITEMS_FILE, root)
+    p = llm_rater.paths(set_dir) | {"freeze_items_file": freeze_items}
+    h = hybrid.paths(set_dir) | {"llm_scores_file": set_dir / SCORES_FILE.name}
+    c = control_k0.control_paths(set_dir)
+    runs = p["runs_file"]
+    final = [h["llm_scores_file"]] + ([c["control_scores_file"]] if run["with_control"] else [])
+    if all(f.exists() for f in final):
+        raise FileExistsError(
+            f"{set_dir}: {', '.join(f.name for f in final)} exist; a robustness set is rated once "
+            "(ADR 0050, 0053)"
+        )
+    rated = _step_done(runs, llm_rater.STEP, EXPERIMENT, lambda: hybrid.require_llm_run(h))
+    k0_rated = not run["with_control"] or _step_done(
+        runs,
+        llm_rater.CONTROL_STEP,
+        control_k0.CODE_SUFFIX,
+        lambda: require_run(
+            runs,
+            llm_rater.CONTROL_STEP,
+            control_k0.CODE_SUFFIX,
+            [p["control_items_file"], p["key_points_file"]],
+            [h["llm_control_checks_file"], h["llm_control_sheet_file"]],
+        ),
+    )
+    main_usd = 0.0 if rated else rater_estimate(name, robust_dir, root, False)
+    k0_usd = 0.0 if k0_rated else rater_estimate(name, robust_dir, root, True)
+    budget = require_budget(main_usd + k0_usd, robust_dir, f"{name}: Bewertung")
+    api = _api(client)
+    require_model_state(api, pre, run["judge"])
+    judged = {"run": name, "label": LABEL}
+    done = explore_sets.rater_done(set_dir)
+    if not rated:
+        scaffold_args = {
+            k: v
+            for k, v in evaluate_answers.pilot_paths(set_dir).items()
+            if k not in SCAFFOLD_SKIPS
+        }
+        scaffold_args["chunk_files"] = {k: _at(f, root) for k, f in CHUNK_FILES.items()}
+        evaluate_answers.scaffold(
+            **scaffold_args,
+            answers_step=answers_step,
+            strategies=None if strategies == tuple(STRATEGY_IDS) else strategies,
+        )
+        calls = len(_answer_rows(set_dir / GENERATED_ANSWERS_FILE.name))
+        calls -= len([d for d in done if d[1] != K0])
+        guarded = _rater_guard(name, robust_dir, main_usd, calls, api)
+        record = llm_rater.run(p, guarded, judge=run["judge"], extra=judged)
+        record_spending(robust_dir, name, record)
+    scores_inputs = [h["llm_sheet_file"], h["llm_checks_file"], h["key_file"], h["key_points_file"]]
+    if not _step_done(
+        runs,
+        SCORES_STEP,
+        EXPERIMENT,
+        lambda: require_run(runs, SCORES_STEP, EXPERIMENT, scores_inputs, [h["llm_scores_file"]]),
+    ):
+        rows = hybrid.llm_scores(h, freeze_items, strategies)
+        write_csv(h["llm_scores_file"], SCORES_HEADER, rows)
+        append_step_run(
+            SCORES_STEP,
+            EXPERIMENT,
+            scores_inputs,
+            [h["llm_scores_file"]],
+            runs,
+            extra={"run": name, "rater": hybrid.RATER_LLM, "judge": run["judge"], "label": LABEL},
+        )
+    out = {"run": name, "answers": len(read_csv(h["llm_scores_file"], SCORES_HEADER))}
+    if run["with_control"]:
+        if not k0_rated:
+            if not _step_done(
+                runs,
+                "scaffold",
+                control_k0.CODE_SUFFIX,
+                lambda: require_run(
+                    runs, "scaffold", control_k0.CODE_SUFFIX, [], [p["control_items_file"]]
+                ),
+            ):
+                control_k0.scaffold_control(
+                    **{k: v for k, v in c.items() if k in control_k0.SCAFFOLD_KEYS},
+                    answers_step=answers_step,  # the main K0 answers, copied
+                )
+            calls = len(_answer_rows(set_dir / GENERATED_ANSWERS_CONTROL_FILE.name))
+            calls -= len([d for d in done if d[1] == K0])
+            guarded = _rater_guard(name, robust_dir, k0_usd, calls, api)
+            record = llm_rater.run(p, guarded, control=True, judge=run["judge"], extra=judged)
+            record_spending(robust_dir, name, record)
+        hybrid.llm_control_scores(h)  # no closed-book verdicts: the set is no main catalogue
+        out["control_answers"] = len(
+            read_csv(c["control_scores_file"], control_k0.CONTROL_SCORES_HEADER)
+        )
+    return out | {"budget": budget}
