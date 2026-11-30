@@ -848,6 +848,8 @@ JUDGE2_PRICE_OUTPUT_PER_MTOK = 8.0  # USD per 1M output tokens, same page: check
 EMBED_SMALL_MODEL = "text-embedding-3-small"
 EMBED_SMALL_DIMENSIONS = 1536  # model default
 EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI pricing: check on the run day
+# usage of every embedding call of the check (D50), in its folder below ROBUST_DIR
+EMBED_SMALL_JOURNAL_FILE_NAME = "embedding_journal.jsonl"
 # C3 token-matched (B): per question the k of C3 (1..C3TOK_MAX_K, full ranking) whose token sum
 # is closest to the top-TOP_K token sum of C3TOK_REFERENCE (ties: smaller k)
 C3TOK_STRATEGY = "C3"

@@ -50,6 +50,7 @@ CREATED = {
     LLM_RATER_MODEL: SOL_CREATED,
     STRESS_WEAK_MODEL: WEAK_CREATED,
     JUDGE2_MODEL: JUDGE2_CREATED,
+    config.EMBED_SMALL_MODEL: 1_705_000_000,
 }
 
 
@@ -620,3 +621,228 @@ def test_rating_needs_a_clean_tree_first(main_root, robust, monkeypatch):  # noq
     with pytest.raises(RuntimeError, match="uncommitted"):
         _rate("repeat-rate", robust, main_root, client)
     assert client.requests == [] and client.lookups == []
+
+
+# ---------------------------------------------------------------- Task 6: embedding check (E)
+
+E = config.ROBUST_EMBED_RUN
+
+
+def test_vector_files_default_to_the_large_model(tmp_path):
+    import numpy as np
+
+    from embed import load_vectors, save_vectors
+
+    ids, texts = ["a", "b"], ["x y", "z"]
+    vectors = np.eye(2, dtype=np.float32)
+    large = tmp_path / "large.npz"
+    save_vectors(large, ids, texts, vectors)  # defaults: the main run's model
+    assert np.array_equal(load_vectors(large, ids, texts), vectors)
+    with np.load(large) as data:
+        assert str(data["model"]) == config.EMBEDDING_MODEL
+    small = tmp_path / "small.npz"
+    save_vectors(small, ids, texts, vectors, model=config.EMBED_SMALL_MODEL)
+    with pytest.raises(ValueError, match=config.EMBED_SMALL_MODEL):
+        load_vectors(small, ids, texts)  # never read as large-model vectors
+    assert np.array_equal(load_vectors(small, ids, texts, model=config.EMBED_SMALL_MODEL), vectors)
+    with pytest.raises(ValueError, match=config.EMBEDDING_MODEL):
+        load_vectors(large, ids, texts, model=config.EMBED_SMALL_MODEL)
+
+
+def test_embed_texts_sends_the_given_model_and_checks_its_dimensions():
+    from embedding_client import embed_texts
+
+    client = FakeAPI()
+    result = embed_texts(
+        ["a b", "c"], client, model=config.EMBED_SMALL_MODEL,
+        dimensions=config.EMBED_SMALL_DIMENSIONS,
+    )  # fmt: skip
+    assert client.embedded[0]["model"] == config.EMBED_SMALL_MODEL
+    assert "dimensions" not in client.embedded[0]  # the model default, as in the main run
+    assert result.vectors.shape == (2, config.EMBED_SMALL_DIMENSIONS)
+    with pytest.raises(ValueError, match="dimensions"):  # default: the large model's 3072
+        embed_texts(["a"], FakeAPI())
+    import inspect
+
+    params = inspect.signature(embed_texts).parameters
+    assert params["model"].default == config.EMBEDDING_MODEL
+    assert params["dimensions"].default == config.EMBEDDING_DIMENSIONS
+
+
+def test_check_vintage_names_the_given_model(tmp_path):
+    import numpy as np
+
+    from canary import check_vintage
+    from embed import save_vectors
+    from embedding_client import EmbeddingResult
+
+    path = tmp_path / "v.npz"
+    save_vectors(path, ["a"], ["t"], np.array([[1.0, 0.0]]), model=config.EMBED_SMALL_MODEL)
+
+    def rotated(texts):
+        return EmbeddingResult(np.array([[0.0, 1.0]] * len(texts), dtype=np.float32), 1)
+
+    with pytest.raises(RuntimeError, match=config.EMBED_SMALL_MODEL):
+        check_vintage(rotated, [path], model=config.EMBED_SMALL_MODEL)
+
+
+def _vectors(path: Path, ids: list[str], model: str | None) -> None:
+    import numpy as np
+
+    arrays = {"ids": np.array(ids), "vectors": np.eye(len(ids), 2, dtype=np.float32)}
+    if model is not None:
+        arrays["model"] = np.array(model)
+    np.savez(path, **arrays)
+
+
+def test_rankings_refuse_vectors_of_different_models(tmp_path):
+    import explore_retrieval
+
+    chunks = tmp_path / "chunks.jsonl"
+    chunks.write_text(
+        "".join(json.dumps({"chunk_id": c, "text": c}) + "\n" for c in ("x", "y")),
+        encoding="utf-8",
+    )
+    query, vectors = tmp_path / "query.npz", tmp_path / "c1.npz"
+    _vectors(query, ["Q1"], config.EMBED_SMALL_MODEL)
+    _vectors(vectors, ["x", "y"], config.EMBEDDING_MODEL)
+    with pytest.raises(ValueError, match="different embedding models"):
+        explore_retrieval.rankings({"C1": chunks}, {"C1": vectors}, query, ["Q1"], 1)
+    unchecked = explore_retrieval.rankings(
+        {"C1": chunks}, {"C1": vectors}, query, ["Q1"], 1, model_check=False
+    )
+    assert len(unchecked[("Q1", "C1")]) == 1
+    _vectors(vectors, ["x", "y"], config.EMBED_SMALL_MODEL)
+    assert explore_retrieval.rankings({"C1": chunks}, {"C1": vectors}, query, ["Q1"], 1)
+    _vectors(vectors, ["x", "y"], None)  # a file that names no model is no proof either
+    with pytest.raises(ValueError, match="different embedding models"):
+        explore_retrieval.rankings({"C1": chunks}, {"C1": vectors}, query, ["Q1"], 1)
+
+
+def _embed(robust_dir, root, client=None):
+    client = client or FakeAPI()
+    return explore_runs.embed_run(client, root, robust_dir), client
+
+
+def _e_files() -> list[str]:
+    names = [p.name for p in config.EMBEDDING_FILES.values()]
+    names += [p.name for p in config.CONTROL_EMBEDDING_FILES.values()]
+    return [*names, config.QUERY_EMBEDDINGS_FILE.name]
+
+
+def test_embed_run_writes_small_vectors_and_its_record(main_root, tmp_path):  # noqa: F811
+    import numpy as np
+
+    _, robust_dir = _pre(main_root, tmp_path)
+    record, client = _embed(robust_dir, main_root)
+    out = robust_dir / E
+    assert {r["model"] for r in client.embedded} == {config.EMBED_SMALL_MODEL}
+    for name in _e_files():
+        with np.load(out / name) as data:
+            assert str(data["model"]) == config.EMBED_SMALL_MODEL
+            assert data["vectors"].shape[1] == config.EMBED_SMALL_DIMENSIONS
+    with np.load(out / config.QUERY_EMBEDDINGS_FILE.name) as data:
+        assert data["ids"].tolist() == QIDS
+    rec = latest_run(out / PILOT_RUNS_FILE_NAME, explore_runs.EMBED_STEP, EXPERIMENT)
+    assert rec == record
+    assert rec["model"] == config.EMBED_SMALL_MODEL and rec["label"] == "explorativ"
+    assert rec["dimensions"] == config.EMBED_SMALL_DIMENSIONS
+    tokens = sum(len(t.split()) for r in client.embedded for t in r["input"])
+    assert rec["input_tokens"] == tokens
+    assert rec["cost_usd"] == pytest.approx(tokens * config.EMBED_SMALL_PRICE_PER_MTOK / 1e6)
+    assert set(_e_files()) <= set(rec["outputs_sha256"])
+    assert config.EMBED_SMALL_JOURNAL_FILE_NAME in rec["outputs_sha256"]
+    assert explore_runs.finished(robust_dir, E)
+    assert [(e["run"], e["step"]) for e in _ledger(robust_dir)] == [(E, explore_runs.EMBED_STEP)]
+    assert explore_runs.spent_usd(robust_dir) == pytest.approx(rec["cost_usd"])
+    with pytest.raises(FileExistsError):  # a finished E is never embedded again
+        _embed(robust_dir, main_root)
+
+
+def test_embed_run_vectors_rank_with_the_main_relevance_rule(main_root, tmp_path):  # noqa: F811
+    import explore_retrieval
+
+    _, robust_dir = _pre(main_root, tmp_path)
+    _embed(robust_dir, main_root)
+    out = robust_dir / E
+    chunk_files = {k: at(main_root, p) for k, p in config.CHUNK_FILES.items()}
+    vectors = {k: out / p.name for k, p in config.EMBEDDING_FILES.items()}
+    ranked = explore_retrieval.rankings(
+        chunk_files, vectors, out / config.QUERY_EMBEDDINGS_FILE.name, QIDS, config.TOP_K
+    )
+    assert all(len(ranked[(q, k)]) == config.TOP_K for q in QIDS for k in KEYS)
+    with pytest.raises(ValueError, match="different embedding models"):  # large chunk vectors
+        explore_retrieval.rankings(
+            chunk_files,
+            {k: at(main_root, p) for k, p in config.EMBEDDING_FILES.items()},
+            out / config.QUERY_EMBEDDINGS_FILE.name,
+            QIDS,
+            config.TOP_K,
+        )
+
+
+def test_embed_run_resumes_without_embedding_a_file_twice(main_root, tmp_path):  # noqa: F811
+    _, robust_dir = _pre(main_root, tmp_path)
+    first = FakeAPI(fail_at=3)  # one request per file in the miniature: the third file fails
+    with pytest.raises(ConnectionError):
+        _embed(robust_dir, main_root, first)
+    assert len(first.embedded) == 2
+    assert (
+        latest_run(robust_dir / E / PILOT_RUNS_FILE_NAME, explore_runs.EMBED_STEP, EXPERIMENT)
+        is None
+    )
+    assert explore_runs.spent_usd(robust_dir) > 0  # the journal keeps what was paid
+    record, second = _embed(robust_dir, main_root)
+    texts = [tuple(r["input"]) for r in first.embedded]
+    assert not [r for r in second.embedded if tuple(r["input"]) in texts]  # nothing twice
+    # first the canary (probes of the two stored files, ADR 0024), then the three missing files
+    stored = {t for r in first.embedded for t in r["input"]}
+    assert set(second.embedded[0]["input"]) <= stored
+    assert len(second.embedded) == 1 + len(_e_files()) - 2
+    tokens = sum(len(t.split()) for r in first.embedded + second.embedded for t in r["input"])
+    assert record["input_tokens"] == tokens  # both sessions, the canary included
+    assert record["sessions"] == 2 and record["aborts"] == 1
+
+
+def test_embed_run_refuses_a_changed_model_on_resume(main_root, tmp_path):  # noqa: F811
+    _, robust_dir = _pre(main_root, tmp_path)
+    with pytest.raises(ConnectionError):
+        _embed(robust_dir, main_root, FakeAPI(fail_at=2))
+    changed = FakeAPI({**CREATED, config.EMBED_SMALL_MODEL: CREATED[config.EMBED_SMALL_MODEL] + 1})
+    with pytest.raises(RuntimeError, match="model_created"):
+        _embed(robust_dir, main_root, changed)
+    assert changed.embedded == []
+
+
+def test_embed_run_refuses_over_budget_before_any_call(main_root, tmp_path, monkeypatch):  # noqa: F811
+    _, robust_dir = _pre(main_root, tmp_path)
+    monkeypatch.setattr(explore_runs, "ROBUST_BUDGET_USD", 1e-12)
+    client = FakeAPI()
+    with pytest.raises(RuntimeError, match="Budget"):
+        _embed(robust_dir, main_root, client)
+    assert client.embedded == []
+
+
+def test_embed_run_stops_when_its_journal_eats_the_budget(main_root, tmp_path, monkeypatch):  # noqa: F811
+    _, robust_dir = _pre(main_root, tmp_path)
+    estimate = explore_runs.embed_estimate(main_root, robust_dir)
+    monkeypatch.setattr(
+        explore_runs, "ROBUST_BUDGET_USD", estimate * config.STRESS_COST_MARGIN * 1.5
+    )
+    client = FakeAPI(usage=(10**12, 0))
+    with pytest.raises(RuntimeError, match="Budget"):
+        _embed(robust_dir, main_root, client)
+    assert len(client.embedded) == 1
+
+
+def test_embed_run_needs_a_clean_tree_first(main_root, tmp_path, monkeypatch):  # noqa: F811
+    _, robust_dir = _pre(main_root, tmp_path)
+
+    def dirty():
+        raise RuntimeError("uncommitted changes")
+
+    monkeypatch.setattr(run_log, "require_clean_tree", dirty)
+    client = FakeAPI()
+    with pytest.raises(RuntimeError, match="uncommitted"):
+        _embed(robust_dir, main_root, client)
+    assert client.embedded == [] and client.lookups == []

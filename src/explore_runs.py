@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -53,6 +54,7 @@ import prompt
 import run_log
 import tokens
 from atomic_csv import read_csv, write_csv
+from canary import _probes, check_vintage
 from config import (
     C3TOK_CONTEXT_FILE_NAME,
     C3TOK_MAX_K,
@@ -62,7 +64,11 @@ from config import (
     CHUNK_FILES,
     CONTROL_ANSWER_STRATEGIES,
     CONTROL_CHUNK_FILES,
+    EMBED_SMALL_DIMENSIONS,
+    EMBED_SMALL_JOURNAL_FILE_NAME,
+    EMBED_SMALL_MODEL,
     EMBED_SMALL_PRICE_PER_MTOK,
+    EMBEDDING_BATCH_SIZE,
     EMBEDDING_FILES,
     EMBEDDING_RUNS_FILE,
     EXPLORE_DIR,
@@ -106,20 +112,23 @@ from config import (
     STRESS_WEAK_MODEL,
     TOP_K,
 )
-from embed import load_jsonl
-from embedding_client import _openai_client
+from embed import ALL_CHUNK_FILES, ALL_EMBEDDING_FILES, load_jsonl, load_vectors, save_vectors
+from embedding_client import _openai_client, drain_http_errors, embed_texts
 from evaluate_answers import SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
 from explore_sets import _at
 from generate import ANSWERS_HEADER, created_iso
+from journal import Journal
 from relevance import is_relevant
 from retrieve import HEADER, QUESTIONS_HEADER, QUESTIONS_REQUIRED, read_rows
 from run_log import (
     append_record,
     append_step_run,
+    environment,
     generation_settings,
     latest_run,
     require_run,
+    session_commits,
     sha256_of,
 )
 from vector_index import exact_top_k
@@ -1416,3 +1425,178 @@ def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path =
             read_csv(c["control_scores_file"], control_k0.CONTROL_SCORES_HEADER)
         )
     return out | {"budget": budget}
+
+
+# ---------------------------------------------------------------------------
+# Embedding check (E): the chunks and questions with the smaller embedding model
+# ---------------------------------------------------------------------------
+
+
+def _embed_inputs(root: Path) -> list[tuple[str, list[str], list[str], Path]]:
+    """(vector file name, IDs, texts, input file) of every vector file of E: the chunks of
+    C1-C3 and K1 (named like the main run's vector files) and the questions (named like its
+    query vectors, in catalogue order as `retrieve.py` embeds them)."""
+    out = []
+    for key, path in ALL_CHUNK_FILES.items():
+        chunks = load_jsonl(_at(path, root), "run src/chunking.py")
+        ids, texts = [c["chunk_id"] for c in chunks], [c["text"] for c in chunks]
+        out.append((ALL_EMBEDDING_FILES[key].name, ids, texts, _at(path, root)))
+    questions_file = _at(QUESTIONS_FILE, root)
+    questions = read_rows(
+        questions_file, "question catalogue", QUESTIONS_HEADER, QUESTIONS_REQUIRED
+    )
+    qids, texts = [q["question_id"] for q in questions], [q["question"] for q in questions]
+    out.append((QUERY_EMBEDDINGS_FILE.name, qids, texts, questions_file))
+    return out
+
+
+def _embed_state(root: Path, robust_dir: Path) -> tuple[list, list[Path]]:
+    """The vector files of E still to embed and those stored already (exactly these IDs and
+    texts, of EMBED_SMALL_MODEL; any other stored file is refused by `load_vectors`)."""
+    out_dir = robust_dir / ROBUST_EMBED_RUN
+    pending, stored = [], []
+    for name, ids, texts, source in _embed_inputs(root):
+        if load_vectors(out_dir / name, ids, texts, model=EMBED_SMALL_MODEL) is None:
+            pending.append((name, ids, texts, source))
+        else:
+            stored.append(out_dir / name)
+    return pending, stored
+
+
+def embed_estimate(root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> float:
+    """USD (no margin) of what E still has to embed: the tokens (src/tokens.py) of the files not
+    stored yet and of the canary probes of those stored (ADR 0024), at
+    EMBED_SMALL_PRICE_PER_MTOK."""
+    pending, stored = _embed_state(root, robust_dir)
+    texts = [t for _, _, file_texts, _ in pending for t in file_texts]
+    texts += [t for path in stored for t in _probes(path)[0]]
+    return sum(tokens.count(t) for t in texts) * EMBED_SMALL_PRICE_PER_MTOK / 1_000_000
+
+
+def embed_run(client=None, root: Path = ROOT, robust_dir: Path = ROBUST_DIR) -> dict:
+    """Embed the chunks of C1-C3 and K1 and the questions with EMBED_SMALL_MODEL into
+    `robust_dir`/ROBUST_EMBED_RUN (vector files named like the main run's, with the model in
+    each file) and append the record EMBED_STEP there; return it.
+
+    Guards before the first paid call: clean tree, stored preflight and its verdict, E not
+    finished (never embedded again), the budget for the files not stored yet. Every embedding
+    request is journaled (its usage, ADR 0050) the moment it returns, and `spend_guard` checks
+    the budget before each. A stopped run resumes file by file: stored files are reused after a
+    canary on their probes (ADR 0024), and the journal header holds the model's creation time,
+    so a changed model refuses the resume. The record (model, dimensions, tokens of every
+    session, USD, input and output hashes) goes into the folder's runs.jsonl, then into the
+    spending ledger. Retrieval on these vectors is local (`explore_retrieval.rankings`, which
+    refuses query and chunk vectors of different models)."""
+    run_log.require_clean_tree()
+    pre = _begin_paid_step(ROBUST_EMBED_RUN, robust_dir)
+    del pre  # its verdict is all E needs: no model of E is compared with the main run
+    out_dir = robust_dir / ROBUST_EMBED_RUN
+    if finished(robust_dir, ROBUST_EMBED_RUN):
+        raise FileExistsError(
+            f"{out_dir} holds its {EMBED_STEP} record; the embedding check runs once (ADR 0053)"
+        )
+    inputs = _embed_inputs(root)
+    pending, stored = _embed_state(root, robust_dir)
+    estimate = embed_estimate(root, robust_dir)
+    require_budget(estimate, robust_dir, f"{ROBUST_EMBED_RUN}: Embedding")
+    calls = sum(math.ceil(len(texts) / EMBEDDING_BATCH_SIZE) for _, _, texts, _ in pending)
+    calls += 1 if stored else 0
+    api = _api(client)
+    created_before = llm_client.model_created(api, model=EMBED_SMALL_MODEL)  # free lookup
+    sources = list(dict.fromkeys(source for *_, source in inputs))
+    price = [EMBED_SMALL_PRICE_PER_MTOK, 0.0]
+    journal_file = out_dir / EMBED_SMALL_JOURNAL_FILE_NAME
+    journal = Journal(
+        journal_file,
+        {
+            "step": EMBED_STEP,
+            "strategy": EXPERIMENT,
+            "model": EMBED_SMALL_MODEL,
+            "dimensions": EMBED_SMALL_DIMENSIONS,
+            "price_per_mtok": price,
+            "model_created": created_iso(created_before),
+            "inputs_sha256": {f.name: sha256_of(f) for f in sources},
+        },
+        session=environment(),
+    )
+    current = {"file": ""}
+
+    def journaled(response) -> None:
+        journal.append(
+            {
+                "kind": "item",
+                "file": current["file"],
+                "inputs": len(response.data),
+                "prompt_tokens": response.usage.prompt_tokens,
+                "completion_tokens": 0,
+                "http_errors": drain_http_errors(),
+            }
+        )
+
+    guard = spend_guard(
+        robust_dir, f"{ROBUST_EMBED_RUN}: Embedding", estimate / max(calls, 1), calls
+    )
+    guarded = GuardedClient(api, guard, journaled)
+
+    def embedder(texts: list[str]):
+        return embed_texts(
+            texts, guarded, model=EMBED_SMALL_MODEL, dimensions=EMBED_SMALL_DIMENSIONS
+        )
+
+    canary_cosine = None
+    try:
+        if stored:  # the files of an earlier session must share the model behind the name
+            current["file"] = "canary"
+            canary_cosine, _ = check_vintage(embedder, stored, model=EMBED_SMALL_MODEL)
+        for name, ids, texts, _ in pending:
+            current["file"] = name
+            vectors = embedder(texts).vectors
+            tmp = out_dir / f".{name}.tmp.npz"  # renamed whole: a stop leaves no torn file
+            save_vectors(tmp, ids, texts, vectors, model=EMBED_SMALL_MODEL)
+            os.replace(tmp, out_dir / name)
+        created_after = llm_client.model_created(api, model=EMBED_SMALL_MODEL)
+        if created_after != created_before:
+            raise RuntimeError(
+                f"the model behind {EMBED_SMALL_MODEL} changed during the run (created "
+                f"{created_iso(created_before)}, now {created_iso(created_after)}); no record "
+                "was written (ADR 0053)"
+            )
+    except BaseException as error:
+        journal.abort(error, http_errors=drain_http_errors())
+        raise
+    outputs = []
+    for name, ids, texts, _ in inputs:
+        if load_vectors(out_dir / name, ids, texts, model=EMBED_SMALL_MODEL) is None:
+            raise RuntimeError(f"{out_dir / name} missing after the run")
+        outputs.append(out_dir / name)
+    items = journal.of("item")
+    by_file = Counter()
+    for e in items:
+        by_file[e["file"]] += e["prompt_tokens"]
+    total = sum(e["prompt_tokens"] for e in items)
+    record = {
+        "date": datetime.now(UTC).date().isoformat(),
+        **environment(),
+        "step": EMBED_STEP,
+        "strategy": EXPERIMENT,
+        "run": ROBUST_EMBED_RUN,
+        "label": LABEL,
+        "model": EMBED_SMALL_MODEL,
+        "dimensions": EMBED_SMALL_DIMENSIONS,
+        "model_created": created_iso(created_before),
+        "price_per_mtok": price,
+        "input_tokens": total,
+        "by_file": dict(sorted(by_file.items())),
+        "vectors": {name: len(ids) for name, ids, _, _ in inputs},
+        "canary_min_cosine": canary_cosine,
+        "sessions": len(journal.of("session")),
+        "session_commits": session_commits(journal),
+        "aborts": len(journal.of("abort")),
+        "http_errors": sum(len(e.get("http_errors", [])) for e in journal.entries),
+        "inputs_sha256": {f.name: sha256_of(f) for f in sources},
+        "outputs_sha256": {f.name: sha256_of(f) for f in [*outputs, journal_file]},
+        "cost_usd": round(total * EMBED_SMALL_PRICE_PER_MTOK / 1_000_000, 10),
+    }
+    append_record(record, out_dir / PILOT_RUNS_FILE_NAME)
+    record_spending(robust_dir, ROBUST_EMBED_RUN, record)
+    return record
