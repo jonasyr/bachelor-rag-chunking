@@ -12,11 +12,24 @@ from __future__ import annotations
 import numpy as np
 from scipy.stats import kruskal, rankdata
 
-from stats import holm
+from config import (
+    ANALYSIS_BOOTSTRAP_REPS,
+    ANALYSIS_SEED,
+    EXPLORE_CLASS_COMPARISONS,
+    EXPLORE_TOST_LEVEL,
+    STRATEGY_IDS,
+)
+from explore_report import pair_key
+from stats import holm, mean_diff_ci
+
+COMPARISON_KEYS = [pair_key(a, b) for a, b in EXPLORE_CLASS_COMPARISONS]
 
 # relative slack when a permuted H equals the observed one up to float rounding (the permuted H
 # comes from rank sums, the observed one from scipy): such ties count as "at least as large"
 _H_TIE_TOLERANCE = 1e-9
+# a mean difference (or a mean gap between strategies) within this of 0 is 0: totals are
+# multiples of 0.2, so 1.6 - 1.4 and 1.2 - 1.4 cancel only up to float rounding
+_ZERO = 1e-9
 
 
 # ---------------------------------------------------------------- global interaction test
@@ -72,3 +85,82 @@ def holm_four(results: dict[str, dict]) -> dict[str, dict]:
     """Each result plus ``p_holm``: Holm over the testable results' p (``None`` otherwise)."""
     adjusted = holm({key: r["p"] for key, r in results.items() if r["testable"]})
     return {key: r | {"p_holm": adjusted.get(key)} for key, r in results.items()}
+
+
+# ---------------------------------------------------------------- differences per group and cell
+
+
+def totals(cell: dict) -> dict[str, dict[str, float]]:
+    """strategy -> question -> total_score of one cell (strategy -> question -> criterion)."""
+    return {s: {q: row["total_score"] for q, row in rows.items()} for s, rows in cell.items()}
+
+
+def levels(groups: dict[str, dict[str, str]], dimension: str) -> dict[str, list[str]]:
+    """Level -> its sorted question IDs, levels sorted alphabetically (as ``breakdown.tex``)."""
+    labels = groups[dimension]
+    return {lv: sorted(q for q in labels if labels[q] == lv) for lv in sorted(set(labels.values()))}
+
+
+def _paired(scores: dict[str, dict]) -> set[str]:
+    """The questions with a value of every strategy C1-C3 (the stress block pairs on these)."""
+    return set.intersection(*(set(scores.get(s, {})) for s in STRATEGY_IDS))
+
+
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _cell_diff(
+    scores: dict[str, dict[str, float]], qids: list[str], a: str, b: str
+) -> float | None:
+    """Mean of a - b over those of ``qids`` paired in the cell; None if none is."""
+    paired = _paired(scores)
+    return _mean([scores[a][q] - scores[b][q] for q in qids if q in paired])
+
+
+def group_differences(
+    answers: dict[str, dict | None], groups: dict[str, dict[str, str]], cells: list[str]
+) -> dict:
+    """dimension -> level -> ``n`` and per comparison (``COMPARISON_KEYS``) the mean total
+    difference a - b per cell (``None`` for a missing cell, never estimated) and how many of the
+    available cells have C3 ahead (> 0) or behind (< 0), up to float rounding."""
+    cell_totals = {c: None if answers.get(c) is None else totals(answers[c]) for c in cells}
+    out: dict = {}
+    for dimension in groups:
+        out[dimension] = {}
+        for level, qids in levels(groups, dimension).items():
+            comparisons = {}
+            for a, b in EXPLORE_CLASS_COMPARISONS:
+                values = {
+                    c: None if t is None else _cell_diff(t, qids, a, b)
+                    for c, t in cell_totals.items()
+                }
+                present = [v for v in values.values() if v is not None]
+                comparisons[pair_key(a, b)] = {
+                    "cells": values,
+                    "ahead": sum(v > _ZERO for v in present),
+                    "behind": sum(v < -_ZERO for v in present),
+                    "available": len(present),
+                }
+            out[dimension][level] = {"n": len(qids), "comparisons": comparisons}
+    return out
+
+
+def level_ci(
+    scores: dict[str, dict[str, float]],
+    groups: dict[str, dict[str, str]],
+    dimension: str,
+    level: str,
+    a: str,
+    b: str,
+) -> dict:
+    """Mean difference a - b over the level's questions (sorted, those with both values) with
+    the bootstrap CI of the exploratory analysis (``EXPLORE_TOST_LEVEL``, ``ANALYSIS_SEED``)."""
+    qids = [q for q in levels(groups, dimension)[level] if q in scores[a] and q in scores[b]]
+    return mean_diff_ci(
+        [scores[a][q] for q in qids],
+        [scores[b][q] for q in qids],
+        ANALYSIS_BOOTSTRAP_REPS,
+        EXPLORE_TOST_LEVEL,
+        ANALYSIS_SEED,
+    )

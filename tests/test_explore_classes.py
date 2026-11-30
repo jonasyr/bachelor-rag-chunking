@@ -2,7 +2,18 @@
 
 import pytest
 
-from explore_classes import holm_four, interaction_test
+import stats
+from config import ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_SEED, EXPLORE_TOST_LEVEL, STRATEGY_IDS
+from explore_classes import (
+    COMPARISON_KEYS,
+    group_differences,
+    holm_four,
+    interaction_test,
+    level_ci,
+    totals,
+)
+
+CELLS = ["luna-k1", "luna-k3", "luna-k5", "mini-k1", "mini-k3", "mini-k5"]
 
 # ---------------------------------------------------------------- global interaction test
 
@@ -54,3 +65,87 @@ def test_holm_four_adjusts_only_testable():
     out = holm_four(res)
     assert out["x"]["p_holm"] == pytest.approx(0.02) and out["y"]["p_holm"] == pytest.approx(0.04)
     assert out["z"]["p_holm"] is None
+
+
+# ---------------------------------------------------------------- differences per group and cell
+
+TWO_LEVELS = {"type": {"Q1": "x", "Q2": "x", "Q3": "y", "Q4": "y"}}
+
+
+def _cell(c3_shift: dict[str, float], base: float = 1.0) -> dict:
+    """strategy -> question -> {total_score}; C1 and C2 at ``base``, C3 shifted per question."""
+    return {
+        s: {q: {"total_score": base + (c3_shift[q] if s == "C3" else 0.0)} for q in c3_shift}
+        for s in STRATEGY_IDS
+    }
+
+
+def _shifted_answers() -> dict:
+    """C3 - C1 (and C3 - C2) is +0.5 on level x and -0.5 on level y in every cell."""
+    return {c: _cell({"Q1": 0.5, "Q2": 0.5, "Q3": -0.5, "Q4": -0.5}) for c in CELLS}
+
+
+def test_comparison_keys():
+    assert COMPARISON_KEYS == ["C3-C1", "C3-C2"]
+
+
+def test_group_differences_per_cell_and_sign_counts():
+    out = group_differences(_shifted_answers(), TWO_LEVELS, CELLS)
+    assert list(out["type"]) == ["x", "y"]
+    x, y = out["type"]["x"], out["type"]["y"]
+    assert x["n"] == 2 and y["n"] == 2
+    for key in COMPARISON_KEYS:
+        assert x["comparisons"][key]["cells"] == dict.fromkeys(CELLS, pytest.approx(0.5))
+        assert x["comparisons"][key]["ahead"] == 6 and x["comparisons"][key]["behind"] == 0
+        assert y["comparisons"][key]["behind"] == 6 and y["comparisons"][key]["ahead"] == 0
+        assert x["comparisons"][key]["available"] == 6
+
+
+def test_group_differences_missing_cell_is_none_and_not_counted():
+    answers = _shifted_answers() | {"mini-k3": None}
+    x = group_differences(answers, TWO_LEVELS, CELLS)["type"]["x"]["comparisons"]["C3-C1"]
+    assert x["cells"]["mini-k3"] is None
+    assert x["available"] == 5 and x["ahead"] == 5 and x["behind"] == 0
+
+
+def test_group_differences_zero_counts_neither_ahead_nor_behind():
+    answers = {c: _cell(dict.fromkeys(["Q1", "Q2", "Q3", "Q4"], 0.0)) for c in CELLS}
+    y = group_differences(answers, TWO_LEVELS, CELLS)["type"]["y"]["comparisons"]["C3-C2"]
+    assert y["cells"] == dict.fromkeys(CELLS, 0.0)
+    assert (y["ahead"], y["behind"], y["available"]) == (0, 0, 6)
+
+
+def test_totals_reduces_a_cell():
+    cell = {"C1": {"Q1": {"correctness": 2, "total_score": 1.4}}}
+    assert totals(cell) == {"C1": {"Q1": 1.4}}
+
+
+def test_level_ci_all_zero_is_zero():
+    scores = totals(_cell(dict.fromkeys(["Q1", "Q2", "Q3", "Q4"], 0.0)))
+    ci = level_ci(scores, TWO_LEVELS, "type", "x", "C3", "C1")
+    assert ci["mean_diff"] == ci["low"] == ci["high"] == 0 and ci["n"] == 2
+
+
+def test_level_ci_equals_direct_mean_diff_ci():
+    scores = {
+        "C1": {"Q1": 1.2, "Q2": 1.8, "Q3": 0.4, "Q4": 2.0},
+        "C3": {"Q1": 1.6, "Q2": 1.0, "Q3": 1.4, "Q4": 1.8},
+    }
+    ci = level_ci(scores, TWO_LEVELS, "type", "y", "C3", "C1")
+    expected = stats.mean_diff_ci(
+        [1.4, 1.8], [0.4, 2.0], ANALYSIS_BOOTSTRAP_REPS, EXPLORE_TOST_LEVEL, ANALYSIS_SEED
+    )
+    assert ci == expected
+
+
+def test_group_differences_float_noise_counts_as_zero():
+    # 1.6 - 1.4 and 1.2 - 1.4 do not cancel exactly in floating point
+    cell = {
+        "C1": {"Q1": {"total_score": 1.4}, "Q2": {"total_score": 1.4}},
+        "C2": {"Q1": {"total_score": 1.4}, "Q2": {"total_score": 1.4}},
+        "C3": {"Q1": {"total_score": 1.6}, "Q2": {"total_score": 1.2}},
+    }
+    assert (1.6 - 1.4) + (1.2 - 1.4) != 0
+    groups = {"type": {"Q1": "x", "Q2": "x"}}
+    x = group_differences(dict.fromkeys(CELLS, cell), groups, CELLS)["type"]["x"]
+    assert (x["comparisons"]["C3-C1"]["ahead"], x["comparisons"]["C3-C1"]["behind"]) == (0, 0)
