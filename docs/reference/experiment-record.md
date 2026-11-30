@@ -233,6 +233,22 @@ Zellen des Stresstests (nur Werte des Sprachmodells) und der gemischte Satz des 
 | Richtereffekt (Sprachmodell minus Autor, 24 Fragen) | C3 − C1 +0,075 [0,025; 0,133]; C3 − C2 +0,050 [0,000; 0,100] |
 | Formatprüfung | Prüfkopie der Arbeit mit allen sechs Gleitobjekten: `gleitobjekt`, `gleitumfeld`, `beschriftung`, `quelle`, `links` bestanden |
 
+## Robustheit der explorativen Auswertung, 30.11.2026
+
+Explorativ, ohne API ([ADR 0052, Nachtrag „Robustheit“](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-robustheit-der-explorativen-auswertung));
+nach dem Merge von PR #84 auf `run/hauptlauf` neu gerechnet: `--mode reanalyse`, `analyse`, `classes`, `robustness`,
+Ausgaben Commit `9ee7dd9`. Geändert haben sich nur `explore_budget` (Tabelle und Abbildung), `explore_equivalence`,
+`explore_retrieval_k`, `explore_stress_answers`, `explore_stress_ragas`; neu sind die vier Tabellen der Robustheit.
+
+| Feld | Wert |
+|---|---|
+| Recall bei 500 Tokens (C1/C2/C3), Regel „gekürzt“ | 0,396 / 0,495 / 0,559 (Regel „ganz“: 0,375 / 0,474 / 0,258); Friedman „gekürzt“ p 0,0175, Holm 0,070 |
+| Recall@1, Friedman | p 0,047, Holm über 32 Tests 1,0 |
+| Kleinste Grenze der Gleichwertigkeit | gemischter Satz ±0,075 / ±0,133 / ±0,108; nur Sprachmodell ±0,091 / ±0,175 / ±0,133 (C1–C2 / C1–C3 / C2–C3) |
+| H2 innerhalb der Fragen (Anteil „folgt“ bei ΔRecall ≠ 0) | gemischter Satz k = 5: 0,70; `gpt-6-luna` k = 1: 0,90 |
+| Richter je Prüffrage (Positivübereinstimmung, 72 Antworten) | Ablehnung 0,92; nicht voll belegt 0,89; Halluzination 0,67; Kernpunkte 0,85; seltene Fehlerurteile nicht belegbar (0 gemeinsame) |
+| Kernpunkt-Anteil (gemischter Satz, C1/C2/C3) | 0,70 / 0,72 / 0,70; kein Vorzeichentest signifikant |
+
 ## Pilot e2e (19./20.10.2026)
 
 Vortest der ganzen Pipeline auf dem e2e-Korpus vor dem [Fragenkatalog](question-catalogue.md); zählt nicht zur
