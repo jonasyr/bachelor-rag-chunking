@@ -225,3 +225,119 @@ def test_load_inputs_has_groups(monkeypatch, tmp_path):
         "type": {"Q2": "factual", "Q1": "detail"},
         "difficulty": {"Q2": "single", "Q1": "multi-section"},
     }
+
+
+# ---------------------------------------------------------------- --mode robustness
+
+
+def test_load_robustness_composes_the_checked_loaders(monkeypatch, tmp_path):
+    import types
+
+    root, sets = tmp_path / "root", tmp_path / "sets"
+    stress = {
+        "answers": {"luna-k1": {"C1": {}}, "mini-k1": None},
+        "generators": {"luna": "m-luna", "mini": "m-mini"},
+        "sources": {"conditions": {"luna-k1": {"scores": "x"}}},
+        "notes": ["mini-k1: fehlt"],
+    }
+    main = {
+        "ranked": {("Q1", "C1"): ["c"]},
+        "wanted": {"Q1": []},
+        "scores": {"hybrid": {"C1": {"Q1": 1.0}}, "llm": {"C1": {"Q1": 2.0}}},
+        "human": {"C1": {"Q1": 1.0}},
+        "files": {"scores": root / "data" / "scores.csv", "llm_scores": None},
+        "notes": [],
+    }
+    checks = {("Q1", "C1"): {"code": "Q1-ABC", "points": ["covered"], "declines": "no"}}
+    data = types.SimpleNamespace(
+        checks=checks, checks_llm=None, llm_rating={"paired": ["p"]}, human_questions=["Q1"]
+    )
+    seen = {}
+    monkeypatch.setattr(explore, "load_stress", lambda s, r: seen.setdefault("stress", (s, r))
+                        and stress)  # fmt: skip
+    monkeypatch.setattr(explore, "load_inputs", lambda r: seen.setdefault("main", r) and main)
+
+    def fake_load(paths, main):
+        seen["paths"] = paths
+        return data
+
+    monkeypatch.setattr(explore.analysis_data, "load", fake_load)
+    inputs = explore.load_robustness(sets, root)
+    assert seen["stress"] == (sets, root) and seen["main"] == root
+    assert seen["paths"]["scoring_checks_file"] == root / config.SCORING_CHECKS_FILE.relative_to(
+        ROOT
+    )
+    assert inputs["answers"] is stress["answers"]
+    assert inputs["ranked"] is main["ranked"] and inputs["wanted"] is main["wanted"]
+    assert inputs["scores"] is main["scores"] and inputs["human"] is main["human"]
+    assert inputs["checks"] is checks and inputs["checks_llm"] is None
+    assert inputs["paired"] == ["p"]
+    assert inputs["generators"] == stress["generators"]
+    assert inputs["notes"] == stress["notes"]
+    assert inputs["sources"]["main"]["scores"] == "data/scores.csv"
+    assert inputs["sources"]["conditions"] == stress["sources"]["conditions"]
+
+
+def test_load_robustness_without_llm_rating(monkeypatch, tmp_path):
+    import types
+
+    monkeypatch.setattr(explore, "load_stress", lambda s, r: {
+        "answers": {}, "generators": {}, "sources": {}, "notes": []})  # fmt: skip
+    monkeypatch.setattr(explore, "load_inputs", lambda r: {
+        "ranked": {}, "wanted": {}, "scores": {"hybrid": {}, "llm": None}, "human": None,
+        "files": {}})  # fmt: skip
+    data = types.SimpleNamespace(checks=None, checks_llm=None, llm_rating=None)
+    monkeypatch.setattr(explore.analysis_data, "load", lambda paths, main: data)
+    inputs = explore.load_robustness(tmp_path, tmp_path)
+    assert inputs["paired"] is None and inputs["checks"] is None
+
+
+@pytest.fixture
+def robust_loaded(monkeypatch):
+    from test_explore_robust import robust_inputs
+
+    inputs = robust_inputs()
+    monkeypatch.setattr(explore, "load_robustness", lambda sets_dir, root: inputs)
+    return inputs
+
+
+def test_cli_robustness_writes_only_into_explore_dir(robust_loaded, tmp_path, capsys):
+    from explore_robust_report import ROBUST_TABLE_NAMES
+
+    before = _snapshot(OUTPUT_DIR)
+    out = tmp_path / "explore"
+    assert explore.main(["--mode", "robustness", "--out", str(out)]) == 0
+    assert _snapshot(OUTPUT_DIR) == before
+    assert {p.relative_to(tmp_path).parts[0] for p in tmp_path.rglob("*")} == {"explore"}
+    written = sorted(p.relative_to(out) for p in out.rglob("*") if p.is_file())
+    assert written == sorted(
+        [Path("explore.json"), *(Path("tables") / n for n in ROBUST_TABLE_NAMES)]
+    )
+    data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
+    assert list(data) == ["robustness"] and data["robustness"]["label"] == "explorativ"
+    printed = capsys.readouterr().out
+    assert f"exploratory robustness tables and explore.json -> {out}" in printed
+    assert all(f"note: {n}" in printed for n in data["robustness"]["notes"])
+
+
+def test_robustness_keeps_other_json_blocks(robust_loaded, tmp_path):
+    out = tmp_path / "explore"
+    out.mkdir()
+    other = {
+        "reanalysis": {"label": "explorativ", "x": [1, 2]},
+        "stress": {"label": "explorativ", "y": {"a": 1}},
+        "classes": {"label": "explorativ", "z": None},
+    }
+    (out / "explore.json").write_text(json.dumps(other), encoding="utf-8")
+    block = explore.analyse_robustness(out)
+    data = json.loads((out / "explore.json").read_text(encoding="utf-8"))
+    assert {k: data[k] for k in other} == other
+    assert data["robustness"]["label"] == block["label"] == "explorativ"
+    assert data["robustness"]["notes"] == block["notes"]
+    for code in ("SECRET", "MIXEDCODE", "LLMCODE"):
+        assert code not in json.dumps(data)
+
+
+def test_robustness_is_a_mode():
+    assert "robustness" in explore.MODES
+    assert "--mode robustness" in explore.__doc__

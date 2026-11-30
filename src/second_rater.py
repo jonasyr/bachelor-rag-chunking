@@ -527,8 +527,7 @@ def main(argv: list[str] | None = None) -> None:
         ap.error("--questions is for --mode draw only")
     if args.questions is not None and not args.set:
         ap.error(
-            "--questions needs --set: the main run always draws "
-            f"{SECOND_RATER_QUESTIONS} questions"
+            f"--questions needs --set: the main run always draws {SECOND_RATER_QUESTIONS} questions"
         )
     if args.mode == "draw" and args.set and args.questions is None:
         ap.error("--mode draw with --set needs --questions N for the sample size")

@@ -91,3 +91,48 @@ def test_pairs_drop_missing():
     result = es.tost(xs, ys, margins=(0.2,), level=0.90)
     assert result["n"] == 2
     assert result["mean_diff"] == pytest.approx(-0.5)
+
+
+def test_smallest_margin_is_the_larger_bound():
+    assert es.smallest_margin({"low": -0.07, "high": 0.01}) == pytest.approx(0.07)
+    assert es.smallest_margin({"low": 0.02, "high": 0.15}) == pytest.approx(0.15)
+    assert es.smallest_margin({"low": None, "high": None}) is None
+
+
+def test_tost_carries_smallest_margin():
+    a = [0.0, 1.0, 2.0, 1.0, 2.0, 0.0]
+    b = [x + 0.5 for x in a]
+    result = es.tost(a, b, margins=(0.2, 0.25), level=0.90)
+    assert result["smallest_margin"] == es.smallest_margin(result)
+    # equivalent exactly at the margins above it
+    for m, flag in result["equivalent"].items():
+        assert flag is (m > result["smallest_margin"])
+
+
+def test_tost_tie_on_the_grid_is_not_equivalent():
+    # totals are multiples of 0.2: 1.2 - 1.0 is 0.2 exactly, in floats 0.19999999999999996
+    a, b = [1.2] * 6, [1.0] * 6
+    result = es.tost(a, b, margins=(0.2, 0.25), level=0.90)
+    assert result["high"] < 0.2  # the float noise the rule must not depend on
+    assert result["equivalent"] == {0.2: False, 0.25: True}
+    assert result["smallest_margin"] == 0.2
+    assert es.margin_from(result["smallest_margin"], 2) == pytest.approx(0.21)
+
+
+def test_margin_from_is_the_smallest_grid_step_above():
+    assert es.margin_from(0.2, 2) == pytest.approx(0.21)
+    assert es.margin_from(0.199999, 2) == pytest.approx(0.2)
+    assert es.margin_from(0.07, 2) == pytest.approx(0.08)
+    assert es.margin_from(0.0, 2) == pytest.approx(0.01)
+    assert es.margin_from(None, 2) is None
+
+
+def test_smallest_margin_uses_rounded_bounds():
+    assert es.smallest_margin({"low": -0.1, "high": 0.19999999999999996}) == 0.2
+
+
+def test_inner_margin_is_one_rubric_step():
+    """The +-0.2 justification: one step in one of the criteria, the total is their mean."""
+    from config import EXPLORE_TOST_MARGINS, RUBRIC_CRITERIA
+
+    assert min(EXPLORE_TOST_MARGINS) == pytest.approx(1 / len(RUBRIC_CRITERIA))

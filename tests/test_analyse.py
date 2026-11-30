@@ -1,6 +1,8 @@
+import hashlib
 import json
 
-from test_analysis_data import llm, paths, repeat, second  # noqa: F401 (fixtures)
+import pytest
+from test_analysis_data import hybrid, llm, paths, repeat, second  # noqa: F401 (fixtures)
 
 import analyse
 
@@ -129,3 +131,266 @@ def test_only_some_sources_present(llm, repeat, monkeypatch, tmp_path):  # noqa:
     assert produced() == set()
     assert any("LLM-Gegenprobe fehlt" in n for n in notes())
     assert any("Wiederholungsbewertung fehlt" in n for n in notes())
+
+
+# sha256 of every table, CSV and analysis.json analyse.py wrote from each fixture, taken from the
+# code before the check rows were exposed (Task 4 of the robustness plan): that refactor must not
+# change one byte
+EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
+    "paths": {
+        "analysis.json": ("240dde80263076c95ea7a6ff144e7b481232dc0a895500f95b20a9488f9365a5"),
+        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/breakdown.tex": (
+            "fe437a9736b0b61dfa46898947f4b750b64ed2ed00cf623636f888c4f1781cd6"
+        ),
+        "tables/control_k0.tex": (
+            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+        ),
+        "tables/correlation.tex": (
+            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+        ),
+        "tables/differences.tex": (
+            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+        ),
+        "tables/retrieval.tex": (
+            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+        ),
+        "tables/retrieval_sensitivity.tex": (
+            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+        ),
+        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests_descriptive.tex": (
+            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+        ),
+    },
+    "second": {
+        "analysis.json": ("453a7154d47e25606156fe2b80f0f66b8f843433fa272ea59fe56065852939f1"),
+        "second_rater_disagreements.csv": (
+            "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
+        ),
+        "tables/agreement.tex": (
+            "574d9bde259091b64d60cc24cb5a528a13e70ccff370b4e8c7ee1e311312fdc5"
+        ),
+        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/breakdown.tex": (
+            "fe437a9736b0b61dfa46898947f4b750b64ed2ed00cf623636f888c4f1781cd6"
+        ),
+        "tables/control_k0.tex": (
+            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+        ),
+        "tables/correlation.tex": (
+            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+        ),
+        "tables/differences.tex": (
+            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+        ),
+        "tables/retrieval.tex": (
+            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+        ),
+        "tables/retrieval_sensitivity.tex": (
+            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+        ),
+        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests_descriptive.tex": (
+            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+        ),
+    },
+    "repeat": {
+        "analysis.json": ("9d78b0a57c98cfca836873b26ec0822b95df4961455fb5c7e69133a6c4ea0f4e"),
+        "intra_rater_disagreements.csv": (
+            "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
+        ),
+        "second_rater_disagreements.csv": (
+            "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
+        ),
+        "tables/agreement.tex": (
+            "574d9bde259091b64d60cc24cb5a528a13e70ccff370b4e8c7ee1e311312fdc5"
+        ),
+        "tables/agreement_intra.tex": (
+            "e9aca0124c4572e47c22fc166e6ef914a46b7b1d05e763c49f889318f8725835"
+        ),
+        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/breakdown.tex": (
+            "fe437a9736b0b61dfa46898947f4b750b64ed2ed00cf623636f888c4f1781cd6"
+        ),
+        "tables/control_k0.tex": (
+            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+        ),
+        "tables/correlation.tex": (
+            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+        ),
+        "tables/differences.tex": (
+            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+        ),
+        "tables/retrieval.tex": (
+            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+        ),
+        "tables/retrieval_sensitivity.tex": (
+            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+        ),
+        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests_descriptive.tex": (
+            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+        ),
+    },
+    "llm": {
+        "analysis.json": ("9fd85847ef627e0e8822fdf708b64239c00275783c938740d24cdd5a43386b50"),
+        "llm_rater_disagreements.csv": (
+            "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
+        ),
+        "second_rater_disagreements.csv": (
+            "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
+        ),
+        "tables/agreement.tex": (
+            "574d9bde259091b64d60cc24cb5a528a13e70ccff370b4e8c7ee1e311312fdc5"
+        ),
+        "tables/agreement_llm.tex": (
+            "bf67d1f40f4dbe9a8db17d6abd2aadd2611f79be0aaf482d47e6bb6f51564816"
+        ),
+        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/breakdown.tex": (
+            "fe437a9736b0b61dfa46898947f4b750b64ed2ed00cf623636f888c4f1781cd6"
+        ),
+        "tables/control_k0.tex": (
+            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+        ),
+        "tables/correlation.tex": (
+            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+        ),
+        "tables/differences.tex": (
+            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+        ),
+        "tables/retrieval.tex": (
+            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+        ),
+        "tables/retrieval_sensitivity.tex": (
+            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+        ),
+        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests_descriptive.tex": (
+            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+        ),
+    },
+    "hybrid": {
+        "analysis.json": ("8ce8ab9391b5383fa2ec1a827b68ce868dd881da3d125d52695bd1da81de8d5d"),
+        "llm_rater_disagreements.csv": (
+            "caad6c4d37b7b1b3f110c6b4fabdadb371ab7c68c91dc9cebb0b5d992d725185"
+        ),
+        "tables/agreement_llm.tex": (
+            "5231790b48f55184bfdbc538ec43765cbacaf61d64c3324d155f69762fd4ba0e"
+        ),
+        "tables/answers.tex": ("fe75f692d533ac939837cd7a3d14b2cff7c72f25318f60873e7f295f2ed3dd4d"),
+        "tables/breakdown.tex": (
+            "dc6ed392ff999f59b0b9430bc722dcf739b8f993cb2d6b14c64c47587ac45293"
+        ),
+        "tables/control_k0.tex": (
+            "643e261e317195652ade8512384f8beea4fccfec474cb7ea76a4f156996acc96"
+        ),
+        "tables/correlation.tex": (
+            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+        ),
+        "tables/differences.tex": (
+            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+        ),
+        "tables/hybrid_sensitivity.tex": (
+            "e2702e99a41373ef225522fb414af13390bcc9db013e5f981546e47792dad4bb"
+        ),
+        "tables/retrieval.tex": (
+            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+        ),
+        "tables/retrieval_sensitivity.tex": (
+            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+        ),
+        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests_descriptive.tex": (
+            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+        ),
+    },
+}
+# the figures are compared by name only: their bytes depend on the font found, matplotlib
+# and the platform, none of which the loader touches
+EXPECTED_FIGURES: dict[str, list[str]] = {
+    "paths": [
+        "figures/answers_distribution.pdf",
+        "figures/catalogue_composition.pdf",
+        "figures/cost.pdf",
+        "figures/heatmap.pdf",
+        "figures/mrr.pdf",
+        "figures/recall.pdf",
+        "figures/scatter_retrieval_answer.pdf",
+    ],
+    "second": [
+        "figures/answers_distribution.pdf",
+        "figures/catalogue_composition.pdf",
+        "figures/cost.pdf",
+        "figures/heatmap.pdf",
+        "figures/mrr.pdf",
+        "figures/recall.pdf",
+        "figures/scatter_retrieval_answer.pdf",
+    ],
+    "repeat": [
+        "figures/answers_distribution.pdf",
+        "figures/catalogue_composition.pdf",
+        "figures/cost.pdf",
+        "figures/heatmap.pdf",
+        "figures/mrr.pdf",
+        "figures/recall.pdf",
+        "figures/scatter_retrieval_answer.pdf",
+    ],
+    "llm": [
+        "figures/answers_distribution.pdf",
+        "figures/catalogue_composition.pdf",
+        "figures/cost.pdf",
+        "figures/heatmap.pdf",
+        "figures/mrr.pdf",
+        "figures/recall.pdf",
+        "figures/scatter_retrieval_answer.pdf",
+    ],
+    "hybrid": [
+        "figures/answers_distribution.pdf",
+        "figures/catalogue_composition.pdf",
+        "figures/cost.pdf",
+        "figures/heatmap.pdf",
+        "figures/mrr.pdf",
+        "figures/recall.pdf",
+        "figures/scatter_retrieval_answer.pdf",
+    ],
+}
+
+
+def _digests(out) -> dict[str, str]:
+    return {
+        p.relative_to(out).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(out.rglob("*"))
+        if p.is_file() and p.suffix != ".pdf"
+    }
+
+
+@pytest.mark.parametrize("fonts", ["absent", "found"])
+@pytest.mark.parametrize("fixture", ["paths", "second", "repeat", "llm", "hybrid"])
+def test_outputs_stay_byte_identical(fixture, fonts, request, monkeypatch, tmp_path):
+    """Also where PaperLab's Arial is found (Jonas' checkout; a stand-in font file under
+    PAPERLAB_FONTS takes its place): the font is pinned to the DejaVu fallback, so its note in
+    analysis.json is the same everywhere, and the PDFs are compared by name only."""
+    import shutil
+
+    from matplotlib import font_manager
+
+    import agreement
+    from config import FIGURE_FONT_FILE
+
+    monkeypatch.delenv("PAPERLAB_FONTS", raising=False)
+    if fonts == "found":
+        planted = tmp_path / "fonts" / FIGURE_FONT_FILE
+        planted.parent.mkdir(parents=True)
+        shutil.copy(font_manager.findfont("DejaVu Sans"), planted)
+        monkeypatch.setenv("PAPERLAB_FONTS", str(tmp_path / "fonts"))
+    monkeypatch.setattr(analyse.report_figures, "font_path", lambda: None)
+    monkeypatch.setattr(agreement, "AGREEMENT_BOOTSTRAP_REPS", 50)
+    data_paths = request.getfixturevalue(fixture)
+    monkeypatch.setattr(analyse.analysis_data, "set_paths", lambda set_dir: data_paths)
+    analyse.main(["--set", str(tmp_path / "run")])
+    out = tmp_path / "run" / "output"
+    assert _digests(out) == EXPECTED_OUTPUTS[fixture]
+    figures = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.pdf"))
+    assert figures == EXPECTED_FIGURES[fixture]

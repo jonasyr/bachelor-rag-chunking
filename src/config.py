@@ -600,10 +600,17 @@ EXPLORE_OUTPUT_DIR = OUTPUT_DIR / "explore"  # exploratory tables, figures, expl
 EXPLORE_FILE = EXPLORE_OUTPUT_DIR / "explore.json"  # results of src/explore.py (D52)
 EXPLORE_KS = (1, 2, 3, 5, 8, 10, 15, 20)  # k of the retrieval curves; contains TOP_K (D52)
 EXPLORE_TOKEN_BUDGETS = (500, 1000, 2000, 4000)  # context budgets in tokens of src/tokens.py (D52)
+# budget rules: "whole" takes whole chunks only, "truncate" cuts the first chunk that no longer
+# fits to the remaining budget (ADR 0052, add. 30.11.2026); the budget figure shows the fair one
+EXPLORE_BUDGET_RULES = ("whole", "truncate")
+EXPLORE_BUDGET_FIGURE_RULE = "truncate"
 EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chosen post hoc (D52)
 EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
 EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)
 EXPLORE_CASES = 8  # case questions: largest range of the total score over C1-C3 (D52)
+# smallest equivalence margin in its table: rounded down to this many decimals, so the shown value
+# agrees with every verdict and with the interval printed with fewer decimals (D52)
+EXPLORE_MARGIN_DECIMALS = 3
 EXPLORE_PARAM_DECIMALS = 2  # decimals of margins, power and alpha in the exploratory tables (D52)
 EXPLORE_LEVEL_DECIMALS = 0  # decimals of the TOST level in percent ("90-%-KI") (D52)
 STRESS_TOP_KS = (1, 3)  # new k of the stress test: prefixes of the main top-5 ranking (D52)

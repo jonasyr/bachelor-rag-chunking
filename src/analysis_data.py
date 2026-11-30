@@ -107,6 +107,11 @@ class AnalysisData:
     # values of every answer (llm_rater/scores.csv); `human_questions` Jonas' questions, sorted
     scores_llm: pd.DataFrame | None = None
     human_questions: list[str] | None = None
+    # every check row per (question, strategy), as in the CSV with `points` a list: `checks` the
+    # set behind scores.csv (in a hybrid run Jonas' rows plus the LLM's for the codes he lacks),
+    # `checks_llm` the LLM's rows of every answer (llm_rater/scoring_checks.csv); None if absent
+    checks: dict[tuple[str, str], dict] | None = None
+    checks_llm: dict[tuple[str, str], dict] | None = None
 
 
 def main_paths() -> dict:
@@ -281,34 +286,48 @@ def _load_ragas(paths: dict, runs: Path, main: bool, qids: list[str], notes: lis
     return loaded
 
 
-def _load_answers_question(
-    paths: dict, notes: list[str], llm_checks: Path | None = None
-) -> dict | None:
-    """`answers_question` per (question, strategy): the checks are keyed by blinded code, the
-    key maps the code back. yes = 1, no = 0. In a hybrid run (`llm_checks` given) Jonas' checks
-    cover his questions only; the LLM's checks fill in the codes he lacks, like in scores.csv."""
+def _load_checks(paths: dict, notes: list[str], llm_checks: Path | None = None) -> dict | None:
+    """Every check row per (question, strategy): the checks are keyed by blinded code, the key
+    maps the code back (it is read only here). Values stay as in the CSV, `points` split on ";".
+    In a hybrid run (`llm_checks` given) Jonas' checks cover his questions only; the LLM's checks
+    fill in the codes he lacks, like in scores.csv. Absent files: None with a note."""
     checks, key = paths.get("scoring_checks_file"), paths.get("scoring_key_file")
     if checks is None or key is None:
         return None
     if not (checks.exists() and key.exists()):
         notes.append("scoring_checks.csv oder scoring_key.csv fehlt: answers_question entfällt")
         return None
-    by_code = {r["code"]: (r["question_id"], r["strategy"]) for r in read_csv(key, KEY_HEADER)}
-    values = {"yes": 1, "no": 0}
-    result = {}
     rows = read_csv(checks, CHECKS_HEADER)
     if llm_checks is not None:
         own = {r["code"] for r in rows}
         rows += [r for r in read_csv(llm_checks, CHECKS_HEADER) if r["code"] not in own]
+    return _unblinded(rows, checks, key)
+
+
+def _unblinded(rows: list[dict], checks: Path, key: Path) -> dict[tuple[str, str], dict]:
+    """The check rows of `checks` per (question, strategy) through the key file `key`."""
+    by_code = {r["code"]: (r["question_id"], r["strategy"]) for r in read_csv(key, KEY_HEADER)}
+    result = {}
     for r in rows:
         if r["code"] not in by_code:
             raise ValueError(f"{checks.name}: code {r['code']} is not in {key.name}")
-        if r["answers_question"] not in values:
-            raise ValueError(
-                f"{checks.name}: code {r['code']} has answers_question {r['answers_question']!r}"
-            )
-        result[by_code[r["code"]]] = values[r["answers_question"]]
+        result[by_code[r["code"]]] = r | {"points": r["points"].split(";") if r["points"] else []}
     return result
+
+
+def _load_answers_question(checks: dict | None, source: Path | None) -> dict | None:
+    """`answers_question` per (question, strategy) from the check rows of _load_checks (read
+    from `source`): yes = 1, no = 0."""
+    if checks is None:
+        return None
+    values = {"yes": 1, "no": 0}
+    for row in checks.values():
+        if row["answers_question"] not in values:
+            raise ValueError(
+                f"{source.name}: code {row['code']} has answers_question "
+                f"{row['answers_question']!r}"
+            )
+    return {pair: values[row["answers_question"]] for pair, row in checks.items()}
 
 
 def _read_items(path: Path) -> list[dict]:
@@ -584,12 +603,19 @@ def load(paths: dict, main: bool, frozen_check: bool = True) -> AnalysisData:
         notes.append("Embedding-Läufe fehlen: Index- und Embedding-Kosten entfallen")
 
     ragas, ragas_repeat = _load_ragas(paths, gen_runs, main, qids, notes)
-    answers_question = _load_answers_question(
-        paths, notes, hybrid_files["llm_checks_file"] if hybrid_files else None
-    )
+    checks = _load_checks(paths, notes, hybrid_files["llm_checks_file"] if hybrid_files else None)
+    answers_question = _load_answers_question(checks, paths.get("scoring_checks_file"))
     second_rating = _load_second_rating(paths, notes)
     repeat_rating = _load_repeat_rating(paths, notes)
     llm_rating = _load_llm_rating(paths, notes, human)
+    # the LLM's checks of every answer, once a run record vouches for its file (the hybrid
+    # summarise record or the llm_rater record); its codes are Jonas', so the same key maps them
+    checks_llm = None
+    if checks is not None and (is_hybrid or llm_rating is not None):
+        llm_checks = paths["llm_rater_dir"] / SCORING_CHECKS_FILE.name
+        checks_llm = _unblinded(
+            read_csv(llm_checks, CHECKS_HEADER), llm_checks, paths["scoring_key_file"]
+        )
 
     # the costs belong to the run that wrote the scored answers
     answers = [p for p in paths["answers_files"] if p.exists()]
@@ -607,6 +633,8 @@ def load(paths: dict, main: bool, frozen_check: bool = True) -> AnalysisData:
         ragas=ragas,
         ragas_repeat=ragas_repeat,
         answers_question=answers_question,
+        checks=checks,
+        checks_llm=checks_llm,
         second_rating=second_rating,
         repeat_rating=repeat_rating,
         llm_rating=llm_rating,
