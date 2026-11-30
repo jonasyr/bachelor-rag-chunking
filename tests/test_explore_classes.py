@@ -1,17 +1,28 @@
 """Exploratory H3 analysis by question type and construction class (ADR 0052 addendum); no API."""
 
 import pytest
+from test_explore_report import ranked_fixture
+from test_explore_retrieval import WANTED
 
 import stats
-from config import ANALYSIS_BOOTSTRAP_REPS, ANALYSIS_SEED, EXPLORE_TOST_LEVEL, STRATEGY_IDS
+from config import (
+    ANALYSIS_BOOTSTRAP_REPS,
+    ANALYSIS_SEED,
+    EXPLORE_TOST_LEVEL,
+    RUBRIC_CRITERIA,
+    STRATEGY_IDS,
+)
 from explore_classes import (
     COMPARISON_KEYS,
+    criteria_by_group,
     group_differences,
     holm_four,
     interaction_test,
     level_ci,
+    retrieval_by_group,
     totals,
 )
+from explore_retrieval import curves
 
 CELLS = ["luna-k1", "luna-k3", "luna-k5", "mini-k1", "mini-k3", "mini-k5"]
 
@@ -149,3 +160,58 @@ def test_group_differences_float_noise_counts_as_zero():
     groups = {"type": {"Q1": "x", "Q2": "x"}}
     x = group_differences(dict.fromkeys(CELLS, cell), groups, CELLS)["type"]["x"]
     assert (x["comparisons"]["C3-C1"]["ahead"], x["comparisons"]["C3-C1"]["behind"]) == (0, 0)
+
+
+# ---------------------------------------------------------------- mechanism
+
+ONE_LEVEL = {"type": dict.fromkeys(sorted(WANTED), "all")}
+
+
+def test_retrieval_recall_is_the_mean_of_the_curves():
+    ranked = ranked_fixture()
+    out = retrieval_by_group(ranked, WANTED, ONE_LEVEL, (1, 3, 5), (1, 5))
+    level = out["type"]["all"]
+    assert sorted(level) == sorted(STRATEGY_IDS)  # no control K1
+    c = curves(ranked, WANTED, (1, 3, 5))
+    for s in STRATEGY_IDS:
+        for k in (1, 3, 5):
+            values = c[s][k]["recall"]
+            assert level[s][f"recall@{k}"] == pytest.approx(sum(values) / len(values))
+        assert set(level[s]) == {"recall@1", "recall@3", "recall@5", "tokens@1", "tokens@5"}
+
+
+def test_retrieval_tokens_of_the_first_chunks():
+    groups = {"type": {"Q1": "a", "Q2": "b", "Q3": "b"}}
+    out = retrieval_by_group(ranked_fixture(), WANTED, groups, (1,), (1, 5))
+    # C3/Q1 ranks the D002 chunk 0-200 first; all five chunks span 50+150+10+200+200 tokens
+    assert out["type"]["a"]["C3"]["tokens@1"] == 200
+    assert out["type"]["a"]["C3"]["tokens@5"] == 610
+    # C1: Q2 starts with the D001 chunk 290-300, Q3 with the D002 chunk 0-200
+    assert out["type"]["b"]["C1"]["tokens@1"] == pytest.approx((10 + 200) / 2)
+
+
+def _criteria_cell(c3: float, c1: float) -> dict:
+    """Every criterion of C3 at ``c3``, of C1 at ``c1``, of C2 at 1, for Q1-Q4."""
+    value = {"C1": c1, "C2": 1.0, "C3": c3}
+    return {
+        s: {
+            q: dict.fromkeys([*RUBRIC_CRITERIA, "total_score"], value[s])
+            for q in TWO_LEVELS["type"]
+        }
+        for s in STRATEGY_IDS
+    }
+
+
+def test_criteria_by_group_means_over_the_available_cells():
+    answers = dict.fromkeys(CELLS, _criteria_cell(2.0, 0.0)) | {"luna-k3": None}
+    out = criteria_by_group(answers, TWO_LEVELS, CELLS)
+    x = out["type"]["x"]
+    assert x["cells_used"] == 5
+    assert x["C3"]["completeness"] == 2.0 and x["C1"]["completeness"] == 0.0
+    assert set(x["C2"]) == {*RUBRIC_CRITERIA, "total_score"}
+
+
+def test_criteria_by_group_averages_cells_not_questions():
+    answers = {c: _criteria_cell(2.0 if c == "luna-k1" else 1.0, 0.0) for c in CELLS}
+    y = criteria_by_group(answers, TWO_LEVELS, CELLS)["type"]["y"]
+    assert y["C3"]["correctness"] == pytest.approx((2.0 + 5 * 1.0) / 6)

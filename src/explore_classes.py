@@ -17,9 +17,11 @@ from config import (
     ANALYSIS_SEED,
     EXPLORE_CLASS_COMPARISONS,
     EXPLORE_TOST_LEVEL,
+    RUBRIC_CRITERIA,
     STRATEGY_IDS,
 )
 from explore_report import pair_key
+from explore_retrieval import Rankings, curves
 from stats import holm, mean_diff_ci
 
 COMPARISON_KEYS = [pair_key(a, b) for a, b in EXPLORE_CLASS_COMPARISONS]
@@ -164,3 +166,68 @@ def level_ci(
         EXPLORE_TOST_LEVEL,
         ANALYSIS_SEED,
     )
+
+
+# ---------------------------------------------------------------- mechanism
+
+CRITERIA = [*RUBRIC_CRITERIA, "total_score"]
+
+
+def retrieval_by_group(
+    ranked: Rankings,
+    wanted: dict[str, list[dict]],
+    groups: dict[str, dict[str, str]],
+    recall_ks: tuple[int, ...],
+    token_ks: tuple[int, ...],
+) -> dict:
+    """dimension -> level -> strategy (C1-C3) -> ``recall@k`` (``explore_retrieval.curves``, the
+    relevance rule of the main run) and ``tokens@k`` (sum of ``end_token - start_token`` of the
+    first k chunks, token space of ``src/tokens.py``), each the mean over the level's questions."""
+    by_k = curves(ranked, wanted, recall_ks)
+    qids = sorted({q for q, _ in ranked})  # the order of the curves' per-question lists
+    position = {q: i for i, q in enumerate(qids)}
+
+    def tokens(qid: str, s: str, k: int) -> int:
+        return sum(c["end_token"] - c["start_token"] for c in ranked[(qid, s)][:k])
+
+    out: dict = {}
+    for dimension in groups:
+        out[dimension] = {}
+        for level, members in levels(groups, dimension).items():
+            present = [q for q in members if q in position]
+            out[dimension][level] = {
+                s: {
+                    f"recall@{k}": _mean([by_k[s][k]["recall"][position[q]] for q in present])
+                    for k in recall_ks
+                }
+                | {f"tokens@{k}": _mean([tokens(q, s, k) for q in present]) for k in token_ks}
+                for s in STRATEGY_IDS
+            }
+    return out
+
+
+def criteria_by_group(
+    answers: dict[str, dict | None], groups: dict[str, dict[str, str]], cells: list[str]
+) -> dict:
+    """dimension -> level -> strategy -> criterion (``RUBRIC_CRITERIA`` and ``total_score``):
+    per cell the mean over the level's paired questions, then the mean over the cells that have
+    any (their number in ``cells_used``, beside the strategies; values ``None`` without one)."""
+    out: dict = {}
+    for dimension in groups:
+        out[dimension] = {}
+        for level, members in levels(groups, dimension).items():
+            per_cell = []
+            for c in cells:
+                cell = answers.get(c)
+                present = [] if cell is None else [q for q in members if q in _paired(cell)]
+                if present:
+                    per_cell.append(
+                        {
+                            s: {k: _mean([cell[s][q][k] for q in present]) for k in CRITERIA}
+                            for s in STRATEGY_IDS
+                        }  # fmt: skip
+                    )
+            out[dimension][level] = {
+                s: {k: _mean([m[s][k] for m in per_cell]) for k in CRITERIA} for s in STRATEGY_IDS
+            } | {"cells_used": len(per_cell)}
+    return out
