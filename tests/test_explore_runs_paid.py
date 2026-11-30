@@ -974,3 +974,42 @@ def test_generation_reasks_an_unusable_answer_only_once(main_root, robust):  # n
     with pytest.raises(RuntimeError, match="once"):
         _gen("repeat-gen", robust, main_root, third)
     assert third.requests == []
+
+
+def test_generation_estimate_counts_a_pending_reask(main_root, robust):  # noqa: F811
+    """Codex P1: an unusable journaled answer still needs its one re-ask, so the estimate (and
+    the guard's reserve) counts it instead of treating the job as done."""
+    n = len(QIDS) * len(KEYS)
+    with pytest.raises(RuntimeError):
+        _gen("repeat-gen", robust, main_root, FakeAPI(bad={n: "length"}))  # last one unusable
+    assert explore_runs.generation_estimate("repeat-gen", robust, main_root) > 0
+
+
+def test_rater_estimate_counts_a_pending_reask(main_root, robust):  # noqa: F811
+    n = len(QIDS) * len(KEYS)
+    with pytest.raises(RuntimeError):
+        _rate("judge2-main", robust, main_root, FakeAPI(bad={n: "length"}))
+    assert explore_runs.rater_estimate("judge2-main", robust, main_root, False) > 0
+
+
+def test_local_scoring_needs_no_model_lookup(main_root, robust, monkeypatch):  # noqa: F811
+    """Codex P1: when every judge record exists and only the local scores are missing (a stop
+    right before scores_control.csv), a retired or changed judge does not block writing them;
+    no paid call remains, so no live model lookup is made."""
+    import hybrid
+
+    real = hybrid.llm_control_scores
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt("stopped before the K0 scores")
+
+    monkeypatch.setattr(hybrid, "llm_control_scores", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        _rate("judge2-main", robust, main_root)
+    monkeypatch.setattr(hybrid, "llm_control_scores", real)
+    set_dir = robust / "judge2-main"
+    assert not (set_dir / config.SCORES_CONTROL_FILE.name).exists()
+    gone = FakeAPI(created={})  # every lookup: not found
+    _rate("judge2-main", robust, main_root, gone)
+    assert gone.lookups == [] and gone.requests == [] and gone.judged == []
+    assert (set_dir / config.SCORES_CONTROL_FILE.name).exists()

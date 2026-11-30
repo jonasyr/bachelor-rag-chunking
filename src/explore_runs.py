@@ -84,13 +84,17 @@ from config import (
     KEY_POINTS_FILE,
     LLM_MAX_TOKENS,
     LLM_MODEL,
+    LLM_RATER_CONTROL_JOURNAL_FILE_NAME,
+    LLM_RATER_DIR_NAME,
     LLM_RATER_EXCERPT_TEMPLATE,
+    LLM_RATER_JOURNAL_FILE_NAME,
     LLM_RATER_MODEL,
     PILOT_RUNS_FILE_NAME,
     QUERY_EMBEDDINGS_FILE,
     QUESTIONS_FILE,
     RAGAS_JUDGE_PRICE_INPUT_PER_MTOK,
     RAGAS_JUDGE_PRICE_OUTPUT_PER_MTOK,
+    REASK_LIMIT,
     RELEVANCE_MIN_OVERLAP,
     RETRIEVED_RESULTS_FILE,
     ROBUST_BUDGET_USD,
@@ -105,6 +109,7 @@ from config import (
     ROOT,
     SCORES_FILE,
     SCORING_ITEMS_FILE,
+    SCORING_KEY_FILE,
     SECTIONS_FILE,
     STRATEGY_IDS,
     STRESS_COST_MARGIN,
@@ -114,7 +119,7 @@ from config import (
 )
 from embed import ALL_CHUNK_FILES, ALL_EMBEDDING_FILES, load_jsonl, load_vectors, save_vectors
 from embedding_client import _openai_client, drain_http_errors, embed_texts
-from evaluate_answers import SCORES_HEADER
+from evaluate_answers import KEY_HEADER, SCORES_HEADER
 from explore_retrieval import Rankings, load_wanted, rankings
 from explore_sets import _at
 from generate import ANSWERS_HEADER, created_iso
@@ -131,6 +136,7 @@ from run_log import (
     session_commits,
     sha256_of,
 )
+from scoring_rules import KEY_POINTS_HEADER
 from vector_index import exact_top_k
 
 LABEL = "explorativ"
@@ -1113,6 +1119,61 @@ def _set_context(set_dir: Path) -> dict[tuple[str, str], list[str]]:
     return {key: [cid for _, cid in sorted(v)] for key, v in out.items()}
 
 
+def generation_settled(set_dir: Path) -> set[tuple[str, str]]:
+    """(question, strategy) of the answers that need no further paid call: the latest journal
+    entry of the job is usable, or the job used REASK_LIMIT answers already (then the step
+    refuses it instead of asking). An unusable answer that may still be asked once more is
+    not settled, so estimates and the guard reserve its call (ADR 0053)."""
+    items = explore_sets._journal_items(set_dir / GENERATION_JOURNAL_FILE.name)
+    latest: dict[tuple[str, str], dict] = {}
+    asked: Counter = Counter()
+    for e in items:
+        key = (e["question_id"], e["strategy"])
+        latest[key] = e
+        asked[key] += 1
+    return {k for k, e in latest.items() if generate.unusable(e) is None or asked[k] >= REASK_LIMIT}
+
+
+def rater_settled(set_dir: Path) -> set[tuple[str, str]]:
+    """As `generation_settled` for the judge's journals (C1-C3 by code through the set's
+    scoring key, K0 by question), with the key points of each question for the check."""
+    out = set_dir / LLM_RATER_DIR_NAME
+    points = Counter(
+        r["question_id"]
+        for r in read_rows(
+            set_dir / KEY_POINTS_FILE.name, "key points", KEY_POINTS_HEADER, [], False
+        )
+    )
+    by_code = {}
+    if (set_dir / SCORING_KEY_FILE.name).exists():
+        by_code = {
+            r["code"]: (r["question_id"], r["strategy"])
+            for r in read_rows(
+                set_dir / SCORING_KEY_FILE.name, "scoring key", KEY_HEADER, KEY_HEADER, False
+            )
+        }
+    settled: set[tuple[str, str]] = set()
+    for journal, control in (
+        (out / LLM_RATER_JOURNAL_FILE_NAME, False),
+        (out / LLM_RATER_CONTROL_JOURNAL_FILE_NAME, True),
+    ):
+        latest: dict[str, dict] = {}
+        asked: Counter = Counter()
+        for e in explore_sets._journal_items(journal):
+            latest[e["code"]] = e
+            asked[e["code"]] += 1
+        for code, e in latest.items():
+            key = (e["question_id"], K0) if control else by_code.get(code)
+            if key is None:
+                raise RuntimeError(
+                    f"{journal} holds code {code} the set's scoring key does not know"
+                )
+            ok = llm_rater.unusable(e, points[e["question_id"]], control) is None
+            if ok or asked[code] >= REASK_LIMIT:
+                settled.add(key)
+    return settled
+
+
 def generation_estimate(name: str, robust_dir: Path = ROBUST_DIR, root: Path = ROOT) -> float:
     """USD (no margin) of the answers of run `name` its journal does not hold yet (those are
     paid and in `spent_usd`): per answer the main prompt with its top-TOP_K context swapped for
@@ -1120,7 +1181,7 @@ def generation_estimate(name: str, robust_dir: Path = ROBUST_DIR, root: Path = R
     at the generator's prices."""
     run = ROBUST_RUNS[name]
     set_dir = robust_dir / name
-    done = explore_sets.generation_done(set_dir)
+    done = generation_settled(set_dir)
     main = _main_top(root)
     chunks = _all_chunks(root)
     answers = read_rows(_at(GENERATED_ANSWERS_FILE, root), "answers", ANSWERS_HEADER, [], False)
@@ -1223,7 +1284,7 @@ def generate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Pa
     settings = explore_sets._condition(model, TOP_K, (), False)
     pending = generation_estimate(name, robust_dir, root)
     require_budget(pending, robust_dir, f"{name}: Generierung")
-    calls = len(run["strategies"]) * len(_qids(root)) - len(explore_sets.generation_done(set_dir))
+    calls = len(run["strategies"]) * len(_qids(root)) - len(generation_settled(set_dir))
     require_model_state(_api(client), pre, model)
     guard = spend_guard(robust_dir, f"{name}: Generierung", pending / max(calls, 1), calls)
     api = GuardedClient(_api(client), guard)
@@ -1305,7 +1366,7 @@ def rater_estimate(
     the run rates it, K0; False: C1-C3 only; True: K0 only."""
     run = ROBUST_RUNS[name]
     set_dir = robust_dir / name
-    done = explore_sets.rater_done(set_dir)
+    done = rater_settled(set_dir)
     price = JUDGE_PRICES[run["judge"]]
     total = 0.0
     if control is not True:
@@ -1418,9 +1479,10 @@ def rate_run(name: str, client=None, robust_dir: Path = ROBUST_DIR, root: Path =
     k0_usd = 0.0 if k0_rated else rater_estimate(name, robust_dir, root, True)
     budget = require_budget(main_usd + k0_usd, robust_dir, f"{name}: Bewertung")
     api = _api(client)
-    require_model_state(api, pre, run["judge"])
+    if not (rated and k0_rated):  # a paid rating remains: the live judge must be the one seen
+        require_model_state(api, pre, run["judge"])
     judged = {"run": name, "label": LABEL}
-    done = explore_sets.rater_done(set_dir)
+    done = rater_settled(set_dir)
     if not rated:
         scaffold_args = {
             k: v
