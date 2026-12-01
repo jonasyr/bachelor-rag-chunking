@@ -9,6 +9,7 @@ and a note is added to `results["notes"]`.
 import json
 import math
 import statistics
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import numpy as np
@@ -115,7 +116,16 @@ _LATEX = {
 
 
 def fmt_de(x: float, decimals: int) -> str:
-    text = f"{x:.{decimals}f}"
+    """German decimal text with one rounding rule for every table: first to JSON_DECIMALS
+    (the precision of analysis.json and explore.json, so a value computed two ways shows the
+    same), then halves away from zero. Plain float formatting made 1.775 show as 1,77 or 1,78
+    depending on the binary representation."""
+    x = float(x)
+    if math.isfinite(x):
+        exact = Decimal(repr(round(x, JSON_DECIMALS)))
+        text = f"{exact.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP):f}"
+    else:
+        text = f"{x:.{decimals}f}"
     if float(text) == 0:
         text = text.lstrip("-")
     return text.replace(".", ",").replace("-", MINUS)
