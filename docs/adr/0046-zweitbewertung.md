@@ -12,8 +12,8 @@ Präzisiert am 22.10.2026: [Maß für die geordneten Prüffragen](#nachtrag-2210
 Übereinstimmungsrechnung umgesetzt am 22.10.2026 (PR #40, `src/second_rater.py`, `src/agreement.py`); die Konsequenz
 „noch umzusetzen“ ist erledigt. Am 17.11.2026 [Ersatzverfahren ausgelöst](#nachtrag-17112026-ersatzverfahren-ausgelöst)
 (Jonas). Ersatzverfahren geändert durch [ADR 0051](0051-hybride-bewertung.md) (keine Wiederholung; die Werte der Arbeit sind hybrid). Am 01.12.2026
-[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas),
-am selben Tag [gestrichen](#nachtrag-01122026-relevanz-gegenprobe-gestrichen) (Jonas).
+[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas);
+dieser Nachtrag ersetzt durch [ADR 0055](0055-keine-zweitannotation-der-relevanz.md) (keine Zweitannotation).
 
 ## Kontext
 
@@ -123,25 +123,6 @@ Von Jonas entschieden; schließt die oben vorgemerkte Entscheidung über die Zwe
 - **Offen für den Entwurf:** Modell, Eingabe (welche Abschnitte das Modell je Frage sieht), Prompt und Maße im
   Einzelnen. Der bezahlte Lauf folgt erst nach einer Vorabprüfung mit Kostenschätzung und Jonas' Zustimmung,
   frühestens nach den Klausuren (05.12.2026).
-
-## Nachtrag 01.12.2026: Relevanz-Gegenprobe gestrichen
-
-Von Jonas entschieden; ersetzt den Nachtrag „Zweitannotation der Relevanz als LLM-Gegenprobe“ vom selben Tag, bevor
-etwas davon umgesetzt war. Die Relevanz bekommt keine Zweitannotation.
-
-- **Kein systematischer Vorteil einer Strategie:** Die relevanten Abschnitte (`relevant_section_ids`) sind für C1–C3
-  dieselben, wurden auf Abschnittsebene ohne Kenntnis der Chunks gesetzt und vor jedem Ergebnis eingefroren
-  ([ADR 0017](0017-fragenkatalog.md)). Ein Annotationsfehler kann eine Frage trotzdem ungleich treffen, wenn nur
-  manche Strategien den betroffenen Abschnitt finden; er wirkt aber als Rauschen, nicht als Verzerrung zugunsten einer
-  Strategie. Rauschen kann einen kleinen Unterschied verdecken; das bleibt eine Grenze der Retrieval-Vergleiche.
-- **Antwortqualität unabhängig:** Die Antworten werden gegen die Kernpunkte bewertet, nicht gegen die Relevanz; der
-  Hauptbefund ist dort durch zweiten Richter, Wiederholung und Stresstest abgesichert
-  ([ADR 0052](0052-explorative-auswertung-und-stresstest.md), [ADR 0053](0053-explorative-robustheitslaeufe.md)).
-- **Vorhandene Robustheit der Retrieval-Werte:** mehrere Relevanzregeln, Kontrolle K1, kleineres Embedding-Modell und
-  k = 1 bis 10.
-- **Folge:** Die Arbeit nennt die Annotation durch eine Person als Grenze der Retrieval-Werte und ihres Vergleichs
-  (Kap. 3.6): Annotationsfehler wirken als Rauschen und können kleine Unterschiede verdecken.
-  Keine Kosten, kein Code.
 
 ## Literatur
 
