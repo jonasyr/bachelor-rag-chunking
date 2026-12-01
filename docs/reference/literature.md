@@ -170,6 +170,21 @@ Abgerufen am 17.10.2026, Volltexte von Renze und Guven sowie Lee et al. am 22.10
 | `atil2024nondeterminism` | Atil, B., et al. (2024). *Non-determinism of "deterministic" LLM settings* [Preprint]. arXiv. https://doi.org/10.48550/arXiv.2408.04667 | Genauigkeitsschwankungen bis 15 % trotz „deterministischer“ Einstellungen; trägt „Temperatur 0 garantiert keine identischen Ausgaben“ |
 | `lee2026noisybench` | Lee, S., Jo, Y., Seo, M., Lee, M., & Seo, M. (2026). *Lost in the noise: How reasoning models fail with contextual distractors* [Preprint]. arXiv. https://doi.org/10.48550/arXiv.2601.07226 | Reasoning-Modelle brechen mit störenden Passagen ebenfalls ein; nicht begutachteter Preprint (arXiv v1); kein Vergleich mit abgeschaltetem Reasoning ([ADR 0033](../adr/0033-antwortmodell.md), Nachtrag) |
 
+### Modelle der explorativen Läufe
+
+Abgerufen am 01.12.2026; Grundlage der Modellwahl und der Preise in `src/config.py` von
+[ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) (schwacher Generator, Ersatzmodell) und
+[ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) (zweiter Richter, kleines Embedding-Modell). Alle Preise stimmen
+mit `config.py` überein. Die drei Chat-Modelle tragen auf ihren Seiten den Status „Deprecated“; ihre Snapshots laufen
+laut `openai2026deprecations` am 14.01.2027 aus, nach den Läufen vom 30.11.2026.
+
+| BibTeX-Key | Quelle (APA 7) | Belegt |
+|------------|----------------|--------|
+| `openai2026gpt4omini` | OpenAI. (o. J.). *GPT-4o mini* [Modellseite]. https://developers.openai.com/api/docs/models/gpt-4o-mini | Snapshot `gpt-4o-mini-2024-07-18`; 0,15/0,60 USD je 1 Mio. Ein-/Ausgabe-Tokens; 128.000 Tokens Kontext, 16.384 Ausgabe; Wissensstand 01.10.2023; keine Reasoning-Parameter genannt |
+| `openai2026gpt41mini` | OpenAI. (o. J.). *GPT-4.1 mini* [Modellseite]. https://developers.openai.com/api/docs/models/gpt-4.1-mini | Ersatzmodell (nicht genutzt): Snapshot `gpt-4.1-mini-2025-04-14`, 0,40/1,60 USD, „without a reasoning step“ |
+| `openai2026gpt41` | OpenAI. (o. J.). *GPT-4.1* [Modellseite]. https://developers.openai.com/api/docs/models/gpt-4.1 | zweiter Richter: Snapshot `gpt-4.1-2025-04-14`; 2/8 USD; „Smartest non-reasoning model“; Wissensstand 01.06.2024 |
+| `openai2026te3small` | OpenAI. (o. J.). *text-embedding-3-small* [Modellseite]. https://developers.openai.com/api/docs/models/text-embedding-3-small | Preis 0,02 USD je 1 Mio. Tokens, Snapshot nur als Alias; Dimension 1.536 nicht auf der Modellseite, sondern in `openai2026embeddingsguide` |
+
 ### Korpus
 
 Abgerufen am 18.10.2026 (Snapshot); Grundlage von [ADR 0038](../adr/0038-korpus-e2e.md). Commit, Daten und SHA-256 je
