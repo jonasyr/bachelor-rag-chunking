@@ -11,7 +11,8 @@ Präzisiert am 22.10.2026: [Maß für die geordneten Prüffragen](#nachtrag-2210
 (Jonas) und [Zufallszahlen](#nachtrag-22102026-zufallszahlen) (Jonas). Ziehung, Export, Abschluss und
 Übereinstimmungsrechnung umgesetzt am 22.10.2026 (PR #40, `src/second_rater.py`, `src/agreement.py`); die Konsequenz
 „noch umzusetzen“ ist erledigt. Am 17.11.2026 [Ersatzverfahren ausgelöst](#nachtrag-17112026-ersatzverfahren-ausgelöst)
-(Jonas). Ersatzverfahren geändert durch [ADR 0051](0051-hybride-bewertung.md) (keine Wiederholung; die Werte der Arbeit sind hybrid).
+(Jonas). Ersatzverfahren geändert durch [ADR 0051](0051-hybride-bewertung.md) (keine Wiederholung; die Werte der Arbeit sind hybrid). Am 01.12.2026
+[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas).
 
 ## Kontext
 
@@ -104,6 +105,23 @@ Von Jonas entschieden; löst das Ersatzverfahren der Entscheidung oben aus und l
 - **Bericht:** je eine Tabelle mit denselben Maßen wie für R2 (einfache Übereinstimmung, AC1/AC2, α mit
   Bootstrap-Intervall), als Konsistenz- bzw. Triangulationsprüfung, nicht als Inter-Rater-Reliabilität
   (Zheng et al., 2023). Die Werte der Arbeit bleiben Jonas' Erstbewertung.
+
+## Nachtrag 01.12.2026: Zweitannotation der Relevanz als LLM-Gegenprobe
+
+Von Jonas entschieden; schließt die oben vorgemerkte Entscheidung über die Zweitannotation der Relevanz.
+
+- Die relevanten Abschnitte (`relevant_section_ids`) hat nur Jonas annotiert; eine zweite Person gibt es nicht
+  (Nachtrag 17.11.2026). Eine Wiederholung durch Jonas selbst wäre nicht blind, weil er die Fragen kennt.
+- **Entscheidung:** Ein Sprachmodell annotiert die relevanten Abschnitte aller 48 Fragen blind, einmalig mit Journal
+  ([ADR 0050](0050-journal-und-fortsetzen-der-api-schritte.md)), wie die LLM-Gegenprobe der Antworten oben.
+- **Bericht:** Übereinstimmung mit Jonas (je Abschnitt Gwets AC1, je Frage die Überlappung der Mengen) und eine
+  Sensitivitätsanalyse: R@5 und MRR für C1–C3 mit den Labels des Modells neben den Hauptwerten. Explorativ, als
+  Triangulation wie oben, nicht als Inter-Rater-Reliabilität.
+- **Grenzen:** Die Ground Truth bleibt Jonas' eingefrorene Annotation ([ADR 0017](0017-fragenkatalog.md)); die Labels
+  des Modells fließen in keine Frage, keinen Kernpunkt und keinen Hauptwert zurück.
+- **Offen für den Entwurf:** Modell, Eingabe (welche Abschnitte das Modell je Frage sieht), Prompt und Maße im
+  Einzelnen. Der bezahlte Lauf folgt erst nach einer Vorabprüfung mit Kostenschätzung und Jonas' Zustimmung,
+  frühestens nach den Klausuren (05.12.2026).
 
 ## Literatur
 
