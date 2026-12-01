@@ -875,12 +875,12 @@ ROBUST_EMBED_RUN = "embed-small"  # folder of the embedding check E below ROBUST
 ROBUST_LEDGER_FILE_NAME = "spending.jsonl"
 # second judge (C): dated snapshot of the same provider, no reasoning model (no reasoning_effort)
 JUDGE2_MODEL = "gpt-4.1-2025-04-14"
-JUDGE2_PRICE_INPUT_PER_MTOK = 2.0  # USD per 1M input tokens, OpenAI pricing: check on the run day
-JUDGE2_PRICE_OUTPUT_PER_MTOK = 8.0  # USD per 1M output tokens, same page: check on the run day
+JUDGE2_PRICE_INPUT_PER_MTOK = 2.0  # USD per 1M input tokens, OpenAI model page, checked 01.12.2026
+JUDGE2_PRICE_OUTPUT_PER_MTOK = 8.0  # USD per 1M output tokens, same page and date
 # embedding check (E): smaller model, local exact retrieval with the main relevance rule
 EMBED_SMALL_MODEL = "text-embedding-3-small"
 EMBED_SMALL_DIMENSIONS = 1536  # model default
-EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI pricing: check on the run day
+EMBED_SMALL_PRICE_PER_MTOK = 0.02  # USD per 1M input tokens, OpenAI model page, checked 01.12.2026
 # characters of an unusable answer (cut off, empty, not the schema) shown when a robustness step
 # stops on it (ADR 0053)
 UNUSABLE_SHOWN_CHARS = 80
