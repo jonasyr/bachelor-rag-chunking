@@ -12,7 +12,8 @@ Präzisiert am 22.10.2026: [Maß für die geordneten Prüffragen](#nachtrag-2210
 Übereinstimmungsrechnung umgesetzt am 22.10.2026 (PR #40, `src/second_rater.py`, `src/agreement.py`); die Konsequenz
 „noch umzusetzen“ ist erledigt. Am 17.11.2026 [Ersatzverfahren ausgelöst](#nachtrag-17112026-ersatzverfahren-ausgelöst)
 (Jonas). Ersatzverfahren geändert durch [ADR 0051](0051-hybride-bewertung.md) (keine Wiederholung; die Werte der Arbeit sind hybrid). Am 01.12.2026
-[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas).
+[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas),
+am selben Tag [gestrichen](#nachtrag-01122026-relevanz-gegenprobe-gestrichen) (Jonas).
 
 ## Kontext
 
@@ -122,6 +123,22 @@ Von Jonas entschieden; schließt die oben vorgemerkte Entscheidung über die Zwe
 - **Offen für den Entwurf:** Modell, Eingabe (welche Abschnitte das Modell je Frage sieht), Prompt und Maße im
   Einzelnen. Der bezahlte Lauf folgt erst nach einer Vorabprüfung mit Kostenschätzung und Jonas' Zustimmung,
   frühestens nach den Klausuren (05.12.2026).
+
+## Nachtrag 01.12.2026: Relevanz-Gegenprobe gestrichen
+
+Von Jonas entschieden; ersetzt den Nachtrag „Zweitannotation der Relevanz als LLM-Gegenprobe“ vom selben Tag, bevor
+etwas davon umgesetzt war. Die Relevanz bekommt keine Zweitannotation.
+
+- **Für den Vergleich unkritisch:** Die relevanten Abschnitte (`relevant_section_ids`) sind für C1–C3 dieselben und
+  waren vor jedem Ergebnis eingefroren ([ADR 0017](0017-fragenkatalog.md)). Ein Annotationsfehler verschiebt das
+  Niveau von Recall und MRR für alle Strategien, aber nicht ihren Vergleich, und der ist die Forschungsfrage.
+- **Antwortqualität unabhängig:** Die Antworten werden gegen die Kernpunkte bewertet, nicht gegen die Relevanz; der
+  Hauptbefund ist dort durch zweiten Richter, Wiederholung und Stresstest abgesichert
+  ([ADR 0052](0052-explorative-auswertung-und-stresstest.md), [ADR 0053](0053-explorative-robustheitslaeufe.md)).
+- **Vorhandene Robustheit der Retrieval-Werte:** mehrere Relevanzregeln, Kontrolle K1, kleineres Embedding-Modell und
+  k = 1 bis 10.
+- **Folge:** Die Arbeit nennt die Annotation durch eine Person als Grenze der absoluten Retrieval-Werte (Kap. 3.6).
+  Keine Kosten, kein Code.
 
 ## Literatur
 
