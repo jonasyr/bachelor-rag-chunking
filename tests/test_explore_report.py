@@ -148,7 +148,7 @@ def test_missing_llm_set_is_noted():
     total = dict.fromkeys(KEYS, 5)
     block = build_reanalysis(ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": None})
     assert "llm" not in block["answers"]
-    assert any("Sprachmodell" in n for n in block["notes"])
+    assert any("Nur LLM" in n for n in block["notes"])
     assert block["label"] == "explorativ"
 
 
@@ -179,7 +179,7 @@ def test_table_titles_fit_one_line_of_the_list(block, tmp_path):
 def test_equivalence_table_has_both_score_sets(block, tmp_path):
     write_tables(block, tmp_path)
     text = (tmp_path / "explore_equivalence.tex").read_text(encoding="utf-8")
-    assert "Gemischter Satz" in text and "Nur Sprachmodell" in text
+    assert "Gemischter Satz" in text and "Nur LLM" in text
     assert "gleichwertig" in text
     assert "kleinste Grenze" in text and "Rubrikstufe" in text and "abgerundet" in text
     assert "genau auf der Grenze" in text
@@ -664,7 +664,7 @@ def test_stress_outputs_labelled_explorativ(tmp_path):
         title = re.search(r"\\caption\{([^}]*)\}", text).group(1)
         assert title.endswith("(explorativ)") and len(title) <= MAX_TITLE, name
         assert not set(title) & set("ÄÖÜ"), name
-        assert "Explorativ, nicht vorregistriert" in text, name
+        assert "Explorativ, nicht vorab festgelegt" in text, name
     answers = (out / "tables" / "explore_stress_answers.tex").read_text(encoding="utf-8")
     assert "unkorrigiert" in answers and "p (Holm)" in answers
     for name in STRESS_FIGURE_NAMES:

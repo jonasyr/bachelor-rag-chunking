@@ -3,7 +3,7 @@
 \label{tab:explore_judge2}
 \begin{tabular}{lrrrrrr}
 \toprule
- & \multicolumn{2}{c}{Richter 2 und Richter 1} & \multicolumn{2}{c}{Richter 2 und Mensch} & \multicolumn{2}{c}{Richter 1 und Mensch} \\
+ & \multicolumn{2}{c}{Richter 2 und Richter 1} & \multicolumn{2}{c}{Richter 2 und manuell} & \multicolumn{2}{c}{Richter 1 und manuell} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
 Merkmal & AC & PÜ & AC & PÜ & AC & PÜ \\
 \midrule
@@ -42,5 +42,5 @@ Verständlichkeit & 0,93 &  & 0,94 &  & 0,98 &  \\
  & [0,85; 0,98] &  & [0,83; 0,99] &  & [0,95; 1,00] &  \\
 \bottomrule
 \end{tabular}
-\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0053). Richter 1: gpt-6-sol (Hauptlauf); Richter 2: gpt-4.1-2025-04-14, dieselben Antworten, Regeln, Prüffragen und Kernpunkte; Mensch: die von ihm bewerteten Antworten. Richter 2 und Richter 1: 144 Antworten, Richter 2 und Mensch: 72 Antworten, Richter 1 und Mensch: 72 Antworten. AC: Gwets AC1 für Ja/Nein-Prüffragen und Kernpunkte, AC2 mit ordinalen Gewichten für die dreistufigen Prüffragen und die Kriterien, wie in der Übereinstimmung von Mensch und Sprachmodell; darunter das 95-\%-Intervall (Perzentil-Bootstrap über die Fragen, 2.000 Wiederholungen, wie dort). PÜ: Positivübereinstimmung auf dem kritischen Ereignis der Prüffrage (ja; nicht voll belegt; Halluzination vorhanden; Kernpunkt fehlt), ohne Ereignis bei beiden nicht definiert (--).}
+\source{Eigene Darstellung. Explorativ, nicht vorab festgelegt. Richter 1: gpt-6-sol (Hauptlauf); Richter 2: gpt-4.1-2025-04-14, dieselben Antworten, Regeln, Prüffragen und Kernpunkte; manuell: die manuell bewerteten Antworten. Richter 2 und Richter 1: 144 Antworten, Richter 2 und manuell: 72 Antworten, Richter 1 und manuell: 72 Antworten. AC: Gwets AC1 für Ja/Nein-Prüffragen und Kernpunkte, AC2 mit ordinalen Gewichten für die dreistufigen Prüffragen und die Kriterien, wie in der Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter; darunter das 95-\%-Intervall (Perzentil-Bootstrap über die Fragen, 2.000 Wiederholungen, wie dort). PÜ: Positivübereinstimmung auf dem kritischen Ereignis der Prüffrage (ja; nicht voll belegt; Halluzination vorhanden; Kernpunkt fehlt), ohne Ereignis bei beiden nicht definiert (--).}
 \end{table}

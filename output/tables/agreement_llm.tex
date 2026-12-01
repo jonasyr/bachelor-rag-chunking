@@ -1,5 +1,5 @@
 \begin{table}[htbp]
-\caption{Übereinstimmung der Bewertung mit der LLM-Gegenprobe}
+\caption{Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter}
 \label{tab:agreement_llm}
 \begin{tabular}{lrrrr}
 \toprule
@@ -26,5 +26,5 @@ Halluzinationsfreiheit (AC2) & 72 & 0,96 & 0,98 [0,96; 1,00] & 0,66 [−0,02; 1,
 Verständlichkeit (AC2) & 72 & 0,96 & 0,98 [0,95; 1,00] & 0,90 [0,55; 1,00] \\
 \bottomrule
 \end{tabular}
-\source{Eigene Darstellung. Erstbewertung durch Jonas und Bewertung der Prüffragen durch das Modell gpt-6-sol (LLM-Gegenprobe, ohne Kenntnis der Erstbewertung) derselben 72 Antworten (24 Fragen, je C1 bis C3). n: Antworten, bei den Kernpunkten alle Kernpunkt-Markierungen. AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: mit ordinalen Gewichten für „Durch Passagen gestützt“, „Halluzination“ und die Kriterien. α: Krippendorffs Alpha, ordinal. Intervalle: Perzentil-Bootstrap über die Fragen (2000 Wiederholungen, 95 \%-Niveau). Bei α blieben bis zu 729 Stichproben unberücksichtigt, in denen α nicht bestimmbar war.}
+\source{Eigene Darstellung. Manuelle Bewertung und Bewertung der Prüffragen durch das Modell gpt-6-sol (LLM-Bewerter, ohne Kenntnis der manuellen Bewertung) derselben 72 Antworten (24 Fragen, je C1 bis C3). n: Antworten, bei den Kernpunkten alle Kernpunkt-Markierungen. AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: mit ordinalen Gewichten für „Durch Passagen gestützt“, „Halluzination“ und die Kriterien. α: Krippendorffs Alpha, ordinal. Intervalle: Perzentil-Bootstrap über die Fragen (2000 Wiederholungen, 95 \%-Niveau). Bei α blieben bis zu 729 Stichproben unberücksichtigt, in denen α nicht bestimmbar war.}
 \end{table}

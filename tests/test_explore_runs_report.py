@@ -381,13 +381,13 @@ def test_runs_tables_follow_the_title_rules(block, tmp_path):
         assert len(title) <= MAX_TITLE and title.endswith("(explorativ)"), p.name
         assert not set(title) & set("ÄÖÜ"), p.name
         assert f"Eigene Darstellung. {EXPLORATIVE}" in text, p.name
-        assert "ADR 0053" in EXPLORATIVE
+        assert "ADR" not in text, p.name
         assert CODE not in text and "Jonas" not in text and "Autor" not in text, p.name
     judge = (tmp_path / "explore_judge2.tex").read_text(encoding="utf-8")
     strategy = (tmp_path / "explore_judge2_strategy.tex").read_text(encoding="utf-8")
     for text in (judge, strategy):
-        assert "Mensch" in text and "Richter 1" in text and "Richter 2" in text
-    assert "Sprachmodell" in strategy
+        assert "manuell" in text and "Richter 1" in text and "Richter 2" in text
+    assert "LLM" in strategy
 
 
 def test_no_blinded_code_in_the_block(block):

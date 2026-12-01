@@ -183,10 +183,10 @@ def _judge_effect(block: dict) -> str:
             f"[{bound(e['low'])}; {bound(e['high'])}], n = {e['n']})"
         )
     return (
-        "Richtereffekt auf den vom Autor bewerteten Fragen (Differenz laut Sprachmodell minus "
-        f"laut Autor): {'; '.join(parts)}; ein positiver Wert heißt, ein Teil eines Vorsprungs "
-        "von C3 in den Zellen des Sprachmodells kann vom Richter kommen, daher der gemischte "
-        "Satz als Referenz. "
+        "Richtereffekt auf den manuell bewerteten Fragen (Differenz laut LLM minus laut "
+        f"manueller Bewertung): {'; '.join(parts)}; ein positiver Wert heißt, ein Teil "
+        "eines Vorsprungs von C3 in den Zellen des LLM kann vom Richter kommen, daher der "
+        "gemischte Satz als Referenz. "
     )
 
 
@@ -221,10 +221,10 @@ def _classes_table(block: dict) -> str:
         f"{EXPLORATIVE}; {POST_HOC}. Mittlere Differenz des Gesamtwerts (Skala 0 bis "
         f"{RUBRIC_MAX_SCORE}) je Frage, darunter das {level}-%-Bootstrap-Intervall über die "
         f"Fragen ({_int_de(ANALYSIS_BOOTSTRAP_REPS)} Wiederholungen). Hauptzelle: Werte des "
-        f"Sprachmodells ({LLM_RATER_MODEL}) für {block['generators']['luna']} bei k = {TOP_K} "
+        f"LLM ({LLM_RATER_MODEL}) für {block['generators']['luna']} bei k = {TOP_K} "
         f"({_main_cell()}); Gemischt: gemischter Satz des Hauptlaufs, nur als Referenz. "
         f"vorn/hinten: in wie vielen der {cells} Zellen des Stresstests (zwei Generatoren, "
-        "drei k, nur Werte des Sprachmodells) C3 im Mittel vorn bzw. hinten liegt, von den "
+        "drei k, nur Werte des LLM) C3 im Mittel vorn bzw. hinten liegt, von den "
         f"verfügbaren Zellen. Keine p-Werte je Gruppe. {_judge_effect(block)}Globaler Test je "
         "Gliederung und Vergleich (Kruskal-Wallis über die Gruppen, Einheit Frage: Mittel ihrer "
         f"Differenz über die Zellen; p aus {_int_de(EXPLORE_CLASS_PERMUTATIONS)} Permutationen, "
@@ -303,7 +303,7 @@ def _criteria_table(block: dict) -> str:
         "ll" + "r" * (columns - 2),
         f"{EXPLORATIVE}; {POST_HOC}. Je Zelle das Mittel über die Fragen der Gruppe mit Werten "
         f"aller drei Strategien, dann das Mittel über {_cells_used(block)}; nur Werte des "
-        f"Sprachmodells ({LLM_RATER_MODEL}), Kriterien 0 bis {RUBRIC_MAX_SCORE}: {legend}; "
+        f"LLM ({LLM_RATER_MODEL}), Kriterien 0 bis {RUBRIC_MAX_SCORE}: {legend}; "
         "Gesamtwert: Mittel der fünf Kriterien.",
     )
 
@@ -358,7 +358,7 @@ def _router_table(block: dict) -> str:
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}; {POST_HOC}. Mittlerer Gesamtwert je Zelle des Stresstests (nur Werte "
-        f"des Sprachmodells, {LLM_RATER_MODEL}) und im gemischten Satz. Router: für jede Frage "
+        f"des LLM, {LLM_RATER_MODEL}) und im gemischten Satz. Router: für jede Frage "
         "die Strategie, die bei den anderen Fragen desselben Fragetyps (bzw. derselben "
         "Konstruktionsklasse) im Mittel am besten war (Leave-one-question-out; Gleichstand: "
         "C1 vor C2 vor C3). Der Fragetyp ist hier aus dem Katalog bekannt; ein echter Router "

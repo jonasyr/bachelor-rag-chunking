@@ -3,7 +3,8 @@
 Formats the ``robustness`` block of `explore_robust.build_robustness`; computes nothing new.
 Tables follow `report_tables.latex_table` and the exploratory tables of `explore_report` (German
 numbers, "explorativ" in title and source line, a dash for every missing value). The raters are
-"Mensch" and "Sprachmodell", as in ``agreement_llm.tex``; no table names a person or a code.
+"manuell" (the manual rating) and "LLM", as in ``agreement_llm.tex``; no table names a person
+or a code.
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ ROBUST_TABLE_NAMES = [
 ]  # fmt: skip
 SIGN_LABELS = {"-": MINUS, "0": "0", "+": "+"}
 POINTS_LABEL = "Kernpunkte (gepoolt)"
-# short heads of explore_judge_checks.tex (the long forms overflow 17 cm), spelt out in its source
-RATER_SHORT = {"Mensch": "M", "Sprachmodell": "SM"}
+# heads of explore_judge_checks.tex that fit 17 cm (the older "Sprachmodell" forms overflowed)
+RATER_SHORT = {"manuell": "manuell", "LLM": "LLM"}
 AGREEMENT_SHORT = "PÜ"
 MIXED_LABEL = "Hauptlauf, gemischter Satz"
 
@@ -89,7 +90,7 @@ def _h2_table(block: dict) -> str:
         "gegenläufig. ρ: Spearmans Korrelation der beiden Differenzen, rein beschreibend, ohne p "
         "(die drei Paare einer Frage sind abhängig), nicht definiert bei konstanter Differenz. "
         "Ohne Paar mit unterschiedlichem Recall keine Anteile. Hauptlauf: gemischter Satz; "
-        "Stresstest: nur Werte des Sprachmodells je Generator.",
+        "Stresstest: nur Werte des LLM je Generator.",
     )
 
 
@@ -122,23 +123,23 @@ def _judge_checks_table(block: dict) -> str:
             None if j is None else j["points"],
         )
     )
-    m, sm = RATER_SHORT["Mensch"], RATER_SHORT["Sprachmodell"]
+    m, sm = RATER_SHORT["manuell"], RATER_SHORT["LLM"]
     answers = DASH if j is None else str(j["n_answers"])
     return latex_table(
         "explore_judge_checks",
-        "Prüffragen: Mensch und Sprachmodell (explorativ)",
+        "Prüffragen: manuelle Bewertung und LLM (explorativ)",
         ["Prüffrage", "Ereignis", "beide", f"nur {m}", f"nur {sm}", "keiner", AGREEMENT_SHORT,
          "n"],
         rows,
         "ll" + "r" * (JUDGE_CHECK_COLUMNS - 2),
-        f"{EXPLORATIVE}. Auf den {answers} Antworten, die Mensch und Sprachmodell bewertet "
-        "haben: Vierfeldertafel je Prüffrage auf ihrem Ereignis. Ja/Nein-Prüffragen: ja; die "
-        "dreistufigen Prüffragen dichotomisiert auf das kritische Ereignis, "
+        f"{EXPLORATIVE}. Auf den {answers} Antworten, die manuell und vom LLM "
+        "bewertet wurden: Vierfeldertafel je Prüffrage auf ihrem Ereignis. Ja/Nein-Prüffragen: "
+        "ja; die dreistufigen Prüffragen dichotomisiert auf das kritische Ereignis, "
         f"{CHECK_LABELS['grounded']} nicht „{NOT_EVENT['grounded']}“ (nicht voll belegt), "
         f"{CHECK_LABELS['hallucination']} nicht „{NOT_EVENT['hallucination']}“ (vorhanden); "
         "Kernpunkte über alle Punkte gepoolt, Ereignis „fehlt“ (n: Zahl der Punkte). "
-        f"{m}: Mensch, {sm}: Sprachmodell. {AGREEMENT_SHORT}: Positivübereinstimmung, 2 · beide "
-        "/ (Ereignisse laut Mensch + Ereignisse laut Sprachmodell); ohne Ereignis bei beiden "
+        f"{AGREEMENT_SHORT}: Positivübereinstimmung, 2 · beide "
+        "/ (Ereignisse laut manueller Bewertung + Ereignisse laut LLM); ohne Ereignis bei beiden "
         f"nicht definiert ({DASH}).",
     )  # fmt: skip
 
@@ -155,7 +156,7 @@ def _ci_row(label: str, ci: dict | None) -> list[str]:
 def _judge_strategy_table(block: dict) -> str:
     j = block["judge_strategy"]
     level = _level(block)
-    rows: list = [report_tables._group("Je Strategie: Sprachmodell minus Mensch", 4, True)]
+    rows: list = [report_tables._group("Je Strategie: LLM minus manuell", 4, True)]
     rows += [_ci_row(s, None if j is None else j["strategies"][s]) for s in STRATEGY_IDS]
     rows.append(report_tables._group("Je Paar: Differenz der Strategiedifferenzen", 4, False))
     rows += [
@@ -167,12 +168,13 @@ def _judge_strategy_table(block: dict) -> str:
         ["Strategie/Paar", "Differenz", f"{level}-%-KI", "n"],
         rows,
         "lrrr",
-        f"{EXPLORATIVE}. Auf den Fragen, die Mensch und Sprachmodell bewertet haben (n). Je "
-        f"Strategie: mittlerer Gesamtwert (Skala 0 bis {RUBRIC_MAX_SCORE}) laut Sprachmodell "
-        "minus laut Mensch. Je Paar: Differenz erste minus zweite Strategie laut Sprachmodell "
-        "minus dieselbe Differenz laut Mensch; ein positiver Wert heißt, das Sprachmodell "
-        f"bewertet die erste Strategie günstiger als der Mensch. {level}-%-Bootstrap-Intervall "
-        f"über die Fragen ({_int_de(ANALYSIS_BOOTSTRAP_REPS)} Wiederholungen).",
+        f"{EXPLORATIVE}. Auf den Fragen, die manuell und vom LLM bewertet wurden (n). Je "
+        f"Strategie: mittlerer Gesamtwert (Skala 0 bis {RUBRIC_MAX_SCORE}) laut LLM "
+        "minus laut manueller Bewertung. Je Paar: Differenz erste minus zweite Strategie laut LLM "
+        "minus dieselbe Differenz laut manueller Bewertung; ein positiver Wert heißt, das LLM "
+        "bewertet die erste Strategie günstiger als die manuelle Bewertung. "
+        f"{level}-%-Bootstrap-Intervall über die Fragen "
+        f"({_int_de(ANALYSIS_BOOTSTRAP_REPS)} Wiederholungen).",
     )
 
 
@@ -217,8 +219,8 @@ def _finer_table(block: dict) -> str:
         "Ablehnung zählt 0; Ablehnungen: Anteil der Antworten mit Ablehnung; n: Zahl der "
         "Antworten. Je Paar der exakte zweiseitige Vorzeichentest (Binomialtest) des "
         "Gesamtwerts über die Fragen mit ungleichem Wert (n), Gleichstände bleiben draußen; p "
-        "unkorrigiert. Gemischter Satz: Prüfzeilen hinter scores.csv; Nur Sprachmodell: Werte "
-        "des Sprachmodells für alle Antworten.",
+        "unkorrigiert. Gemischter Satz: Prüfzeilen hinter den Werten der Hauptauswertung; Nur LLM: "
+        "Werte des LLM für alle Antworten.",
     )  # fmt: skip
 
 

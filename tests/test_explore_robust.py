@@ -409,7 +409,7 @@ def test_robust_tables_written_with_title_rules(robust_block, tmp_path):
             assert code not in text, p.name
     assert titles == [
         "Retrieval und Antwort innerhalb der Fragen (explorativ)",
-        "Prüffragen: Mensch und Sprachmodell (explorativ)",
+        "Prüffragen: manuelle Bewertung und LLM (explorativ)",
         "Bewerter und Strategie (explorativ)",
         "Kernpunkte, Ablehnungen und Vorzeichentest (explorativ)",
     ]
@@ -420,7 +420,7 @@ def test_robust_tables_state_their_rules(robust_block, tmp_path):
     h2 = _source((tmp_path / "explore_h2_within.tex").read_text(encoding="utf-8"))
     assert "Nenner" in h2 and "ohne p" in h2
     checks = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
-    assert "Mensch" in checks and "Sprachmodell" in checks
+    assert "manuell" in checks and "LLM" in checks
     assert "dichotomisiert" in _source(checks) and "Positivübereinstimmung" in _source(checks)
     finer_text = _source((tmp_path / "explore_finer.tex").read_text(encoding="utf-8"))
     assert "Ablehnung" in finer_text and "Vorzeichentest" in finer_text
@@ -435,7 +435,7 @@ def test_robust_tables_show_the_numbers(robust_block, tmp_path):
     c3 = robust_block["judge_strategy"]["strategies"]["C3"]
     assert fmt_de(c3["mean_diff"], REPORT_DECIMALS) in strategy
     finer_tex = (tmp_path / "explore_finer.tex").read_text(encoding="utf-8")
-    assert "Gemischter Satz" in finer_tex and "Nur Sprachmodell" in finer_tex
+    assert "Gemischter Satz" in finer_tex and "Nur LLM" in finer_tex
 
 
 def test_robust_tables_byte_identical_on_rerun(robust_block, tmp_path):
@@ -461,15 +461,15 @@ def test_robust_tables_missing_parts_print_dashes(tmp_path):
     strategy = (tmp_path / "explore_judge_strategy.tex").read_text(encoding="utf-8")
     assert sum(r.count(DASH) == 3 for r in strategy.splitlines()) == len(STRATEGY_IDS) + 3
     finer_tex = (tmp_path / "explore_finer.tex").read_text(encoding="utf-8")
-    llm_part = finer_tex.split("Nur Sprachmodell")[1]
+    llm_part = finer_tex.split("Nur LLM")[1]
     assert llm_part.count(DASH) >= 6 and "Gemischter Satz" in finer_tex
 
 
 # ---------------------------------------------------------------- review fixes (width, wording)
 
 # headers of explore_judge_checks.tex that fit the 17 cm text width of iupaper.cls (compiled with
-# lualatex: no overfull hbox); the long forms ran 49 pt into the margin
-JUDGE_CHECK_HEADER = r"Prüffrage & Ereignis & beide & nur M & nur SM & keiner & PÜ & n \\"
+# lualatex: no overfull hbox); the earlier long forms with "Sprachmodell" ran 49 pt into the margin
+JUDGE_CHECK_HEADER = r"Prüffrage & Ereignis & beide & nur manuell & nur LLM & keiner & PÜ & n \\"
 
 
 def test_judge_check_table_uses_the_short_headers(robust_block, tmp_path):
@@ -477,7 +477,7 @@ def test_judge_check_table_uses_the_short_headers(robust_block, tmp_path):
     text = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
     assert JUDGE_CHECK_HEADER in text.splitlines()
     source = _source(text)
-    for short in ("M: Mensch", "SM: Sprachmodell", "PÜ: Positivübereinstimmung"):
+    for short in ("PÜ: Positivübereinstimmung", "laut manueller Bewertung"):
         assert short in source
 
 

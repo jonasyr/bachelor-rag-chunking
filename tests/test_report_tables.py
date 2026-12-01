@@ -567,7 +567,7 @@ def test_agreement_llm_table_written(tmp_path, monkeypatch):
     write_tables(results, tmp_path)
     text = (tmp_path / "agreement_llm.tex").read_text(encoding="utf-8")
     assert r"\label{tab:agreement_llm}" in text
-    assert "Übereinstimmung der Bewertung mit der LLM-Gegenprobe" in text
+    assert "Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter" in text
     assert "judge-x" in text and f"{llm['answers']} Antworten" in text
     assert not (tmp_path / "agreement_intra.tex").exists()
 
@@ -716,8 +716,8 @@ def test_write_hybrid_sensitivity_table(tmp_path):
     assert "hybrid_sensitivity.tex" in paths
     text = (tmp_path / "h" / "hybrid_sensitivity.tex").read_text(encoding="utf-8")
     assert r"\label{tab:hybrid_sensitivity}" in text
-    assert "Sensitivitätsanalyse der hybriden Bewertung (ADR 0051)" in text
-    for label in ("gemischt", "nur menschlich bewertete Fragen", "nur Sprachmodell"):
+    assert r"\caption{Sensitivitätsanalyse der hybriden Bewertung}" in text
+    for label in ("gemischt", "nur manuell bewertete Fragen", "nur LLM"):
         assert label in text
     assert "beschreibend" in text and r"\hline" not in text
     assert fmt_de(results["hybrid"]["sensitivity"]["llm"]["means"]["C2"]["total_score"], 2) in text
@@ -760,9 +760,9 @@ def test_hybrid_table_shows_holm_adjusted_p(tmp_path):
     assert "p (Friedman; gemischt: Holm)" in text
     rows = {line.split(" & ")[0]: line.split(" & ") for line in text.splitlines() if " & " in line}
     assert rows["gemischt"][4] == fmt_de(0.06, 3)
-    assert rows["nur menschlich bewertete Fragen"][4] == fmt_de(0.21, 3)
-    assert rows["nur Sprachmodell"][4] == fmt_de(0.41, 3)
-    assert "gemischt: p nach Holm wie in Tabelle tests" in text
+    assert rows["nur manuell bewertete Fragen"][4] == fmt_de(0.21, 3)
+    assert rows["nur LLM"][4] == fmt_de(0.41, 3)
+    assert "gemischt: p nach Holm wie in der Tabelle der Tests und Effektstärken" in text
 
 
 def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
@@ -771,7 +771,7 @@ def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
     write_tables(build_results(hybrid_data(), 0.05), tmp_path)
     text = (tmp_path / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" not in text
-    assert "nur vom Sprachmodell" in text and "control" in text
+    assert "nur vom LLM" in text and "Kontrolle K0" in text
     write_tables(build_results(make_data(), 0.05), tmp_path / "plain")
     plain = (tmp_path / "plain" / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" in plain
