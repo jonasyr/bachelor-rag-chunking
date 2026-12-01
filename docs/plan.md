@@ -56,17 +56,14 @@ Der ursprüngliche Phasenplan (Juni 2026, Abgabe 15.12.) steht in der Git-Histor
 
 Offene Arbeit nach Priorität; erledigte Punkte wandern in den [Verlauf](#verlauf).
 
-1. **LLM-Gegenprobe der Relevanz.** Wer: Claude baut, Jonas gibt den bezahlten Lauf frei. Frist: nach den Klausuren
-   (ab 05.12.). Fertig, wenn Übereinstimmung und Sensitivität von R@5 und MRR berichtet sind
-   ([ADR 0046, Nachtrag 01.12.2026](adr/0046-zweitbewertung.md#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe)).
-2. **Lizenzen der Korpusproben.** Wer: Claude prüft, Jonas entscheidet. Frist: vor der DOI-Veröffentlichung. Fertig,
+1. **Lizenzen der Korpusproben.** Wer: Claude prüft, Jonas entscheidet. Frist: vor der DOI-Veröffentlichung. Fertig,
    wenn jedes Zitat aus `data/corpus_probe/` eine Lizenz hat, die die Weitergabe erlaubt, oder entfernt ist
    (Lizenzspalte in der [Korpusauswahl](reference/corpus-selection.md)).
-3. **Ergebnisse-Seite in der App.** Wer: Claude. Frist: nach dem Hauptlauf, nur falls Zeit bleibt. Fertig, wenn eine
+2. **Ergebnisse-Seite in der App.** Wer: Claude. Frist: nach dem Hauptlauf, nur falls Zeit bleibt. Fertig, wenn eine
    eigene Spezifikation (Brainstorming) vorliegt und umgesetzt ist; ersetzt das frühere Demo-Dashboard. Die Auswertung
    für die Arbeit bleibt `src/analyse.py`.
-4. **Thesis-Aufgaben** (Anhang B verweisen usw.): PaperLab `docs/HANDOFF.md`.
-5. **Beispiele im Fragenkatalog.** Wer: Jonas. Frist: ursprünglich nach Block 1, verstrichen; neue Frist offen (Jonas).
+3. **Thesis-Aufgaben** (Anhang B verweisen usw.): PaperLab `docs/HANDOFF.md`.
+4. **Beispiele im Fragenkatalog.** Wer: Jonas. Frist: ursprünglich nach Block 1, verstrichen; neue Frist offen (Jonas).
    Fertig, wenn die Tabelle der Fragetypen in [Fragenkatalog](reference/question-catalogue.md) je Typ eine echte
    e2e-Frage statt des Platzhalters zeigt; der Katalog ist seit dem 16.11. eingefroren, die Beispiele lassen sich aus
    `questions.csv` übernehmen.
