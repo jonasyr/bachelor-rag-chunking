@@ -1,7 +1,7 @@
 # Evaluation
 
 Metrics, rubric, rule-based scoring, K0, RAGAS, second rater, statistics: `docs/reference/evaluation.md`
-(ADR 0007, 0008, 0012, 0013, 0035–0037, 0041, 0044, 0046, 0047, 0051–0054). Procedure and order: `docs/how-to/run-the-experiment.md`.
+(ADR 0007, 0008, 0012, 0013, 0035–0037, 0041, 0044, 0046, 0047, 0051–0055). Procedure and order: `docs/how-to/run-the-experiment.md`.
 - Relevance annotation is blind (before any retrieval); later additions count only as a sensitivity analysis (ADR 0027).
 - The scoring page never opens `scoring_key.csv` (`tests/test_scoring_page.py`); key-point text is Jonas's only; the
   check wording lives in `config.RUBRIC_*` (the form and the LLM cross-check read it): `evaluation.md#regelbasierte-bewertung`.

@@ -12,7 +12,8 @@ Präzisiert am 22.10.2026: [Maß für die geordneten Prüffragen](#nachtrag-2210
 Übereinstimmungsrechnung umgesetzt am 22.10.2026 (PR #40, `src/second_rater.py`, `src/agreement.py`); die Konsequenz
 „noch umzusetzen“ ist erledigt. Am 17.11.2026 [Ersatzverfahren ausgelöst](#nachtrag-17112026-ersatzverfahren-ausgelöst)
 (Jonas). Ersatzverfahren geändert durch [ADR 0051](0051-hybride-bewertung.md) (keine Wiederholung; die Werte der Arbeit sind hybrid). Am 01.12.2026
-[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas).
+[Zweitannotation der Relevanz entschieden](#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe) (Jonas);
+dieser Nachtrag ersetzt durch [ADR 0055](0055-keine-zweitannotation-der-relevanz.md) (keine Zweitannotation).
 
 ## Kontext
 
