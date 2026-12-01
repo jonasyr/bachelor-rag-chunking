@@ -623,8 +623,8 @@ def _answers_table(results: dict) -> str:
         )
     else:  # ADR 0051: C1-C3 mixed, K0 only by the LLM; the like-for-like comparison is control_k0
         note = (
-            "Mittelwerte der Bewertung von 0 bis 2. C1 bis C3: hybride Bewertung (menschlich "
-            "bewertete Fragen und Sprachmodell). K0 ohne Retrieval wird nur vom Sprachmodell und "
+            "Mittelwerte der Bewertung von 0 bis 2. C1 bis C3: hybride Bewertung (manuell "
+            "bewertete Fragen und LLM). K0 ohne Retrieval wird nur vom LLM und "
             "ohne Quellenbezug bewertet und ist hier nicht mit C1 bis C3 vergleichbar; den "
             "Vergleich auf gleicher Grundlage zeigt Tabelle control_k0."
         )
@@ -745,7 +745,7 @@ def _k0_table(results: dict) -> str:
         "deskriptiv, ohne p-Werte."
     )
     if results.get("hybrid") is not None:
-        note += " C1 bis C3 und K0 beide mit den Werten des Sprachmodells (ADR 0051)."
+        note += " C1 bis C3 und K0 beide mit den Werten des LLM."
     header = ["Maß", *(f"{s} {MINUS} K0" for s in strategies)]
     return latex_table(
         "control_k0", "Antwortqualität im Vergleich mit der Kontrolle K0", header, rows,
@@ -763,8 +763,8 @@ def _hybrid_table(results: dict) -> str:
         *(
             (label, b["means"], b["test"], b["n_questions"])
             for label, b in (
-                ("nur menschlich bewertete Fragen", hyb["sensitivity"]["human"]),
-                ("nur Sprachmodell", hyb["sensitivity"]["llm"]),
+                ("nur manuell bewertete Fragen", hyb["sensitivity"]["human"]),
+                ("nur LLM", hyb["sensitivity"]["llm"]),
             )
         ),
     ]
@@ -775,13 +775,13 @@ def _hybrid_table(results: dict) -> str:
     ]  # fmt: skip
     note = (
         "Mittlerer Gesamtwert der Antwort je Strategie; gemischt: Hauptauswertung "
-        f"({hyb['n_human_questions']} Fragen menschlich, {hyb['n_llm_questions']} vom "
-        "Sprachmodell bewertet), nur Sprachmodell: alle Fragen mit dessen Werten. "
+        f"({hyb['n_human_questions']} Fragen manuell, "
+        f"{hyb['n_llm_questions']} vom LLM bewertet), nur LLM: alle Fragen mit dessen Werten. "
         "gemischt: p nach Holm wie in Tabelle tests; die Sensitivitätsanalysen sind beschreibend, "
         "je eine eigene Familie."
     )
     return latex_table(
-        "hybrid_sensitivity", "Sensitivitätsanalyse der hybriden Bewertung (ADR 0051)", header,
+        "hybrid_sensitivity", "Sensitivitätsanalyse der hybriden Bewertung", header,
         rows, "l" + "r" * (len(STRATEGY_IDS) + 2), note,
     )  # fmt: skip
 
@@ -1049,10 +1049,10 @@ def write_tables(results: dict, out_dir: Path) -> list[Path]:
         "agreement_llm.tex": lambda: _agreement_table(
             results,
             "agreement_llm",
-            "Übereinstimmung der Bewertung mit der LLM-Gegenprobe",
-            "Erstbewertung durch Jonas und Bewertung der Prüffragen durch das Modell "
-            f"{(results['agreement_llm'] or {}).get('model')} (LLM-Gegenprobe, ohne Kenntnis der "
-            "Erstbewertung) derselben",
+            "Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter",
+            "Manuelle Bewertung und Bewertung der Prüffragen durch das Modell "
+            f"{(results['agreement_llm'] or {}).get('model')} (LLM-Bewerter, ohne Kenntnis der "
+            "manuellen Bewertung) derselben",
         ),
         "differences.tex": lambda: _differences_table(results),
         "hybrid_sensitivity.tex": lambda: _hybrid_table(results),

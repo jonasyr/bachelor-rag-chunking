@@ -20,8 +20,8 @@ writer only formats it; a run that is missing (not finished, dropped by the pref
 - E (smaller embedding): recall, hit and MRR over `EXPLORE_KS` and recall per token budget
   with `text-embedding-3-small`, Friedman per k with Holm, beside the large model's means.
 
-Every interval is the exploratory one (`EXPLORE_TOST_LEVEL`, 90 %). Tables say "Mensch",
-"Sprachmodell", "Richter 1" and "Richter 2"; no table names a person or a blinded code.
+Every interval is the exploratory one (`EXPLORE_TOST_LEVEL`, 90 %). Tables say "manuell",
+"LLM", "Richter 1" and "Richter 2"; no table names a person or a blinded code.
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ from scoring_rules import CHECKS
 from stats import cluster_bootstrap_ci, friedman, gwet_ac, mean_diff_ci, ordinal_weights
 
 (K0,) = CONTROL_ANSWER_STRATEGIES  # "K0"
-EXPLORATIVE = "Explorativ, nicht vorregistriert (ADR 0053)"  # the runs' decision record
+EXPLORATIVE = "Explorativ, nicht vorab festgelegt"  # the runs' decision record
 (K1,) = CONTROL_STRATEGIES  # "K1"
 EMBED_STRATEGIES = [*STRATEGY_IDS, K1]
 C3TOK = "C3tok"  # the block's key of C3 token-matched (never a strategy ID of a data file)
@@ -135,11 +135,11 @@ COMPARISON_LABELS = {  # the source of the noise each comparison measures
     ("repeat-gen", ROBUST_MAIN_RUN): "Generierung und Richter",
     ("repeat-gen", "repeat-rate"): "Nur Generierung",
 }
-RATERS = {"human": "Mensch", "judge1": "Richter 1", "judge2": "Richter 2"}
+RATERS = {"human": "manuell", "judge1": "Richter 1", "judge2": "Richter 2"}
 AGREEMENTS = {  # (first, second) of agreement.pair: the second is the one compared
     "judge2_judge1": ("Richter 2", "Richter 1"),
-    "judge2_human": ("Richter 2", "Mensch"),
-    "judge1_human": ("Richter 1", "Mensch"),
+    "judge2_human": ("Richter 2", "manuell"),
+    "judge1_human": ("Richter 1", "manuell"),
 }
 DIMENSION_LABELS = {"type": "Typ", "difficulty": "Klasse"}
 MISSING_RUN_NOTE = "fehlt oder ist nicht abgeschlossen, Werte leer"
@@ -559,7 +559,7 @@ def _noise_table(block: dict) -> str:
         ["Paar/Strategie", "Änderung", f"{level}-%-KI", "Bezug", "n"],
         rows,
         "l" + "r" * (NOISE_COLUMNS - 1),
-        f"{EXPLORATIVE}. Nur Werte des Sprachmodells ({block['judge']}), Skala 0 bis "
+        f"{EXPLORATIVE}. Nur Werte des LLM ({block['judge']}), Skala 0 bis "
         f"{RUBRIC_MAX_SCORE}. Je Strategiepaar: Änderung der gepaarten Differenz zwischen den "
         "beiden Läufen, (erste minus zweite Strategie im ersten Lauf) minus (dieselbe Differenz "
         f"im zweiten Lauf), mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} "
@@ -653,16 +653,17 @@ def _c3tok_table(block: dict) -> str:
         ["Kriterium", *(C3TOK_HEAD_LABELS[s] for s in C3TOK_HEADS)],
         rows,
         "l" + "r" * (C3TOK_COLUMNS - 1),
-        f"{EXPLORATIVE}. Nur Werte des Sprachmodells ({block['judge']}), Mittel über die n Fragen "
+        f"{EXPLORATIVE}. Nur Werte des LLM ({block['judge']}), Mittel über die n Fragen "
         f"mit Werten aller Spalten (Skala 0 bis {RUBRIC_MAX_SCORE}). "
         f"{C3TOK_HEAD_LABELS[C3TOK]}: je Frage so viele C3-Chunks aus der vollständigen "
         f"Rangliste, dass ihre Tokens den Top-{TOP_K} von {C3TOK_REFERENCE} am nächsten kommen "
         "(bei Gleichstand weniger Chunks), neu erzeugt und bewertet; C1, C2 und "
         f"{C3TOK_HEAD_LABELS[C3TOK_STRATEGY]}: dieselbe Zelle bei k = {TOP_K} (Hauptlauf "
         "beziehungsweise Stresstest). Kontext-Tokens: Mittel der Tokens im Kontext, "
-        f"{C3TOK_HEAD_LABELS[C3TOK]} aus c3tok_context.csv (Kontrolle des Abgleichs). Differenz "
-        f"mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} Wiederholungen). Je "
-        "Fragegruppe (Typ und Konstruktionsklasse, n Fragen): mittlere Differenz bei k = "
+        f"{C3TOK_HEAD_LABELS[C3TOK]} aus dem protokollierten Kontext (Kontrolle des Abgleichs). "
+        f"Differenz mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} "
+        "Wiederholungen). Je Fragegruppe (Typ und Konstruktionsklasse, n Fragen): mittlere "
+        "Differenz bei k = "
         f"{TOP_K} und tokengleich, ohne Intervall und ohne p (wie die Klassenanalyse). "
         f"{DASH}: Lauf oder Wert fehlt.",
     )
@@ -743,10 +744,10 @@ def _judge2_table(block: dict) -> str:
         rows,
         "l" + "r" * (JUDGE2_COLUMNS - 1),
         f"{EXPLORATIVE}. Richter 1: {LLM_RATER_MODEL} (Hauptlauf); Richter 2: {model}, dieselben "
-        "Antworten, Regeln, Prüffragen und Kernpunkte; Mensch: die von ihm bewerteten Antworten. "
+        "Antworten, Regeln, Prüffragen und Kernpunkte; manuell: die manuell bewerteten Antworten. "
         f"{counts}. AC: Gwets AC1 für Ja/Nein-Prüffragen und Kernpunkte, AC2 mit "
         "ordinalen Gewichten für die dreistufigen Prüffragen und die Kriterien, wie in der "
-        "Übereinstimmung von Mensch und Sprachmodell; darunter das "
+        "Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter; darunter das "
         f"{fmt_de(100 * AGREEMENT_CI_LEVEL, EXPLORE_LEVEL_DECIMALS)}-%-Intervall (Perzentil-"
         f"Bootstrap über die Fragen, {_int_de(AGREEMENT_BOOTSTRAP_REPS)} Wiederholungen, wie "
         f"dort). {AGREEMENT_SHORT}: Positivübereinstimmung auf dem kritischen "
@@ -774,7 +775,7 @@ def _judge2_strategy_table(block: dict) -> str:
              *(DASH if v is None else _with_ci(v["pairs"][pair_key(a, b)]) for v in view.values())]
         )  # fmt: skip
     rows.append(
-        report_tables._group("Richter minus Mensch je Paar (Fragen des Menschen)",
+        report_tables._group("Richter minus manuell je Paar (manuell bewertete Fragen)",
                              STRATEGY_COLUMNS, False)
     )  # fmt: skip
     for a, b in PAIRS:
@@ -815,13 +816,14 @@ def _judge2_strategy_table(block: dict) -> str:
         ["Zeile", *RATERS.values()],
         rows,
         "l" + "r" * (STRATEGY_COLUMNS - 1),
-        f"{EXPLORATIVE}. Mensch: Gesamtwerte der von ihm bewerteten Fragen; Richter 1: "
-        f"Sprachmodell {LLM_RATER_MODEL} (Hauptlauf); Richter 2: Sprachmodell {model} auf "
+        f"{EXPLORATIVE}. manuell: Gesamtwerte der manuell bewerteten Fragen; "
+        f"Richter 1: LLM {LLM_RATER_MODEL} (Hauptlauf); Richter 2: LLM {model} auf "
         f"denselben Antworten (Skala 0 bis {RUBRIC_MAX_SCORE}). Differenz: erste minus zweite "
         f"Strategie mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} "
-        "Wiederholungen). Richter minus Mensch: Strategiedifferenz laut Richter minus dieselbe "
-        "laut Mensch auf den Fragen des Menschen; positiv heißt, der Richter bewertet die erste "
-        "Strategie günstiger. RAG minus K0: Gesamtwert über die vier Kriterien, die K0 (Antwort "
+        "Wiederholungen). Richter minus manuell: Strategiedifferenz laut Richter minus dieselbe "
+        "laut manueller Bewertung auf den manuell bewerteten Fragen; positiv heißt, der Richter "
+        "bewertet die erste Strategie günstiger. RAG minus K0: Gesamtwert über die vier "
+        "Kriterien, die K0 (Antwort "
         "ohne Retrieval) und C1 bis C3 teilen. Je Fragegruppe (n Fragen): mittlere Differenz, "
         f"ohne Intervall und ohne p (wie die Klassenanalyse). {DASH}: Wert fehlt.",
     )

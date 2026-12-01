@@ -245,7 +245,7 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "574d9bde259091b64d60cc24cb5a528a13e70ccff370b4e8c7ee1e311312fdc5"
         ),
         "tables/agreement_llm.tex": (
-            "bf67d1f40f4dbe9a8db17d6abd2aadd2611f79be0aaf482d47e6bb6f51564816"
+            "734ba7362d29282ca1c4e23cf330a0205da08ec829179c3bc456c064cc26a996"
         ),
         "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
         "tables/breakdown.tex": (
@@ -277,14 +277,14 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "caad6c4d37b7b1b3f110c6b4fabdadb371ab7c68c91dc9cebb0b5d992d725185"
         ),
         "tables/agreement_llm.tex": (
-            "5231790b48f55184bfdbc538ec43765cbacaf61d64c3324d155f69762fd4ba0e"
+            "2475211688d7c2b007680bb653764a9dcc4c4fb49b5feb094556ffdeacc2bd37"
         ),
-        "tables/answers.tex": ("fe75f692d533ac939837cd7a3d14b2cff7c72f25318f60873e7f295f2ed3dd4d"),
+        "tables/answers.tex": ("e8b4efc92db0459f0cc62aa3c89432bb2e45661220f53037036b849f58851fbf"),
         "tables/breakdown.tex": (
             "dc6ed392ff999f59b0b9430bc722dcf739b8f993cb2d6b14c64c47587ac45293"
         ),
         "tables/control_k0.tex": (
-            "643e261e317195652ade8512384f8beea4fccfec474cb7ea76a4f156996acc96"
+            "3403dacfc39a643ac9e65458d9534f01c9b5b12c5ebc023effcdfa83f03d655b"
         ),
         "tables/correlation.tex": (
             "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
@@ -293,7 +293,7 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
         ),
         "tables/hybrid_sensitivity.tex": (
-            "e2702e99a41373ef225522fb414af13390bcc9db013e5f981546e47792dad4bb"
+            "bcc5abebfadb2d312476ae62e7f192f0102af537c953a348be53974cf55403cb"
         ),
         "tables/retrieval.tex": (
             "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"

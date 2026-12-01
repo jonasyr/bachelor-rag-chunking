@@ -747,7 +747,7 @@ def _classes_source(block: dict, folder: Path) -> str:
 
 def test_classes_source_line_shows_the_computed_judge_effect(class_block, tmp_path):
     source = _classes_source(class_block, tmp_path)
-    assert "vom Autor bewerteten Fragen" in source
+    assert "manuell bewerteten Fragen" in source
     assert source.count("+0,200 Punkte") == 2 and "[0,200; 0,200]" in source
     assert f"n = {len(HUMAN_QIDS)}" in source
     assert "Bootstrap-Intervall" in source and "KI" not in source
@@ -759,7 +759,7 @@ def test_missing_human_set_drops_the_judge_effect(tmp_path):
     block = build_classes(inputs)
     assert block["judge_effect"] is None
     assert any(n.startswith("Richter-Abgleich") for n in block["notes"])
-    assert "vom Autor bewerteten Fragen" not in _classes_source(block, tmp_path / "tables")
+    assert "manuell bewerteten Fragen" not in _classes_source(block, tmp_path / "tables")
 
 
 def test_mechanism_answer_panel_is_the_total_at_each_k(class_block):

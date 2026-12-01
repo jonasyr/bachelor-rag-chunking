@@ -156,12 +156,12 @@ FIGURE_NAMES = [
 ]  # fmt: skip
 # score sets of the answers: the mixed set of the main analysis and the LLM-only cross-check
 SCORE_SETS = {
-    "hybrid": "Gemischter Satz (scores.csv)",
-    "llm": "Nur Sprachmodell (llm_rater/scores.csv)",
+    "hybrid": "Gemischter Satz",
+    "llm": "Nur LLM",
 }
-SCORE_SET_SHORT = {"hybrid": "Gemischter Satz", "llm": "Nur Sprachmodell"}
+SCORE_SET_SHORT = {"hybrid": "Gemischter Satz", "llm": "Nur LLM"}
 METRIC_LABELS = {"recall": "Recall@k", "hit": "Hit@k", "reciprocal_rank": "MRR@k", "ndcg": "nDCG@k"}
-EXPLORATIVE = "Explorativ, nicht vorregistriert (ADR 0052)"
+EXPLORATIVE = "Explorativ, nicht vorab festgelegt"
 P_VALUES = "unkorrigiert; Holm je Familie in p_holm"  # every exploratory p-value
 BUDGET_RULE_LABELS = {"whole": "Nur ganze Chunks", "truncate": "Letzter Chunk gekürzt"}
 
@@ -1151,7 +1151,18 @@ def _k5_source(block: dict) -> str:
     if pre.get("rerate_main_k5"):
         return (f"k = {TOP_K} bei {model}: Antworten des Hauptlaufs, vom heutigen Richter neu "
                 "bewertet (main-k5)")  # fmt: skip
-    return f"k = {TOP_K} bei {model}: Antworten und Werte des Hauptlaufs (llm_rater/scores.csv)"
+    return f"k = {TOP_K} bei {model}: Antworten und Werte des Hauptlaufs"
+
+
+def _k0_source(block: dict) -> str:
+    """Where the K0 values of the answer model come from (the precedence of `_k5_source` and
+    `explore_sets.k0_cell_scores_file`), in words instead of a file path."""
+    pre = block["preflight"]
+    if pre.get("luna_changed"):
+        return f"neu erzeugt und bewertet (luna-k{TOP_K})"
+    if pre.get("rerate_main_k5"):
+        return "Antworten des Hauptlaufs, vom heutigen Richter neu bewertet (main-k5)"
+    return "Antworten und Werte des Hauptlaufs"
 
 
 def _two_level(groups: list[tuple[str, int]], columns: list[str]) -> str:
@@ -1207,7 +1218,7 @@ def _stress_answers_table(block: dict) -> str:
         header,
         rows,
         "l" + "r" * (columns - 1),
-        f"{EXPLORATIVE}. Nur Werte des Sprachmodells ({block['rater']}), in jeder Zelle dasselbe "
+        f"{EXPLORATIVE}. Nur Werte des LLM ({block['rater']}), in jeder Zelle dasselbe "
         f"Messinstrument; Mittelwerte über n gepaarte Fragen (Skala 0 bis {RUBRIC_MAX_SCORE}). "
         "W: Kendalls W des Friedman-Tests über C1 bis C3; p unkorrigiert; p (Holm): Holm über die "
         f"Familie der {block['holm']['answers']} Bedingungen mit Test. Differenz: erste minus "
@@ -1257,7 +1268,7 @@ def _stress_ragas_table(block: dict) -> str:
         header(STRESS_RAGAS_ANSWER_METRICS),
         rows,
         "l" + "r" * (columns - 1),
-        f"{EXPLORATIVE}. RAGAS mit dem Richter und den Einstellungen des Hauptlaufs (ADR 0047); "
+        f"{EXPLORATIVE}. RAGAS mit dem Richter und den Einstellungen des Hauptlaufs; "
         "Mittelwerte über die Fragen mit Werten aller drei Strategien. W: Kendalls W des "
         "Friedman-Tests über C1 bis C3 (p unkorrigiert und nach Holm je Metrik über die "
         "Bedingungen in explore.json). Die Kontextmetriken "
@@ -1292,9 +1303,9 @@ def _stress_k0_table(block: dict) -> str:
         "Quellenbezug); Mittel der gepaarten Differenzen Strategie minus K0 (Antwort ohne "
         f"Retrieval, für jedes k dieselbe) mit {_pct()}-%-Bootstrap-Intervall, deskriptiv, ohne "
         "p-Werte; gepaart über die Fragen mit Werten aller drei Strategien und K0 (n). In "
-        "Klammern: Mittel von K0. Nur Werte des Sprachmodells "
+        "Klammern: Mittel von K0. Nur Werte des LLM "
         f"({block['rater']}). {_k5_source(block)}; K0 von {block['generators']['luna']}: "
-        f"{block['k0']['luna']['source']}.",
+        f"{_k0_source(block)}.",
     )
 
 

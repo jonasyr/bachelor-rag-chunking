@@ -3,7 +3,7 @@
 \label{tab:explore_judge2_strategy}
 \begin{tabular}{lrrr}
 \toprule
-Zeile & Mensch & Richter 1 & Richter 2 \\
+Zeile & manuell & Richter 1 & Richter 2 \\
 \midrule
 \multicolumn{4}{@{}l}{\textit{Mittlerer Gesamtwert}} \\
 C1 & 1,78 & 1,70 & 1,75 \\
@@ -16,7 +16,7 @@ C1−C2 & −0,03 [−0,11; 0,03] & −0,04 [−0,09; 0,00] & −0,02 [−0,08; 
 C1−C3 & −0,05 [−0,14; 0,03] & −0,08 [−0,18; 0,01] & 0,02 [−0,06; 0,10] \\
 C2−C3 & −0,02 [−0,11; 0,06] & −0,04 [−0,13; 0,06] & 0,03 [−0,05; 0,13] \\
 \addlinespace
-\multicolumn{4}{@{}l}{\textit{Richter minus Mensch je Paar (Fragen des Menschen)}} \\
+\multicolumn{4}{@{}l}{\textit{Richter minus manuell je Paar (manuell bewertete Fragen)}} \\
 C1−C2 & -- & −0,03 [−0,07; 0,01] & 0,07 [−0,02; 0,15] \\
 C1−C3 & -- & −0,08 [−0,13; −0,02] & 0,04 [−0,03; 0,13] \\
 C2−C3 & -- & −0,05 [−0,10; 0,00] & −0,02 [−0,11; 0,07] \\
@@ -39,5 +39,5 @@ Klasse paraphrase (12) & 0,00 / 0,07 & 0,00 / 0,02 & −0,28 / −0,25 \\
 Klasse single (12) & 0,27 / 0,17 & 0,22 / 0,13 & 0,13 / 0,15 \\
 \bottomrule
 \end{tabular}
-\source{Eigene Darstellung. Explorativ, nicht vorregistriert (ADR 0053). Mensch: Gesamtwerte der von ihm bewerteten Fragen; Richter 1: Sprachmodell gpt-6-sol (Hauptlauf); Richter 2: Sprachmodell gpt-4.1-2025-04-14 auf denselben Antworten (Skala 0 bis 2). Differenz: erste minus zweite Strategie mit 90-\%-Bootstrap-Intervall über die Fragen (2.000 Wiederholungen). Richter minus Mensch: Strategiedifferenz laut Richter minus dieselbe laut Mensch auf den Fragen des Menschen; positiv heißt, der Richter bewertet die erste Strategie günstiger. RAG minus K0: Gesamtwert über die vier Kriterien, die K0 (Antwort ohne Retrieval) und C1 bis C3 teilen. Je Fragegruppe (n Fragen): mittlere Differenz, ohne Intervall und ohne p (wie die Klassenanalyse). --: Wert fehlt.}
+\source{Eigene Darstellung. Explorativ, nicht vorab festgelegt. manuell: Gesamtwerte der manuell bewerteten Fragen; Richter 1: LLM gpt-6-sol (Hauptlauf); Richter 2: LLM gpt-4.1-2025-04-14 auf denselben Antworten (Skala 0 bis 2). Differenz: erste minus zweite Strategie mit 90-\%-Bootstrap-Intervall über die Fragen (2.000 Wiederholungen). Richter minus manuell: Strategiedifferenz laut Richter minus dieselbe laut manueller Bewertung auf den manuell bewerteten Fragen; positiv heißt, der Richter bewertet die erste Strategie günstiger. RAG minus K0: Gesamtwert über die vier Kriterien, die K0 (Antwort ohne Retrieval) und C1 bis C3 teilen. Je Fragegruppe (n Fragen): mittlere Differenz, ohne Intervall und ohne p (wie die Klassenanalyse). --: Wert fehlt.}
 \end{table}

@@ -644,7 +644,7 @@ Klasse; negative Werte mit typografischem Minus.
 | `agreement` | Erst- gegen Zweitbewertung ([Evaluation](evaluation.md#zweitbewertung)) | keine abgeschlossene Zweitbewertung |
 | `agreement_intra` | Erst- gegen Wiederholungsbewertung | keine abgeschlossene Wiederholung |
 | `agreement_llm` | Erstbewertung gegen LLM-Gegenprobe (im hybriden Lauf nur Jonas' 72 Antworten) | kein Laufeintrag `llm_rater` |
-| `hybrid_sensitivity` | Gesamtwert je Strategie gemischt, nur menschlich bewertete Fragen, nur Sprachmodell, mit p (Friedman; gemischt nach Holm) und n ([ADR 0051](../adr/0051-hybride-bewertung.md)) | kein Laufeintrag `hybrid_summarise` |
+| `hybrid_sensitivity` | Gesamtwert je Strategie gemischt, nur manuell bewertete Fragen, nur LLM, mit p (Friedman; gemischt nach Holm) und n ([ADR 0051](../adr/0051-hybride-bewertung.md)) | kein Laufeintrag `hybrid_summarise` |
 
 **Abbildungen** (`output/figures/<Name>.pdf`, in Endgröße; Inhalte: [Evaluation](evaluation.md#visualisierungen)):
 
@@ -733,7 +733,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_classes_retrieval` | Langformat je Gruppe und Strategie: R@1, R@3, R@5, Tokens bei k = 1 und k = 5 | `classes` |
 | `explore_classes_criteria` | Langformat je Gruppe und Strategie: die fünf Kriterien und der Gesamtwert, Mittel über die Zellen | `classes` |
 | `explore_h2_within` | je Bedingung (gemischter Satz k = 5, sechs Zellen): Vorzeichentafel ΔRecall × ΔGesamtwert über alle Paare, Anteile folgt/gleich/gegenläufig bei ΔRecall ≠ 0, ρ | `robustness` |
-| `explore_judge_checks` | je Prüffrage: Ereignis, beide/nur Mensch/nur Sprachmodell/keiner, Positivübereinstimmung, n (72 Antworten); Kernpunkte gepoolt | `robustness` |
+| `explore_judge_checks` | je Prüffrage: Ereignis, beide/nur manuell/nur LLM/keiner, Positivübereinstimmung, n (72 Antworten); Kernpunkte gepoolt | `robustness` |
 | `explore_judge_strategy` | Sprachmodell minus Mensch je Strategie und Differenz der Strategiedifferenzen je Paar mit 90-%-Intervall | `robustness` |
 | `explore_finer` | je Satz: Anteil abgedeckter Kernpunkte und Ablehnungsquote je Strategie; je Paar Gewinne, Verluste, Gleichstände und exakter Vorzeichentest | `robustness` |
 | `explore_router` | je Zelle und gemischter Satz: C1, C2, C3, Router nach Typ und nach Klasse, Orakel, Router minus beste Einzelstrategie mit 90-%-Intervall | `classes` |
