@@ -279,7 +279,7 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
         "tables/agreement_llm.tex": (
             "2475211688d7c2b007680bb653764a9dcc4c4fb49b5feb094556ffdeacc2bd37"
         ),
-        "tables/answers.tex": ("e8b4efc92db0459f0cc62aa3c89432bb2e45661220f53037036b849f58851fbf"),
+        "tables/answers.tex": ("8e0347d37bfa3432ddcc900bec61b0d262b62cd094bc0db0826aa0cbe856c9df"),
         "tables/breakdown.tex": (
             "dc6ed392ff999f59b0b9430bc722dcf739b8f993cb2d6b14c64c47587ac45293"
         ),
@@ -293,7 +293,7 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
         ),
         "tables/hybrid_sensitivity.tex": (
-            "bcc5abebfadb2d312476ae62e7f192f0102af537c953a348be53974cf55403cb"
+            "d4a2402cd7137da9065d01cc3d6ee48d4d9b5d0557b537b5f6c2aade8bda4c2b"
         ),
         "tables/retrieval.tex": (
             "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"

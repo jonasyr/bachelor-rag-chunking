@@ -659,11 +659,11 @@ def _efficiency_table(block: dict) -> str:
         "l" + "r" * 7,
         f"{EXPLORATIVE}. Tokens: Kontext der ersten {TOP_K} Chunks je Frage (Hauptregel), "
         f"Differenz a minus b gepaart mit {tok}-%-Bootstrap-Intervall über die Fragen (Mittel je "
-        "Strategie: Tabelle efficiency); relativ: "
+        "Strategie: Tabelle zu Aufwand und Kosten); relativ: "
         "Verhältnis der Mittel minus eins (Bootstrap); a kürzer: Anteil der Fragen, bei denen a "
         f"weniger Tokens braucht. Gesamtwert: Differenz a minus b im gemischten Satz mit dem "
-        rf"{qual}-%-Intervall des Gleichwertigkeitstests (Tabelle explore\_equivalence); Kosten "
-        "je Antwort: Tabelle efficiency.",
+        f"{qual}-%-Intervall des Gleichwertigkeitstests (Tabelle zum Gleichwertigkeitstest); "
+        "Kosten je Antwort: Tabelle zu Aufwand und Kosten.",
     )
 
 

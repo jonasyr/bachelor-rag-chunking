@@ -762,7 +762,7 @@ def test_hybrid_table_shows_holm_adjusted_p(tmp_path):
     assert rows["gemischt"][4] == fmt_de(0.06, 3)
     assert rows["nur manuell bewertete Fragen"][4] == fmt_de(0.21, 3)
     assert rows["nur LLM"][4] == fmt_de(0.41, 3)
-    assert "gemischt: p nach Holm wie in Tabelle tests" in text
+    assert "gemischt: p nach Holm wie in der Tabelle der Tests und Effektstärken" in text
 
 
 def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
@@ -771,7 +771,7 @@ def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
     write_tables(build_results(hybrid_data(), 0.05), tmp_path)
     text = (tmp_path / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" not in text
-    assert "nur vom LLM" in text and "control" in text
+    assert "nur vom LLM" in text and "Kontrolle K0" in text
     write_tables(build_results(make_data(), 0.05), tmp_path / "plain")
     plain = (tmp_path / "plain" / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" in plain

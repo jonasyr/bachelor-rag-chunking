@@ -626,7 +626,7 @@ def _answers_table(results: dict) -> str:
             "Mittelwerte der Bewertung von 0 bis 2. C1 bis C3: hybride Bewertung (manuell "
             "bewertete Fragen und LLM). K0 ohne Retrieval wird nur vom LLM und "
             "ohne Quellenbezug bewertet und ist hier nicht mit C1 bis C3 vergleichbar; den "
-            "Vergleich auf gleicher Grundlage zeigt Tabelle control_k0."
+            "Vergleich auf gleicher Grundlage zeigt die Tabelle zum Vergleich mit der Kontrolle K0."
         )
     return latex_table(
         "answers", "Antwortqualität je Kriterium und Strategie", ["Kriterium", *strategies],
@@ -777,7 +777,8 @@ def _hybrid_table(results: dict) -> str:
         "Mittlerer Gesamtwert der Antwort je Strategie; gemischt: Hauptauswertung "
         f"({hyb['n_human_questions']} Fragen manuell, "
         f"{hyb['n_llm_questions']} vom LLM bewertet), nur LLM: alle Fragen mit dessen Werten. "
-        "gemischt: p nach Holm wie in Tabelle tests; die Sensitivitätsanalysen sind beschreibend, "
+        "gemischt: p nach Holm wie in der Tabelle der Tests und Effektstärken; die "
+        "Sensitivitätsanalysen sind beschreibend, "
         "je eine eigene Familie."
     )
     return latex_table(
