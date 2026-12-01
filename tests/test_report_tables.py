@@ -11,6 +11,7 @@ from report_tables import (
     TABLE_NAMES,
     build_results,
     fmt_de,
+    fmt_p,
     latex_escape,
     latex_table,
     write_json,
@@ -788,3 +789,11 @@ def test_fmt_de_rounds_halves_away_from_zero_after_json_precision():
     assert fmt_de(0.0049, 2) == "0,00"
     assert fmt_de(-0.004, 2) == "0,00"
     assert fmt_de(1234.5, 0) == "1235"
+
+
+def test_fmt_p_uses_the_same_rounding_as_fmt_de():
+    """A p-value just below 0.0005 equals 0.0005 at JSON precision, so it shows as 0,001
+    everywhere, not as <0,001 in one table and 0,001 in another."""
+    assert fmt_p(0.0004999999) == fmt_de(0.0004999999, 3) == "0,001"
+    assert fmt_p(0.00049) == "<0,001"
+    assert fmt_p(0.0315) == "0,032"
