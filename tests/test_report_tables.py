@@ -11,6 +11,7 @@ from report_tables import (
     TABLE_NAMES,
     build_results,
     fmt_de,
+    fmt_p,
     latex_escape,
     latex_table,
     write_json,
@@ -775,3 +776,24 @@ def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
     write_tables(build_results(make_data(), 0.05), tmp_path / "plain")
     plain = (tmp_path / "plain" / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" in plain
+
+
+def test_fmt_de_rounds_halves_away_from_zero_after_json_precision():
+    """One rule for every table: round to JSON_DECIMALS first, then halves away from zero.
+    Binary floats made 1.775 show as 1,77 in one table and 1,78 in another."""
+    assert fmt_de(1.775, 2) == "1,78"
+    assert fmt_de(sum([1.75, 1.8]) / 2, 2) == "1,78"
+    assert fmt_de(1.7749999999, 2) == "1,78"  # equals 1.775 at JSON precision
+    assert fmt_de(-0.075, 2) == "−0,08"
+    assert fmt_de(-0.025, 2) == "−0,03"
+    assert fmt_de(0.0049, 2) == "0,00"
+    assert fmt_de(-0.004, 2) == "0,00"
+    assert fmt_de(1234.5, 0) == "1235"
+
+
+def test_fmt_p_uses_the_same_rounding_as_fmt_de():
+    """A p-value just below 0.0005 equals 0.0005 at JSON precision, so it shows as 0,001
+    everywhere, not as <0,001 in one table and 0,001 in another."""
+    assert fmt_p(0.0004999999) == fmt_de(0.0004999999, 3) == "0,001"
+    assert fmt_p(0.00049) == "<0,001"
+    assert fmt_p(0.0315) == "0,032"

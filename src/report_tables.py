@@ -9,6 +9,7 @@ and a note is added to `results["notes"]`.
 import json
 import math
 import statistics
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import numpy as np
@@ -114,8 +115,19 @@ _LATEX = {
 # ---------------------------------------------------------------- formatting
 
 
+def _shown(x: float, decimals: int) -> Decimal:
+    """The value a table shows for finite x (see fmt_de)."""
+    exact = Decimal(repr(round(float(x), JSON_DECIMALS)))
+    return exact.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+
+
 def fmt_de(x: float, decimals: int) -> str:
-    text = f"{x:.{decimals}f}"
+    """German decimal text with one rounding rule for every table: first to JSON_DECIMALS
+    (the precision of analysis.json and explore.json, so a value computed two ways shows the
+    same), then halves away from zero. Plain float formatting made 1.775 show as 1,77 or 1,78
+    depending on the binary representation."""
+    x = float(x)
+    text = f"{_shown(x, decimals):f}" if math.isfinite(x) else f"{x:.{decimals}f}"
     if float(text) == 0:
         text = text.lstrip("-")
     return text.replace(".", ",").replace("-", MINUS)
@@ -128,7 +140,7 @@ def fmt_opt(x: float | None, decimals: int = REPORT_DECIMALS) -> str:
 def fmt_p(p: float | None) -> str:
     if p is None:
         return DASH
-    if round(p, REPORT_P_DECIMALS) == 0:
+    if math.isfinite(p) and _shown(p, REPORT_P_DECIMALS) == 0:
         return "<" + fmt_de(10**-REPORT_P_DECIMALS, REPORT_P_DECIMALS)
     return fmt_de(p, REPORT_P_DECIMALS)
 
