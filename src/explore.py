@@ -100,6 +100,8 @@ from config import (
     EXPLORE_DIR,
     EXPLORE_FILE,
     EXPLORE_OUTPUT_DIR,
+    EXPLORE_SIMILARITY_DEPTH,
+    EXPLORE_SIMILARITY_PAIR,
     FIGURES_DIR,
     GENERATION_RUNS_FILE,
     KEY_POINTS_FILE,
@@ -141,7 +143,7 @@ from config import (
 )
 from embed import load_jsonl
 from evaluate_answers import SCORES_HEADER, SHEET_HEADER
-from explore_retrieval import Rankings, load_wanted, rankings
+from explore_retrieval import Rankings, load_wanted, rankings, similarity_block
 from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
 from scoring_rules import CHECKS_HEADER, KEY_POINTS_HEADER
 
@@ -273,6 +275,16 @@ def load_inputs(root: Path) -> dict:
         "human": _score_map(human) if human else None,
         # context tokens of the top TOP_K per question and strategy (efficiency, ADR 0054)
         "tokens": tokens,
+        # cosine curves of two rule-picked example questions (similarity figure, 4.5)
+        "similarity": similarity_block(
+            ranked,
+            wanted,
+            vector_files,
+            query_file,
+            EXPLORE_SIMILARITY_PAIR,
+            EXPLORE_SIMILARITY_DEPTH,
+            TOP_K,
+        ),  # fmt: skip
         "files": {
             "questions": paths["questions_file"],
             "ground_truth": paths["ground_truth_file"],
@@ -298,6 +310,7 @@ def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
         inputs["scores"],
         inputs["notes"],
         tokens=inputs.get("tokens"),
+        similarity=inputs.get("similarity"),
     )
     explore_report.write_figures(
         block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]

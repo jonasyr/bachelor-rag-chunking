@@ -28,9 +28,12 @@ from explore_retrieval import (
     budget_recall,
     curves,
     first_over_budget,
+    lead_questions,
     load_wanted,
     rankings,
     retrieval_block,
+    similarity_block,
+    similarity_curves,
     within_budget,
 )
 from stats import friedman
@@ -354,3 +357,71 @@ def test_truncated_copy_carries_no_text():
     taken, _ = within_budget([chunk], 50, "truncate")
     assert taken[0]["end_token"] == 50 and "text" not in taken[0]
     assert chunk["text"] == "x" * 10
+
+
+# ---------------------------------------------------------------- similarity curve (4.5)
+
+
+def test_similarity_curves_are_cosines_in_ranking_order(files):
+    strategies, vectors, query = files
+    ranked = rankings(strategies, vectors, query, QIDS, depth=5)
+    out = similarity_curves(ranked, WANTED, vectors, query, ["C1"], ["Q2"], depth=3)
+    curve = out["Q2"]["C1"]
+    weights = np.array(QUERY_WEIGHTS["Q2"], dtype=float)
+    # one-hot chunk vectors: the cosine of a chunk is its weight over the query norm
+    assert curve["scores"] == pytest.approx(
+        [5 / np.linalg.norm(weights), 4 / np.linalg.norm(weights), 3 / np.linalg.norm(weights)]
+    )
+    # ranking 3, 4, 5 (D001#b, D002, D002): only the first is relevant to Q2
+    assert curve["relevant"] == [True, False, False]
+    assert curve["first_relevant"] == 1
+
+
+def test_similarity_curves_first_relevant_none_beyond_depth(files):
+    strategies, vectors, query = files
+    ranked = rankings(strategies, vectors, query, QIDS, depth=5)
+    curve = similarity_curves(ranked, WANTED, vectors, query, ["C1"], ["Q3"], depth=5)["Q3"]["C1"]
+    assert curve["first_relevant"] == 1
+    curve = similarity_curves(ranked, WANTED, vectors, query, ["C1"], ["Q1"], depth=5)["Q1"]["C1"]
+    assert curve["relevant"][:3] == [True, True, False]
+
+
+def _ranked_by_flags(flags: dict[tuple[str, str], list[bool]]) -> tuple[dict, dict]:
+    """Rankings with the given relevance pattern: relevant chunks in D001#a, others in D002."""
+    wanted = {q: [SECTIONS["D001#a"]] for q, _ in flags}
+    ranked = {
+        key: [chunk(key[1], "D001" if f else "D002", i, 0, 50) for i, f in enumerate(fs, start=1)]
+        for key, fs in flags.items()
+    }
+    return ranked, wanted
+
+
+def test_lead_questions_pick_largest_lead_each_way_ties_lower_id():
+    T, F = True, False
+    ranked, wanted = _ranked_by_flags({
+        ("Q1", "C1"): [T, F, F], ("Q1", "C3"): [F, F, T],  # C1 leads by 1 - 1/3
+        ("Q2", "C1"): [T, F, F], ("Q2", "C3"): [F, F, F],  # C1 leads by 1
+        ("Q3", "C1"): [T, F, F], ("Q3", "C3"): [F, F, F],  # C1 leads by 1 too: Q2 wins the tie
+        ("Q4", "C1"): [F, T, F], ("Q4", "C3"): [T, F, F],  # C3 leads by 1/2
+    })  # fmt: skip
+    assert lead_questions(ranked, wanted, ("C1", "C3"), k=3) == {"C1": "Q2", "C3": "Q4"}
+
+
+def test_lead_questions_none_without_a_lead():
+    ranked, wanted = _ranked_by_flags({("Q1", "C1"): [True], ("Q1", "C3"): [True]})
+    assert lead_questions(ranked, wanted, ("C1", "C3"), k=1) == {"C1": None, "C3": None}
+
+
+def test_similarity_block_holds_one_example_per_leading_strategy(files):
+    strategies, vectors, query = files
+    ranked = rankings(strategies, vectors, query, QIDS, depth=5)
+    # C1 and C2 have the same chunks and vectors: neither leads, the block has no example
+    block = similarity_block(ranked, WANTED, vectors, query, ("C1", "C2"), depth=3, k=2)
+    assert block["pair"] == ["C1", "C2"] and block["depth"] == 3 and block["k"] == 2
+    assert block["examples"] == []
+
+
+def test_similarity_block_reads_no_file_without_examples(tmp_path):
+    missing = tmp_path / "absent.npz"
+    block = similarity_block({}, {}, {"C1": missing, "C3": missing}, missing, ("C1", "C3"), 40, 5)
+    assert block["examples"] == []

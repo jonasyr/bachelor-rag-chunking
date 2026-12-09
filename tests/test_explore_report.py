@@ -106,8 +106,29 @@ TOKENS = {
 def block():
     total = dict.fromkeys(KEYS, 5)
     return build_reanalysis(
-        ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": LLM}, tokens=TOKENS
-    )
+        ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": LLM}, tokens=TOKENS,
+        similarity=SIMILARITY,
+    )  # fmt: skip
+
+
+# the similarity figure's input as explore_retrieval.similarity_block shapes it (one example each)
+SIMILARITY = {
+    "label": "explorativ", "pair": ["C1", "C3"], "depth": 4, "k": 2,
+    "examples": [
+        {"question_id": "Q1", "lead": "C1", "curves": {
+            "C1": {"scores": [0.6, 0.5, 0.45, 0.4], "relevant": [True, False, False, False],
+                   "first_relevant": 1},
+            "C3": {"scores": [0.55, 0.5, 0.48, 0.41], "relevant": [False, False, True, False],
+                   "first_relevant": 3},
+        }},
+        {"question_id": "Q3", "lead": "C3", "curves": {
+            "C1": {"scores": [0.4, 0.38, 0.37, 0.36], "relevant": [False, False, False, False],
+                   "first_relevant": None},
+            "C3": {"scores": [0.5, 0.45, 0.4, 0.39], "relevant": [True, True, False, False],
+                   "first_relevant": 1},
+        }},
+    ],
+}  # fmt: skip
 
 
 def test_first_relevant_rank():
@@ -925,3 +946,17 @@ def test_efficiency_without_tokens_is_skipped_with_a_note(tmp_path):
     assert any("explore_efficiency" in n for n in notes)
     tables = {p.name: p for p in write_tables(b, tmp_path)}
     assert DASH in tables["explore_efficiency.tex"].read_text(encoding="utf-8")
+
+
+def test_similarity_passes_through_and_is_skipped_without_examples(block, tmp_path):
+    assert block["similarity"] == SIMILARITY
+    empty = build_reanalysis(
+        ranked_fixture(), WANTED, dict.fromkeys(KEYS, 5), {"hybrid": HYBRID, "llm": LLM},
+        tokens=TOKENS, similarity={**SIMILARITY, "examples": []},
+    )  # fmt: skip
+    notes: list[str] = []
+    (tmp_path / "explore_similarity.pdf").write_bytes(b"stale")
+    names = {p.name for p in write_figures(empty, tmp_path, notes)}
+    assert "explore_similarity.pdf" not in names
+    assert not (tmp_path / "explore_similarity.pdf").exists()  # no stale PDF left behind
+    assert any("explore_similarity" in n for n in notes)

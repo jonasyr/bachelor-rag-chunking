@@ -747,6 +747,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_equivalence` | Paardifferenzen mit 90-%-Intervall und den Grenzen ±0,2/±0,25, der Mittelwert über dem Punkt (die Grenzen des Intervalls in der Tabelle); gemischter Satz und nur Sprachmodell; gemeinsame x-Spanne ±`config.FIGURE_DIFF_LIMIT` aller Paardifferenz-Abbildungen | `reanalyse` |
 | `explore_winloss` | gestapelte Balken Gewinne/Gleichstände/Verluste je Paar | `reanalyse` |
 | `explore_efficiency` | je Paar a − b (`config.EXPLORE_EFFICIENCY_PAIRS`): links die Differenz des Gesamtwerts (gemischter Satz, TOST-Intervall, Rahmen der Differenz-Abbildungen), rechts die Kontext-Tokens der ersten k = 5 Chunks relativ zur zweiten Strategie mit 95-%-Intervall; entfällt ohne Kontext-Tokens mit Hinweis ([ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz)) | `reanalyse` |
+| `explore_similarity` | Kosinus-Ähnlichkeit über den Rang (1 bis `config.EXPLORE_SIMILARITY_DEPTH`) für die Beispielfragen von `reanalysis.similarity`, ein Panel je Frage, C1 und C3 als Linien, relevante Chunks als offene Kreise, Top-5 des Hauptlaufs gestrichelt; entfällt ohne Beispielfrage mit Hinweis | `reanalyse` |
 | `explore_stress_heatmap` | Gesamtwert je Strategie (Zeilen) und k (Spalten), ein Panel je Generator (Modellname ohne Snapshot-Datum), Werte beschriftet (Ziffernfarbe nach WCAG-Kontrast), eine Farbe über die Spannweite der Werte (`config.FIGURE_STRESS_HEAT_STEP`), fehlende Bedingung als Strich | `analyse` |
 | `explore_stress_effect` | Paardifferenzen des Gesamtwerts (C1 − C2, C1 − C3, C2 − C3) je k mit dem gespeicherten 95-%-Intervall (`conditions.<Zelle>.pairs`), ein Panel je Generator, Gruppen je Paar, k von oben nach unten aufsteigend, Grenzen ±0,2/±0,25 zur Orientierung, fehlende Bedingung als Strich; ersetzt Kendalls W (30.11.2026, [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md)) | `analyse` |
 | `explore_classes` | zwei Heatmaps (C3 − C1, C3 − C2), Zeilen Fragetypen und Konstruktionsklassen mit n, Spalten die sechs Zellen nach Generator; divergierende Farbe (Farbe der verglichenen Strategie bis Farbe von C3, Grau bei 0, Grenzen ±`config.FIGURE_CLASSES_HEAT_LIMIT`), Wert in jeder Zelle, fehlende Zelle weiß mit Strich | `classes` |
@@ -757,6 +758,12 @@ Differenz der Kontext-Tokens, `mean_diff`/`low`/`high`/`n`, 95 %), `relative` (`
 `low`/`high` Bootstrap 95 %), `fewer` (Anteil der Fragen, bei denen a weniger braucht), `mean_tokens` (je Strategie)
 und `quality` (Differenz a − b im Satz `score_set` mit dem TOST-Intervall); dazu `score_set`, `token_level`,
 `quality_level`.
+
+`reanalysis.similarity` (Illustration, keine Prüfung): `pair` (`config.EXPLORE_SIMILARITY_PAIR`), `depth`, `k`
+(`config.TOP_K`) und `examples`, je Strategie des Paars höchstens eine Frage: die, bei der ihr reziproker Rang@k den der
+anderen am weitesten übertrifft (bei Gleichstand die kleinere ID), mit `question_id`, `lead` und je Strategie `curves`
+(`scores` Kosinus der ersten `depth` Chunks in Rangfolge, `relevant` nach der Relevanzregel des Hauptlaufs,
+`first_relevant` 1-basiert oder `null`).
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,

@@ -95,6 +95,9 @@ from config import (  # noqa: E402
     FIGURE_MARKERS,
     FIGURE_MODEL_DATE,
     FIGURE_MUTED,
+    FIGURE_SIMILARITY_LEGEND_LOC,
+    FIGURE_SIMILARITY_RELEVANT_MARKER,
+    FIGURE_SIMILARITY_TICK,
     FIGURE_STRESS_CELL_DECIMALS,
     FIGURE_STRESS_CELL_GAP,
     FIGURE_STRESS_COLORBAR,
@@ -152,7 +155,7 @@ TABLE_NAMES = [
 ]  # fmt: skip
 FIGURE_NAMES = [
     "explore_recall_k.pdf", "explore_budget.pdf", "explore_equivalence.pdf", "explore_winloss.pdf",
-    "explore_efficiency.pdf",
+    "explore_efficiency.pdf", "explore_similarity.pdf",
 ]  # fmt: skip
 # score sets of the answers: the mixed set of the main analysis and the LLM-only cross-check
 SCORE_SETS = {
@@ -238,12 +241,14 @@ def build_reanalysis(
     score_sets: dict[str, dict[str, dict[str, float]] | None],
     notes: list[str] | None = None,
     tokens: dict[str, dict[str, float]] | None = None,
+    similarity: dict | None = None,
 ) -> dict:
     """The ``reanalysis`` block: retrieval curves and budgets (rankings over every chunk, so
     ``total`` guards the depth), first relevant rank, per score set TOST, sensitivity and
     win/loss, the case questions of the mixed set (``config.EXPLORE_CASES``) and, given the
     main run's context ``tokens`` (strategy -> question -> top-TOP_K tokens), the efficiency
-    (`efficiency_block`; None without them)."""
+    (`efficiency_block`; None without them), and the data of the similarity figure
+    (`explore_retrieval.similarity_block`, passed through; None without it)."""
     notes = list(notes or [])
     block = retrieval_block(ranked, wanted, EXPLORE_KS, EXPLORE_TOKEN_BUDGETS, total)
     per_question = block.pop("per_question")
@@ -292,6 +297,7 @@ def build_reanalysis(
         "cases": cases,
         "cases_source": next((n for n in SCORE_SETS if score_sets.get(n)), None),
         "efficiency": _efficiency_or_note(tokens, answers, notes),
+        "similarity": similarity,
         "notes": notes,
     }
 
@@ -946,10 +952,74 @@ def _efficiency(block: dict, path: Path) -> Path | None:
     return _save(fig, path)
 
 
+def _similarity(block: dict, path: Path) -> Path | None:
+    """Cosine similarity over the rank for the pair's example questions, one panel each, the
+    relevant chunks as open circles and the main run's top k marked; None without examples."""
+    sim = block.get("similarity")
+    if not sim or not sim["examples"]:
+        return None
+    examples, k = sim["examples"], sim["k"]
+    fig, axes = plt.subplots(1, len(examples), sharey=True, squeeze=False)
+    for ax, ex in zip(axes[0], examples, strict=True):
+        for s in sim["pair"]:
+            curve = ex["curves"][s]
+            ranks = list(range(1, len(curve["scores"]) + 1))
+            color = FIGURE_COLORS[s]
+            ax.plot(
+                ranks, curve["scores"], color=color, linewidth=FIGURE_LINE_WIDTH, label=s, zorder=3
+            )
+            hits = [
+                (r, v)
+                for r, v, f in zip(ranks, curve["scores"], curve["relevant"], strict=True)
+                if f
+            ]
+            if hits:
+                ax.plot(
+                    *zip(*hits, strict=True), linestyle=FIGURE_STRESS_NO_LINE,
+                    marker=FIGURE_SIMILARITY_RELEVANT_MARKER,
+                    markersize=FIGURE_MARKER_SIZE, markerfacecolor=FIGURE_EXPLORE_KNOCKOUT,
+                    markeredgecolor=color, markeredgewidth=FIGURE_LINE_WIDTH, zorder=4,
+                )  # fmt: skip
+        ax.axvline(
+            k + 0.5, color=FIGURE_MUTED, linewidth=FIGURE_EXPLORE_REFERENCE_WIDTH,
+            linestyle=FIGURE_EXPLORE_REFERENCE_DASH, zorder=1,
+        )  # fmt: skip
+        ax.set_xlim(0.5, sim["depth"] + 0.5)
+        ax.set_xlabel("Rang des Chunks")
+        ax.set_title(
+            f"{ex['question_id']} ({ex['lead']} vorn)", loc="left",
+            fontsize=plt.rcParams["font.size"],
+        )  # fmt: skip
+        ax.yaxis.set_major_locator(MultipleLocator(FIGURE_SIMILARITY_TICK))
+        _de_axis(ax.yaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
+        _ygrid(ax)
+        _mark_explorative(ax)
+    first = axes[0][0]
+    first.annotate(
+        f"Top-{k} (Hauptlauf)", (k + 0.5, 1.0), xycoords=("data", "axes fraction"),
+        xytext=FIGURE_EXPLORE_REFERENCE_LABEL_OFFSET, textcoords="offset points",
+        ha="left", va="top", color=FIGURE_MUTED,
+    )  # fmt: skip
+    first.set_ylabel("Kosinus-Ähnlichkeit zur Frage")
+    handles, labels = first.get_legend_handles_labels()
+    ring = plt.Line2D(
+        [], [], linestyle=FIGURE_STRESS_NO_LINE, marker=FIGURE_SIMILARITY_RELEVANT_MARKER,
+        markersize=FIGURE_MARKER_SIZE,
+        markerfacecolor=FIGURE_EXPLORE_KNOCKOUT, markeredgecolor=FIGURE_MUTED,
+        markeredgewidth=FIGURE_LINE_WIDTH,
+    )  # fmt: skip
+    axes[0][-1].legend(
+        [*handles, ring], [*labels, "relevanter Chunk"], loc=FIGURE_SIMILARITY_LEGEND_LOC
+    )
+    return _save(fig, path)
+
+
 def write_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
     _style(notes)
     out_dir.mkdir(parents=True, exist_ok=True)
-    recall_k, budget, equivalence, winloss, efficiency = (out_dir / name for name in FIGURE_NAMES)
+    recall_k, budget, equivalence, winloss, efficiency, similarity = (
+        out_dir / name for name in FIGURE_NAMES
+    )
     paths = [_recall_k(block, recall_k), _budget(block, budget)]
     if block["answers"]:
         paths += [_equivalence(block, equivalence), _winloss(block, winloss)]
@@ -959,6 +1029,12 @@ def write_figures(block: dict, out_dir: Path, notes: list[str]) -> list[Path]:
     if drawn is None:  # no stale PDF beside a table of dashes
         efficiency.unlink(missing_ok=True)
         notes.append("Abbildung explore_efficiency entfällt: keine Kontext-Tokens oder Werte")
+    else:
+        paths.append(drawn)
+    drawn = _similarity(block, similarity)
+    if drawn is None:
+        similarity.unlink(missing_ok=True)
+        notes.append("Abbildung explore_similarity entfällt: keine Beispielfrage")
     else:
         paths.append(drawn)
     return paths

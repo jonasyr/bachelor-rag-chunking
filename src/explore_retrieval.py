@@ -265,3 +265,100 @@ def retrieval_block(
         "friedman_budget": {b: _test({s: budget[s][b] for s in budget}) for b in budgets},
         "per_question": {"curves": values, "budget": budget},
     }
+
+
+# ---------------------------------------------------------------- similarity curve (illustration)
+
+
+def lead_questions(
+    ranked: Rankings, wanted: dict[str, list[dict]], pair: tuple[str, str], k: int
+) -> dict[str, str | None]:
+    """Per strategy of ``pair`` the question where its reciprocal rank@k leads the other's most
+    (ties: the lower question ID), None where it leads on no question. A rule, so the examples of
+    the similarity figure are not picked by eye."""
+    a, b = pair
+    qids = sorted({q for q, s in ranked if s in pair})
+
+    def rr(q: str, s: str) -> float:
+        return question_scores(ranked[(q, s)], wanted[q], k, RELEVANCE_MIN_OVERLAP)[
+            "reciprocal_rank"
+        ]
+
+    gap = {q: rr(q, a) - rr(q, b) for q in qids}
+    out: dict[str, str | None] = {}
+    for s, sign in ((a, 1), (b, -1)):
+        leading = [q for q in qids if sign * gap[q] > 0]
+        out[s] = min(leading, key=lambda q: (-sign * gap[q], q)) if leading else None
+    return out
+
+
+def similarity_curves(
+    ranked: Rankings,
+    wanted: dict[str, list[dict]],
+    vector_files: dict[str, Path],
+    query_file: Path,
+    keys: list[str],
+    qids: list[str],
+    depth: int,
+) -> dict[str, dict[str, dict]]:
+    """question -> strategy -> ``scores`` (cosine of the first ``depth`` chunks, in ranking
+    order), ``relevant`` (the main run's relevance rule) and ``first_relevant`` (1-based rank
+    within ``depth``, None if none)."""
+    with np.load(query_file) as data:
+        queries = {
+            str(i): np.asarray(v, dtype=float)
+            for i, v in zip(data["ids"], data["vectors"], strict=True)
+        }
+    out: dict[str, dict[str, dict]] = {q: {} for q in qids}
+    for s in keys:
+        with np.load(vector_files[s]) as data:
+            vectors = {
+                str(i): np.asarray(v, dtype=float)
+                for i, v in zip(data["ids"], data["vectors"], strict=True)
+            }
+        for q in qids:
+            top = ranked[(q, s)][:depth]
+            query = queries[q]
+            scores = [
+                round(
+                    float(vectors[c["chunk_id"]] @ query)
+                    / float(np.linalg.norm(vectors[c["chunk_id"]]) * np.linalg.norm(query)),
+                    JSON_DECIMALS,
+                )
+                for c in top
+            ]
+            flags = [is_relevant(c, wanted[q], RELEVANCE_MIN_OVERLAP) for c in top]
+            first = next((i for i, f in enumerate(flags, start=1) if f), None)
+            out[q][s] = {"scores": scores, "relevant": flags, "first_relevant": first}
+    return out
+
+
+def similarity_block(
+    ranked: Rankings,
+    wanted: dict[str, list[dict]],
+    vector_files: dict[str, Path],
+    query_file: Path,
+    pair: tuple[str, str],
+    depth: int,
+    k: int,
+) -> dict:
+    """The similarity figure's data: for each strategy of ``pair`` that leads somewhere
+    (`lead_questions`), its example question with both strategies' curves."""
+    leads = lead_questions(ranked, wanted, pair, k)
+    qids = [q for q in (leads[s] for s in pair) if q is not None]
+    curves_ = (  # no example, no vector file read
+        similarity_curves(ranked, wanted, vector_files, query_file, list(pair), qids, depth)
+        if qids
+        else {}
+    )
+    return {
+        "label": LABEL,
+        "pair": list(pair),
+        "depth": depth,
+        "k": k,
+        "examples": [
+            {"question_id": leads[s], "lead": s, "curves": curves_[leads[s]]}
+            for s in pair
+            if leads[s] is not None
+        ],
+    }
