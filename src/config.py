@@ -569,6 +569,9 @@ FIGURE_STRESS_CELL_DECIMALS = 2  # decimals of the value in each cell
 FIGURE_STRESS_COLORBAR = {"shrink": 0.8, "aspect": 15, "pad": 0.02}  # colour bar of the heatmap
 FIGURE_STRESS_MARKER_EDGE = 1.2  # edge of a hollow marker in the difference figures (diff_row)
 FIGURE_STRESS_NO_LINE = "none"  # legend entries that show only a marker
+FIGURE_SIMILARITY_RELEVANT_MARKER = "o"  # explore_similarity: a relevant chunk, open circle
+FIGURE_SIMILARITY_LEGEND_LOC = "upper right"  # explore_similarity: legend in the last panel
+FIGURE_SIMILARITY_TICK = 0.1  # explore_similarity: y ticks, labelled with one decimal
 # paired-difference (forest) figures: equivalence, stress effect, noise, judges, C3tok (30.11.2026)
 FIGURE_DIFF_LIMIT = 0.35  # one x range +-this for all of them (points), so they compare by eye
 FIGURE_DIFF_VALUE_HALO = 2.5  # stroke (points) in the background colour behind a mean's label
@@ -635,6 +638,11 @@ EXPLORE_TOST_MARGINS = (0.2, 0.25)  # equivalence margins in points (0-2), chose
 EXPLORE_TOST_LEVEL = 0.90  # CI level of TOST: two one-sided tests at ANALYSIS_ALPHA (D52)
 EXPLORE_POWER = 0.80  # power of the minimum detectable difference (D52)
 EXPLORE_CASES = 8  # case questions: largest range of the total score over C1-C3 (D52)
+# similarity figure (illustration in 4.5): per strategy of the pair the question where its
+# reciprocal rank@TOP_K leads the other's most (rule, ties: lower ID), with the cosine of the first
+# EXPLORE_SIMILARITY_DEPTH chunks of both strategies
+EXPLORE_SIMILARITY_PAIR = ("C1", "C3")
+EXPLORE_SIMILARITY_DEPTH = 40
 # efficiency (ADR 0054, add. 30.11.2026): context tokens of the top TOP_K per question against the
 # answer quality; pairs as a - b, the strategy that saves first; quality from this score set
 EXPLORE_EFFICIENCY_PAIRS = (("C3", "C1"), ("C3", "C2"), ("C1", "C2"))
