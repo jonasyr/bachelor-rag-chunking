@@ -107,8 +107,24 @@ def block():
     total = dict.fromkeys(KEYS, 5)
     return build_reanalysis(
         ranked_fixture(), WANTED, total, {"hybrid": HYBRID, "llm": LLM}, tokens=TOKENS,
-        similarity=SIMILARITY,
+        similarity=SIMILARITY, threshold=THRESHOLD,
     )  # fmt: skip
+
+
+# the threshold table's input as explore_retrieval.threshold_block shapes it (C3 missing)
+THRESHOLD = {
+    "label": "explorativ", "k": 5, "many": 10,
+    "strategies": {
+        s: {
+            "auc": {"per_question": {}, "mean": 0.9, "median": 0.95, "n": 3, "pooled": 0.8},
+            "best_relevant": {"min": 0.31, "median": 0.5, "max": 0.66},
+            "at_k": {"min": 0.34, "median": 0.46, "max": 0.58},
+            "threshold": 0.46,
+            "chunks_at_threshold": {"per_question": {}, "zero": 4, "many": 11, "min": 0, "max": 73},
+        }
+        for s in ("C1", "C2")
+    },
+}  # fmt: skip
 
 
 # the similarity figure's input as explore_retrieval.similarity_block shapes it (one example each)
@@ -960,3 +976,18 @@ def test_similarity_passes_through_and_is_skipped_without_examples(block, tmp_pa
     assert "explore_similarity.pdf" not in names
     assert not (tmp_path / "explore_similarity.pdf").exists()  # no stale PDF left behind
     assert any("explore_similarity" in n for n in notes)
+
+
+def test_threshold_table_shows_values_and_dashes(block, tmp_path):
+    tables = {p.name: p for p in write_tables(block, tmp_path)}
+    text = tables["explore_threshold.tex"].read_text(encoding="utf-8")
+    assert "0,90" in text and "0,80" in text and "0,31–0,66" in text and "0,34–0,58" in text
+    c3 = next(line for line in text.splitlines() if line.startswith("C3"))
+    assert c3.count(DASH) == 7
+    empty = build_reanalysis(
+        ranked_fixture(), WANTED, dict.fromkeys(KEYS, 5), {"hybrid": HYBRID, "llm": LLM},
+        tokens=TOKENS,
+    )  # fmt: skip
+    assert empty["threshold"] is None
+    text = {p.name: p for p in write_tables(empty, tmp_path / "e")}["explore_threshold.tex"]
+    assert text.read_text(encoding="utf-8").count(DASH) >= 21

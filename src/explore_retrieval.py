@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import rankdata
 
 from config import (
     EXPLORE_BUDGET_RULES,
@@ -270,6 +271,30 @@ def retrieval_block(
 # ---------------------------------------------------------------- similarity curve (illustration)
 
 
+def _load_vectors(
+    query_file: Path, vector_files: dict[str, Path], keys: list[str]
+) -> tuple[dict[str, np.ndarray], dict[str, dict[str, np.ndarray]]]:
+    """Query vectors by question ID and chunk vectors by strategy and chunk ID."""
+
+    def read(path: Path) -> dict[str, np.ndarray]:
+        with np.load(path) as data:
+            return {
+                str(i): np.asarray(v, dtype=float)
+                for i, v in zip(data["ids"], data["vectors"], strict=True)
+            }
+
+    return read(query_file), {s: read(vector_files[s]) for s in keys}
+
+
+def _cosines(chunks: list[dict], vectors: dict[str, np.ndarray], query: np.ndarray) -> list[float]:
+    """Cosine of each chunk to the query, in the given order."""
+    qn = float(np.linalg.norm(query))
+    return [
+        float(vectors[c["chunk_id"]] @ query) / (float(np.linalg.norm(vectors[c["chunk_id"]])) * qn)
+        for c in chunks
+    ]
+
+
 def lead_questions(
     ranked: Rankings, wanted: dict[str, list[dict]], pair: tuple[str, str], k: int
 ) -> dict[str, str | None]:
@@ -304,29 +329,12 @@ def similarity_curves(
     """question -> strategy -> ``scores`` (cosine of the first ``depth`` chunks, in ranking
     order), ``relevant`` (the main run's relevance rule) and ``first_relevant`` (1-based rank
     within ``depth``, None if none)."""
-    with np.load(query_file) as data:
-        queries = {
-            str(i): np.asarray(v, dtype=float)
-            for i, v in zip(data["ids"], data["vectors"], strict=True)
-        }
+    queries, by_key = _load_vectors(query_file, vector_files, keys)
     out: dict[str, dict[str, dict]] = {q: {} for q in qids}
     for s in keys:
-        with np.load(vector_files[s]) as data:
-            vectors = {
-                str(i): np.asarray(v, dtype=float)
-                for i, v in zip(data["ids"], data["vectors"], strict=True)
-            }
         for q in qids:
             top = ranked[(q, s)][:depth]
-            query = queries[q]
-            scores = [
-                round(
-                    float(vectors[c["chunk_id"]] @ query)
-                    / float(np.linalg.norm(vectors[c["chunk_id"]]) * np.linalg.norm(query)),
-                    JSON_DECIMALS,
-                )
-                for c in top
-            ]
+            scores = [round(v, JSON_DECIMALS) for v in _cosines(top, by_key[s], queries[q])]
             flags = [is_relevant(c, wanted[q], RELEVANCE_MIN_OVERLAP) for c in top]
             first = next((i for i, f in enumerate(flags, start=1) if f), None)
             out[q][s] = {"scores": scores, "relevant": flags, "first_relevant": first}
@@ -362,3 +370,88 @@ def similarity_block(
             if leads[s] is not None
         ],
     }
+
+
+# ---------------------------------------------------------------- fixed similarity threshold
+
+
+def auc(positive: list[float], negative: list[float]) -> float | None:
+    """Probability that a relevant chunk scores above an irrelevant one (ties count half; the
+    Mann-Whitney U over both sizes); None without both classes."""
+    if not positive or not negative:
+        return None
+    ranks = rankdata([*positive, *negative])
+    n = len(positive)
+    return float((ranks[:n].sum() - n * (n + 1) / 2) / (n * len(negative)))
+
+
+def _spread(values: list[float]) -> dict:
+    return {
+        "min": round(min(values), JSON_DECIMALS),
+        "median": round(float(np.median(values)), JSON_DECIMALS),
+        "max": round(max(values), JSON_DECIMALS),
+    }
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(value, JSON_DECIMALS)
+
+
+def threshold_block(
+    ranked: Rankings,
+    wanted: dict[str, list[dict]],
+    vector_files: dict[str, Path],
+    query_file: Path,
+    keys: list[str],
+    k: int,
+    many: int,
+) -> dict:
+    """Would a fixed similarity threshold do instead of the top k? Per strategy, over every
+    ranked chunk (``ranked`` holds the whole ranking): ``auc`` within each question (relevant
+    against irrelevant chunks; mean and median over the questions with both) and ``pooled`` over
+    all questions at once (what one fixed threshold has to work with); the cosine of the best
+    relevant chunk and of rank ``k``; and with the median rank-``k`` cosine as ``threshold``, how
+    many chunks each question would get (``zero``: none, ``many``: more than ``many``)."""
+    qids = sorted({q for q, s in ranked if s in keys})
+    queries, by_key = _load_vectors(query_file, vector_files, keys)
+    out = {}
+    for s in keys:
+        per_q, pos, neg, best, at_k, scores_of = {}, [], [], [], [], {}
+        for q in qids:
+            chunks = ranked[(q, s)]
+            scores = _cosines(chunks, by_key[s], queries[q])
+            flags = [is_relevant(c, wanted[q], RELEVANCE_MIN_OVERLAP) for c in chunks]
+            p = [v for v, f in zip(scores, flags, strict=True) if f]
+            n = [v for v, f in zip(scores, flags, strict=True) if not f]
+            value = auc(p, n)
+            if value is not None:
+                per_q[q] = round(value, JSON_DECIMALS)
+            pos += p
+            neg += n
+            if p:
+                best.append(max(p))
+            at_k.append(scores[k - 1])
+            scores_of[q] = scores
+        threshold = float(np.median(at_k))
+        counts = {q: sum(v >= threshold for v in scores_of[q]) for q in qids}
+        values = list(per_q.values())
+        out[s] = {
+            "auc": {
+                "per_question": per_q,
+                "mean": _rounded(float(np.mean(values)) if values else None),
+                "median": _rounded(float(np.median(values)) if values else None),
+                "n": len(values),
+                "pooled": _rounded(auc(pos, neg)),
+            },
+            "best_relevant": _spread(best) if best else None,
+            "at_k": _spread(at_k),
+            "threshold": round(threshold, JSON_DECIMALS),
+            "chunks_at_threshold": {
+                "per_question": counts,
+                "zero": sum(c == 0 for c in counts.values()),
+                "many": sum(c > many for c in counts.values()),
+                "min": min(counts.values()),
+                "max": max(counts.values()),
+            },
+        }
+    return {"label": LABEL, "k": k, "many": many, "strategies": out}

@@ -51,6 +51,7 @@ from config import (  # noqa: E402
     EXPLORE_PARAM_DECIMALS,
     EXPLORE_PCT_DECIMALS,
     EXPLORE_POWER,
+    EXPLORE_THRESHOLD_MANY,
     EXPLORE_TOKEN_BUDGETS,
     EXPLORE_TOST_LEVEL,
     EXPLORE_TOST_MARGINS,
@@ -151,7 +152,7 @@ STRATEGIES = [*STRATEGY_IDS, K1]
 PAIRS = list(combinations(STRATEGY_IDS, 2))
 TABLE_NAMES = [
     "explore_retrieval_k.tex", "explore_budget.tex", "explore_equivalence.tex",
-    "explore_winloss.tex", "explore_cases.tex", "explore_efficiency.tex",
+    "explore_winloss.tex", "explore_cases.tex", "explore_efficiency.tex", "explore_threshold.tex",
 ]  # fmt: skip
 FIGURE_NAMES = [
     "explore_recall_k.pdf", "explore_budget.pdf", "explore_equivalence.pdf", "explore_winloss.pdf",
@@ -242,13 +243,15 @@ def build_reanalysis(
     notes: list[str] | None = None,
     tokens: dict[str, dict[str, float]] | None = None,
     similarity: dict | None = None,
+    threshold: dict | None = None,
 ) -> dict:
     """The ``reanalysis`` block: retrieval curves and budgets (rankings over every chunk, so
     ``total`` guards the depth), first relevant rank, per score set TOST, sensitivity and
     win/loss, the case questions of the mixed set (``config.EXPLORE_CASES``) and, given the
     main run's context ``tokens`` (strategy -> question -> top-TOP_K tokens), the efficiency
     (`efficiency_block`; None without them), and the data of the similarity figure
-    (`explore_retrieval.similarity_block`, passed through; None without it)."""
+    (`explore_retrieval.similarity_block`, passed through; None without it) and the fixed
+    similarity threshold (`explore_retrieval.threshold_block`, passed through)."""
     notes = list(notes or [])
     block = retrieval_block(ranked, wanted, EXPLORE_KS, EXPLORE_TOKEN_BUDGETS, total)
     per_question = block.pop("per_question")
@@ -298,6 +301,7 @@ def build_reanalysis(
         "cases_source": next((n for n in SCORE_SETS if score_sets.get(n)), None),
         "efficiency": _efficiency_or_note(tokens, answers, notes),
         "similarity": similarity,
+        "threshold": threshold,
         "notes": notes,
     }
 
@@ -673,11 +677,47 @@ def _efficiency_table(block: dict) -> str:
     )
 
 
+def _threshold_table(block: dict) -> str:
+    t = block.get("threshold")
+    header = [
+        "Strategie", "AUC je Frage", "AUC gepoolt", "bester Treffer",
+        f"Rang {TOP_K}", "Schwelle", "leer", f"über {EXPLORE_THRESHOLD_MANY}",
+    ]  # fmt: skip
+    rows: list = []
+    for s in STRATEGY_IDS:
+        v = None if t is None else t["strategies"].get(s)
+        if v is None:
+            rows.append([s, *[DASH] * 7])
+            continue
+        a, best, at_k, c = v["auc"], v["best_relevant"], v["at_k"], v["chunks_at_threshold"]
+        rows.append([
+            s, _f(a["mean"]), _f(a["pooled"]),
+            DASH if best is None else f"{_f(best['min'])}–{_f(best['max'])}",
+            f"{_f(at_k['min'])}–{_f(at_k['max'])}", _f(v["threshold"]),
+            str(c["zero"]), str(c["many"]),
+        ])  # fmt: skip
+    return latex_table(
+        "explore_threshold",
+        "Feste Kosinus-Schwelle im Retrieval (explorativ)",
+        header,
+        rows,
+        "l" + "r" * 7,
+        f"{EXPLORATIVE}. Kosinus-Ähnlichkeit jedes Chunks zur Frage. AUC: Wahrscheinlichkeit, "
+        "dass ein relevanter Chunk ähnlicher ist als ein irrelevanter, je Frage gemittelt oder "
+        "über alle Fragen zusammen (gepoolt, damit muss eine feste Schwelle auskommen). Bester "
+        f"Treffer (bester relevanter Chunk) und Rang {TOP_K}: Spannweite der Ähnlichkeit "
+        "über die Fragen. "
+        f"Schwelle: Median der Ähnlichkeit auf Rang {TOP_K}. Leer und über "
+        f"{EXPLORE_THRESHOLD_MANY}: Zahl der Fragen, die mit dieser Schwelle keinen oder mehr "
+        f"als {EXPLORE_THRESHOLD_MANY} Chunks erhielten.",
+    )
+
+
 def write_tables(block: dict, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     builders = [
         _retrieval_table, _budget_table, _equivalence_table, _winloss_table, _cases_table,
-        _efficiency_table,
+        _efficiency_table, _threshold_table,
     ]  # fmt: skip
     paths = []
     for name, build in zip(TABLE_NAMES, builders, strict=True):

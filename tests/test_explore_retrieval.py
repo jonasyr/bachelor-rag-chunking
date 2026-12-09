@@ -24,6 +24,7 @@ from config import (
 from evaluate_retrieval import question_scores
 from explore_retrieval import (
     METRICS,
+    auc,
     budget_block,
     budget_recall,
     curves,
@@ -34,6 +35,7 @@ from explore_retrieval import (
     retrieval_block,
     similarity_block,
     similarity_curves,
+    threshold_block,
     within_budget,
 )
 from stats import friedman
@@ -425,3 +427,38 @@ def test_similarity_block_reads_no_file_without_examples(tmp_path):
     missing = tmp_path / "absent.npz"
     block = similarity_block({}, {}, {"C1": missing, "C3": missing}, missing, ("C1", "C3"), 40, 5)
     assert block["examples"] == []
+
+
+# ---------------------------------------------------------------- fixed similarity threshold
+
+
+def test_auc_counts_ties_as_half():
+    assert auc([0.9, 0.8], [0.1, 0.2]) == 1.0
+    assert auc([0.1], [0.9]) == 0.0
+    assert auc([0.5], [0.5, 0.1]) == pytest.approx(0.75)  # one tie (1/2) and one win
+
+
+def test_auc_needs_both_classes():
+    assert auc([], [0.1]) is None
+    assert auc([0.2], []) is None
+
+
+def test_threshold_block_on_hand_made_rankings(files):
+    strategies, vectors, query = files
+    ranked = rankings(strategies, vectors, query, QIDS, depth=5)
+    out = threshold_block(ranked, WANTED, vectors, query, ["C1"], k=2, many=1)["strategies"]["C1"]
+    norms = {q: np.linalg.norm(QUERY_WEIGHTS[q]) for q in QIDS}
+    # rank-2 cosines: Q1 4/n, Q2 4/n, Q3 4/n (weights hold 5 and 4 in every query)
+    at_k = sorted(4 / norms[q] for q in QIDS)
+    assert out["at_k"]["min"] == pytest.approx(at_k[0])
+    assert out["at_k"]["median"] == pytest.approx(at_k[1])
+    assert out["threshold"] == pytest.approx(at_k[1])
+    # within a question the relevant chunks lead in Q1 and Q3 (AUC 1) but not in Q2
+    assert out["auc"]["n"] == 3
+    assert out["auc"]["per_question"]["Q1"] == 1.0
+    assert out["auc"]["per_question"]["Q3"] == 1.0
+    assert out["auc"]["pooled"] is not None and 0 <= out["auc"]["pooled"] <= 1
+    counts = out["chunks_at_threshold"]
+    assert counts["min"] >= 0 and counts["max"] <= 5
+    assert counts["zero"] == sum(1 for q in QIDS if counts["per_question"][q] == 0)
+    assert counts["many"] == sum(1 for q in QIDS if counts["per_question"][q] > 1)
