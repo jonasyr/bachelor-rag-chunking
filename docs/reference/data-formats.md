@@ -726,6 +726,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_winloss` | Gewinne, Verluste und Gleichstände je Paar | `reanalyse` |
 | `explore_cases` | Fallbeispiele mit Gesamtwert und Rang des ersten relevanten Chunks je Strategie | `reanalyse` |
 | `explore_efficiency` | je Paar a − b die Zahlen von `reanalysis.efficiency` (siehe unten): Differenz der Kontext-Tokens und relativ, je mit 95-%-Intervall, Anteil „a kürzer“, Differenz des Gesamtwerts mit 90-%-Intervall | `reanalyse` |
+| `explore_threshold` | je Strategie C1–C3 die Zahlen von `reanalysis.threshold` (siehe unten): AUC je Frage (Mittel) und gepoolt, Spannweite der Ähnlichkeit des besten relevanten Chunks und auf Rang k = 5, die Schwelle (Median auf Rang 5) und die Zahl der Fragen ohne Chunk oder mit mehr als `config.EXPLORE_THRESHOLD_MANY` Chunks darüber | `reanalyse` |
 | `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W, p und p (Holm über die Zellen), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
 | `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
 | `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
@@ -764,6 +765,12 @@ und `quality` (Differenz a − b im Satz `score_set` mit dem TOST-Intervall); da
 anderen am weitesten übertrifft (bei Gleichstand die kleinere ID), mit `question_id`, `lead` und je Strategie `curves`
 (`scores` Kosinus der ersten `depth` Chunks in Rangfolge, `relevant` nach der Relevanzregel des Hauptlaufs,
 `first_relevant` 1-basiert oder `null`).
+
+`reanalysis.threshold` (Gedankenexperiment, keine Prüfung; `null` ohne Rangfolgen): `k`, `many` und je Strategie in
+`strategies` über jeden Chunk der vollen Rangfolge: `auc` (`per_question` für Fragen mit relevanten und irrelevanten
+Chunks, `mean`, `median`, `n`, `pooled` über alle Fragen zusammen; Bindungen zählen halb), `best_relevant` und `at_k`
+(`min`/`median`/`max` der Kosinus-Ähnlichkeit), `threshold` (Median von `at_k`) und `chunks_at_threshold`
+(`per_question`, `zero`, `many`, `min`, `max`: Zahl der Chunks mit Ähnlichkeit mindestens `threshold`).
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,

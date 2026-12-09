@@ -102,6 +102,7 @@ from config import (
     EXPLORE_OUTPUT_DIR,
     EXPLORE_SIMILARITY_DEPTH,
     EXPLORE_SIMILARITY_PAIR,
+    EXPLORE_THRESHOLD_MANY,
     FIGURES_DIR,
     GENERATION_RUNS_FILE,
     KEY_POINTS_FILE,
@@ -143,7 +144,7 @@ from config import (
 )
 from embed import load_jsonl
 from evaluate_answers import SCORES_HEADER, SHEET_HEADER
-from explore_retrieval import Rankings, load_wanted, rankings, similarity_block
+from explore_retrieval import Rankings, load_wanted, rankings, similarity_block, threshold_block
 from run_log import append_step_run, latest_run, require_clean_tree, require_run, sha256_of
 from scoring_rules import CHECKS_HEADER, KEY_POINTS_HEADER
 
@@ -275,6 +276,18 @@ def load_inputs(root: Path) -> dict:
         "human": _score_map(human) if human else None,
         # context tokens of the top TOP_K per question and strategy (efficiency, ADR 0054)
         "tokens": tokens,
+        # a fixed similarity threshold against the top TOP_K, over every ranked chunk
+        "threshold": threshold_block(
+            ranked,
+            wanted,
+            vector_files,
+            query_file,
+            list(STRATEGY_IDS),
+            TOP_K,
+            EXPLORE_THRESHOLD_MANY,
+        )
+        if ranked
+        else None,  # fmt: skip
         # cosine curves of two rule-picked example questions (similarity figure, 4.5)
         "similarity": similarity_block(
             ranked,
@@ -311,6 +324,7 @@ def reanalyse(out_dir: Path = EXPLORE_OUTPUT_DIR, root: Path = ROOT) -> dict:
         inputs["notes"],
         tokens=inputs.get("tokens"),
         similarity=inputs.get("similarity"),
+        threshold=inputs.get("threshold"),
     )
     explore_report.write_figures(
         block, out_dir / FIGURES_DIR.relative_to(OUTPUT_DIR), block["notes"]

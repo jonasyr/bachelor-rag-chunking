@@ -643,6 +643,9 @@ EXPLORE_CASES = 8  # case questions: largest range of the total score over C1-C3
 # EXPLORE_SIMILARITY_DEPTH chunks of both strategies
 EXPLORE_SIMILARITY_PAIR = ("C1", "C3")
 EXPLORE_SIMILARITY_DEPTH = 40
+# fixed similarity threshold instead of the top k (explorative, `explore_threshold`): a question
+# with more chunks than this above the threshold counts as getting "many"
+EXPLORE_THRESHOLD_MANY = 2 * TOP_K
 # efficiency (ADR 0054, add. 30.11.2026): context tokens of the top TOP_K per question against the
 # answer quality; pairs as a - b, the strategy that saves first; quality from this score set
 EXPLORE_EFFICIENCY_PAIRS = (("C3", "C1"), ("C3", "C2"), ("C1", "C2"))

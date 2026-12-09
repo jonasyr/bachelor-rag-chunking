@@ -224,6 +224,7 @@ def test_load_inputs_has_groups(monkeypatch, tmp_path):
         "files",
         "tokens",
         "similarity",
+        "threshold",
     }
     assert inputs["tokens"] == {s: {"Q1": 100.0, "Q2": 100.0} for s in config.STRATEGY_IDS}
     assert inputs["scores"]["hybrid"]["C1"] == {"Q1": 2.0, "Q2": 1.0}
