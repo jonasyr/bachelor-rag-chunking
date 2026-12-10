@@ -73,7 +73,7 @@ from config import (  # noqa: E402
     RUBRIC_MAX_SCORE,
     STRATEGY_IDS,
 )
-from report_tables import fmt_de  # noqa: E402
+from report_tables import fmt_de, level_label  # noqa: E402
 from stats import mean_diff_ci  # noqa: E402
 
 (K1,) = CONTROL_STRATEGIES  # "K1"
@@ -451,8 +451,11 @@ def _composition(data: AnalysisData, path: Path) -> Path:
     for (i, j), n in np.ndenumerate(matrix):
         ink = FIGURE_MUTED if n == 0 else digit_color(SEQUENTIAL(n / top))
         ax.text(j + 0.5, i + 0.5, str(int(n)), ha="center", va="center", color=ink)
-    ax.set_xticks(np.arange(len(table.columns)) + 0.5, list(table.columns))
-    ax.set_yticks(np.arange(len(table.index)) + 0.5, list(table.index))
+    ax.set_xticks(
+        np.arange(len(table.columns)) + 0.5,
+        [level_label("difficulty", c) for c in table.columns],
+    )
+    ax.set_yticks(np.arange(len(table.index)) + 0.5, [level_label("type", i) for i in table.index])
     ax.xaxis.tick_top()  # column header on top, as in a table; the cells end the object
     ax.xaxis.set_label_position("top")
     ax.set_xlabel("Konstruktionsklasse", labelpad=FIGURE_TOP_LABEL_PAD)  # clear of the column names

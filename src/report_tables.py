@@ -106,6 +106,18 @@ VERDICT_LABELS = {
     "not judged": "nicht beurteilt",
 }
 GROUPS = {"type": "Fragetyp", "difficulty": "Konstruktionsklasse", "verdict": "Closed-book-Urteil"}
+# German names of the question types and construction classes, as the thesis text uses them
+LEVEL_LABELS = {
+    "type": {
+        "factual": "faktisch", "procedural": "prozedural", "conceptual": "konzeptuell",
+        "comparative": "vergleichend", "limitation": "Einschränkung",
+    },
+    "difficulty": {
+        "single": "ein Abschnitt", "multi-section": "mehrere Abschnitte", "detail": "Detail",
+        "paraphrase": "Paraphrase",
+    },
+    "verdict": VERDICT_LABELS,
+}  # fmt: skip
 _LATEX = {
     "\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
     "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
@@ -182,6 +194,11 @@ def latex_table(
         r"\end{table}",
     ]
     return "\n".join(lines) + "\n"
+
+
+def level_label(dimension: str, level: str) -> str:
+    """The printed name of a question group level (LEVEL_LABELS); unknown levels pass through."""
+    return LEVEL_LABELS.get(dimension, {}).get(level, level)
 
 
 def _group(label: str, columns: int, first: bool) -> str:
@@ -916,7 +933,7 @@ def _agreement_table(results: dict, key: str, title: str, lead: str) -> str:
     both = {"agreement": "beide Personen", "agreement_intra": "beide Durchgänge"}.get(
         key, "beide Bewertungen"
     )
-    header = ["Merkmal", "n", "Übereinstimmung", "AC1/AC2 [KI]", "α [KI]"]
+    header = ["Merkmal", "n", "Übereinstimmung", "AC1/AC2 [Intervall]", "α [Intervall]"]
     rows: list[list[str] | str] = []
     group = None
     for r in block["rows"]:
@@ -1001,8 +1018,7 @@ def _breakdown_table(results: dict) -> str:
     for group, levels in results["breakdown"].items():
         rows.append(_group(GROUPS[group], columns, not rows))
         for level, v in levels.items():
-            shown = VERDICT_LABELS.get(level, level) if group == "verdict" else level
-            row = [shown, str(v["n"])]
+            row = [level_label(group, level), str(v["n"])]
             for s in STRATEGY_IDS:
                 row += [
                     fmt_de(v["total_score"][s], REPORT_DECIMALS),

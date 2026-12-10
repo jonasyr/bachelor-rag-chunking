@@ -61,6 +61,7 @@ from config import (  # noqa: E402
     FIGURE_STRESS_CELL_GAP,
     FIGURE_STRESS_NO_LINE,
     LLM_RATER_MODEL,
+    REPORT_CLASSES_LABEL_WIDTH_CM,
     RUBRIC_CRITERIA,
     RUBRIC_MAX_SCORE,
     STRATEGY_IDS,
@@ -201,7 +202,7 @@ def _classes_table(block: dict) -> str:
     def row(dimension: str, level: str) -> list:
         # n sits below the level, on the interval row: a column of its own overflowed the page
         d = block["differences"][dimension][level]
-        values, intervals = [level], [f"n = {d['n']}"]
+        values, intervals = [report_tables.level_label(dimension, level)], [f"n = {d['n']}"]
         for a, b in EXPLORE_CLASS_COMPARISONS:
             key = pair_key(a, b)
             main = block["main_ci"][dimension][level][key]
@@ -217,7 +218,8 @@ def _classes_table(block: dict) -> str:
         "Unterschied von C3 je Fragegruppe (explorativ)",
         header,
         _rows_by_level(block, columns, row),
-        "l" + "r" * (columns - 1),
+        rf">{{\raggedright\arraybackslash}}p{{{REPORT_CLASSES_LABEL_WIDTH_CM}cm}}"
+        + "r" * (columns - 1),
         f"{EXPLORATIVE}; {POST_HOC}. Mittlere Differenz des Gesamtwerts (Skala 0 bis "
         f"{RUBRIC_MAX_SCORE}) je Frage, darunter das {level}-%-Bootstrap-Intervall über die "
         f"Fragen ({_int_de(ANALYSIS_BOOTSTRAP_REPS)} Wiederholungen). Hauptzelle: Werte des "
@@ -242,7 +244,11 @@ def _long_rows(block: dict, key: str, values) -> callable:
         n = block["groups"][dimension][level]
         entry = block[key][dimension][level]
         return [
-            [f"{level} ({n})" if i == 0 else "", s, *values(entry[s])]
+            [
+                f"{report_tables.level_label(dimension, level)} ({n})" if i == 0 else "",
+                s,
+                *values(entry[s]),
+            ]
             for i, s in enumerate(STRATEGY_IDS)
         ]
 
@@ -392,7 +398,10 @@ def _row_layout(block: dict) -> list[tuple[str, str | None, str | None]]:
     rows: list[tuple[str, str | None, str | None]] = []
     for dimension, levels in block["groups"].items():
         rows.append((DIMENSION_LABELS[dimension], None, None))
-        rows += [(f"{level} ({n})", dimension, level) for level, n in levels.items()]
+        rows += [
+            (f"{report_tables.level_label(dimension, level)} ({n})", dimension, level)
+            for level, n in levels.items()
+        ]
     return rows
 
 

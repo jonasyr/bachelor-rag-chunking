@@ -481,6 +481,9 @@ ANALYSIS_SEED = 20261026  # seed of that bootstrap; fixed before the main run, n
 REPORT_DECIMALS = 2  # decimals of scores, metrics, test statistics and effect sizes in the tables
 REPORT_P_DECIMALS = 3  # decimals of p-values; smaller ones are shown as "<0,001"
 REPORT_COST_DECIMALS = 5  # decimals of costs in USD in the efficiency table
+# width of the wrapping group column of explore_classes.tex: "mehrere Abschnitte" breaks, the
+# longest one-word group name ("Einschränkung") stays on one line, and the table fits the page
+REPORT_CLASSES_LABEL_WIDTH_CM = 2.3
 BYTES_PER_MB = 1_000_000  # index size in MB (decimal)
 JSON_DECIMALS = 6  # floats in analysis.json are rounded to this many decimals
 # Figures in final size for the thesis (PaperLab SoT 2, AUD-01 Nr. 13): 17 cm wide, Arial >= 8 pt,
@@ -654,7 +657,7 @@ EXPLORE_EFFICIENCY_SET = "hybrid"
 # agrees with every verdict and with the interval printed with fewer decimals (D52)
 EXPLORE_MARGIN_DECIMALS = 3
 EXPLORE_PARAM_DECIMALS = 2  # decimals of margins, power and alpha in the exploratory tables (D52)
-EXPLORE_LEVEL_DECIMALS = 0  # decimals of the TOST level in percent ("90-%-KI") (D52)
+EXPLORE_LEVEL_DECIMALS = 0  # decimals of the TOST level in percent ("90-%-Intervall") (D52)
 EXPLORE_PCT_DECIMALS = 0  # decimals of shares in percent (efficiency: "-16 %")
 STRESS_TOP_KS = (1, 3)  # new k of the stress test: prefixes of the main top-5 ranking (D52)
 STRESS_WEAK_MODEL = "gpt-4o-mini-2024-07-18"  # weaker generator, dated snapshot, no reasoning (D52)

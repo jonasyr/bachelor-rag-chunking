@@ -500,7 +500,7 @@ def _equivalence_table(block: dict) -> str:
             for c in [
                 "Paar",
                 "Differenz",
-                f"{level}-%-KI",
+                f"{level}-%-Intervall",
                 "kleinste Grenze",
                 *map(_margin, margins),
                 "einzeln",
@@ -638,12 +638,12 @@ def _efficiency_table(block: dict) -> str:
             for c in [
                 "Paar",
                 "Tokens",
-                f"{tok}-%-KI",
+                f"{tok}-%-Intervall",
                 "relativ",
-                f"{tok}-%-KI",
+                f"{tok}-%-Intervall",
                 "a kürzer",
                 "Gesamtwert",
-                f"{qual}-%-KI",
+                f"{qual}-%-Intervall",
             ]  # fmt: skip
         )
         + r" \\"
@@ -1308,8 +1308,8 @@ def _stress_answers_table(block: dict) -> str:
     n = len(STRATEGY_IDS)
     columns = 1 + n + 3 + len(PAIRS) + 1
     header = _two_level(
-        [("", 1), ("Gesamtwert", n), ("Friedman", 3), (f"Differenz ({_pct()}-%-KI)", len(PAIRS)),
-         ("", 1)],
+        [("", 1), ("Gesamtwert", n), ("Friedman", 3),
+         (f"Differenz ({_pct()}-%-Intervall)", len(PAIRS)), ("", 1)],
         ["k", *STRATEGY_IDS, "W", "p", "p (Holm)", *pair_names, "n"],
     )  # fmt: skip
     rows: list = []

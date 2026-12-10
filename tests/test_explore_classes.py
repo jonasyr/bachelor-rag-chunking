@@ -513,8 +513,10 @@ def test_classes_table_has_both_groupings_and_the_global_tests(class_block, tmp_
     assert "Fragetyp" in text and "Konstruktionsklasse" in text
     assert text.index("Fragetyp") < text.index("Konstruktionsklasse")
     assert "(von 6)" in text and "Holm" in text and "ε²" in text
-    for level in ("conceptual", "detail", "factual", "multi-section", "single"):
-        assert level in text
+    for label in ("konzeptuell", "faktisch", "mehrere Abschnitte", "ein Abschnitt"):
+        assert label in text
+    assert "multi-section" not in text
+    assert r">{\raggedright\arraybackslash}p{" in text  # long group names wrap, not overflow
 
 
 def test_classes_tables_missing_cells_print_dashes(gap_block, tmp_path):
