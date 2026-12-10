@@ -165,7 +165,7 @@ def _judge_strategy_table(block: dict) -> str:
     return latex_table(
         "explore_judge_strategy",
         "Bewerter und Strategie (explorativ)",
-        ["Strategie/Paar", "Differenz", f"{level}-%-KI", "n"],
+        ["Strategie/Paar", "Differenz", f"{level}-%-Intervall", "n"],
         rows,
         "lrrr",
         f"{EXPLORATIVE}. Auf den Fragen, die manuell und vom LLM bewertet wurden (n). Je "

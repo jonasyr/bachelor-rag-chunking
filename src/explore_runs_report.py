@@ -107,7 +107,16 @@ from explore_report import (
 from explore_retrieval import LABEL, Rankings, retrieval_block
 from explore_robust import judge_checks, judge_strategy
 from report_figures import CM, WIDTH, _de_axis, _save, _style
-from report_tables import CHECK_LABELS, CRITERION_LABELS, DASH, MINUS, fmt_de, fmt_p, latex_table
+from report_tables import (
+    CHECK_LABELS,
+    CRITERION_LABELS,
+    DASH,
+    MINUS,
+    fmt_de,
+    fmt_p,
+    latex_table,
+    level_label,
+)
 from scoring_rules import CHECKS
 from stats import cluster_bootstrap_ci, friedman, gwet_ac, mean_diff_ci, ordinal_weights
 
@@ -556,7 +565,7 @@ def _noise_table(block: dict) -> str:
     return latex_table(
         "explore_noise",
         "Rauschen bei Wiederholung von Bewertung und Generierung (explorativ)",
-        ["Paar/Strategie", "Änderung", f"{level}-%-KI", "Bezug", "n"],
+        ["Paar/Strategie", "Änderung", f"{level}-%-Intervall", "Bezug", "n"],
         rows,
         "l" + "r" * (NOISE_COLUMNS - 1),
         f"{EXPLORATIVE}. Nur Werte des LLM ({block['judge']}), Skala 0 bis "
@@ -592,7 +601,7 @@ def _group_rows(groups: dict, cells: list[str], comparisons) -> list:
     rows = []
     for dimension in EXPLORE_CLASS_DIMENSIONS:
         for level, values in groups[dimension].items():
-            row = [f"{DIMENSION_LABELS[dimension]} {level} ({values['n']})"]
+            row = [f"{DIMENSION_LABELS[dimension]} {level_label(dimension, level)} ({values['n']})"]
             for cell in cells:
                 for a, b in comparisons:
                     v = values["comparisons"][pair_key(a, b)]["cells"].get(cell)
@@ -619,7 +628,9 @@ def _c3tok_rows(r: dict | None) -> list:
     diffs = [r["pairs"][pair_key(C3TOK, s)] for s in STRATEGY_IDS]
     rows.append([f"{C3TOK_HEAD_LABELS[C3TOK]} minus Spalte", *(_f(d["mean_diff"]) for d in diffs),
                  ""])  # fmt: skip
-    rows.append([f"{_level()}-%-KI", *(f"[{_f(d['low'])}; {_f(d['high'])}]" for d in diffs), ""])
+    rows.append(
+        [f"{_level()}-%-Intervall", *(f"[{_f(d['low'])}; {_f(d['high'])}]" for d in diffs), ""]
+    )
     return rows
 
 
@@ -638,7 +649,10 @@ def _c3tok_table(block: dict) -> str:
         rows += [r"\addlinespace", sub]
         if r is None:
             rows += [
-                [f"{DIMENSION_LABELS[d]} {lv} ({count})", *[DASH] * (2 * len(comparisons))]
+                [
+                    f"{DIMENSION_LABELS[d]} {level_label(d, lv)} ({count})",
+                    *[DASH] * (2 * len(comparisons)),
+                ]
                 for d, lvs in block["groups"].items()
                 for lv, count in lvs.items()
             ]
@@ -807,7 +821,9 @@ def _judge2_strategy_table(block: dict) -> str:
                 cells.append(" / ".join(
                     _f(values[pair_key(a, b)]["cells"].get(r)) for a, b in EXPLORE_CLASS_COMPARISONS
                 ))  # fmt: skip
-            rows.append([f"{DIMENSION_LABELS[dimension]} {lv} ({count})", *cells])
+            rows.append(
+                [f"{DIMENSION_LABELS[dimension]} {level_label(dimension, lv)} ({count})", *cells]
+            )
     level = _level()
     model = JUDGE2_MODEL if j is None else j["model"]
     return latex_table(

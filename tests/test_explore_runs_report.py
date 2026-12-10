@@ -408,14 +408,14 @@ def test_noise_table_names_the_sources_and_the_band(block, tmp_path):
     text = (tmp_path / "explore_noise.tex").read_text(encoding="utf-8")
     assert "Nur Richter" in text and "Generierung und Richter" in text
     assert "Nur Generierung" in text and "Rauschband" in text and "AC2" in text
-    assert "90-\\%-KI" in text
+    assert "90-\\%-Intervall" in text and "KI" not in text
 
 
 def test_c3tok_table_has_the_groups_and_the_token_check(block, tmp_path):
     write_runs_tables(block, tmp_path)
     text = (tmp_path / "explore_c3tok.tex").read_text(encoding="utf-8")
     assert "tokengleich" in text and "Kontext-Tokens" in text
-    assert "Typ factual (3)" in text and "Klasse single (3)" in text
+    assert "Typ faktisch (3)" in text and "Klasse ein Abschnitt (3)" in text
     assert text.count(DASH) >= len(EXPLORE_CLASS_COMPARISONS)  # c3tok-mini missing
 
 

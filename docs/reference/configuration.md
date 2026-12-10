@@ -242,6 +242,7 @@ beschrieben.
 | `REPORT_DECIMALS` | `2` | Nachkommastellen von Werten, Kennzahlen, Teststatistiken und Effektstärken in den Tabellen | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `REPORT_P_DECIMALS` | `3` | Nachkommastellen der p-Werte; kleinere erscheinen als `<0,001` | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `REPORT_COST_DECIMALS` | `5` | Nachkommastellen der Kosten (USD) in der Effizienztabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `REPORT_CLASSES_LABEL_WIDTH_CM` | `2.3` | Breite der umbrechenden Gruppenspalte in `explore_classes.tex` (Gruppennamen deutsch, die Tabelle bleibt im Satzspiegel) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `BYTES_PER_MB` | `1000000` | Indexgröße in MB (dezimal) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `JSON_DECIMALS` | `6` | Rundung der Gleitkommazahlen in `analysis.json` | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `FIGURE_WIDTH_CM`, `FIGURE_HEIGHT_CM` | `17.0`, `6.5` | Abbildungen in Endgröße (Breite des Satzspiegels; Standardhöhe, Panels und Heatmap wachsen mit ihren Zeilen) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
@@ -339,7 +340,7 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `EXPLORE_MARGIN_DECIMALS` | `3` | Nachkommastellen der kleinsten noch haltbaren Äquivalenzgrenze; nach unten abgerundet, damit die angezeigte Grenze nie enger ist als das gedruckte Intervall erlaubt | [ADR 0052, Nachtrag „Robustheit“](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-robustheit-der-explorativen-auswertung) |
 | `EXPLORE_PCT_DECIMALS` | `0` | Nachkommastellen von Anteilen in Prozent (Effizienz: „−16 %“) | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz) |
 | `EXPLORE_EFFICIENCY_PAIRS`, `EXPLORE_EFFICIENCY_SET` | `(("C3", "C1"), ("C3", "C2"), ("C1", "C2"))`, `"hybrid"` | Paare a − b der Effizienz (die sparende Strategie zuerst) und der Bewertungssatz ihrer Qualität | [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz) |
-| `EXPLORE_LEVEL_DECIMALS` | `0` | Nachkommastellen des TOST-Niveaus in Prozent („90-%-KI“) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
+| `EXPLORE_LEVEL_DECIMALS` | `0` | Nachkommastellen des TOST-Niveaus in Prozent („90-%-Intervall“) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_TOP_KS` | `(1, 3)` | neue k des Stresstests, Präfixe der Top-5-Rangliste des Hauptlaufs | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_WEAK_MODEL` | `"gpt-4o-mini-2024-07-18"` | schwacher Generator: datierter Snapshot, kein Reasoning-Modell (kein `reasoning_effort`), Temperatur `LLM_TEMPERATURE`, `max_completion_tokens` `LLM_MAX_TOKENS` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `STRESS_WEAK_MODEL_FALLBACK` | `"gpt-4.1-mini-2025-04-14"` | vorab festgelegtes Ersatzmodell, nur wenn die API das schwache Modell nicht listet | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |

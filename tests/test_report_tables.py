@@ -14,6 +14,7 @@ from report_tables import (
     fmt_p,
     latex_escape,
     latex_table,
+    level_label,
     write_json,
     write_tables,
 )
@@ -242,6 +243,22 @@ def test_gating_pairs_only_for_significant_metric():
     results = build_results(make_data(), 0.05)
     for r in results["confirmatory"].values():
         assert ("pairs" in r) == r["significant"]
+
+
+def test_group_levels_get_the_thesis_names():
+    assert level_label("type", "factual") == "faktisch"
+    assert level_label("type", "limitation") == "Einschränkung"
+    assert level_label("difficulty", "multi-section") == "mehrere Abschnitte"
+    assert level_label("difficulty", "single") == "ein Abschnitt"
+    assert level_label("verdict", "known") == "bekannt (hit)"
+    assert level_label("type", "multi_part") == "multi_part"  # unknown levels pass through
+
+
+def test_breakdown_shows_german_group_names(tmp_path):
+    write_tables(build_results(make_data(), 0.05), tmp_path)
+    text = (tmp_path / "breakdown.tex").read_text(encoding="utf-8")
+    assert "faktisch & " in text and "ein Abschnitt & " in text
+    assert "factual & " not in text
 
 
 def test_labels_are_escaped(tmp_path):
@@ -530,7 +547,8 @@ def test_differences_table(tmp_path):
 
 
 def test_agreement_table_unchanged_for_r2(tmp_path, monkeypatch):
-    """The R2 table is byte-identical to what the code wrote before the repeat rating existed."""
+    """The R2 table is byte-identical to what the code wrote before the repeat rating existed
+    (header "[Intervall]" since the review: KI means AI in the thesis)."""
     import hashlib
 
     import agreement
@@ -538,7 +556,7 @@ def test_agreement_table_unchanged_for_r2(tmp_path, monkeypatch):
     monkeypatch.setattr(agreement, "AGREEMENT_BOOTSTRAP_REPS", 100)
     write_tables(build_results(agreement_data(), 0.05), tmp_path)
     digest = hashlib.sha256((tmp_path / "agreement.tex").read_bytes()).hexdigest()
-    assert digest == "69e19423ff7ab2af0d0f9b02dd379512879c0accfdfbf86e64584977d76105b5"
+    assert digest == "2630caf41941c42d053a1a0ec7513104f019060983a993c22cac92ab93d0d2a7"
     assert not (tmp_path / "agreement_intra.tex").exists()
 
 
@@ -570,6 +588,7 @@ def test_agreement_llm_table_written(tmp_path, monkeypatch):
     assert r"\label{tab:agreement_llm}" in text
     assert "Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter" in text
     assert "judge-x" in text and f"{llm['answers']} Antworten" in text
+    assert "AC1/AC2 [Intervall]" in text and "KI" not in text  # KI is AI in the thesis
     assert not (tmp_path / "agreement_intra.tex").exists()
 
 
