@@ -1,12 +1,15 @@
 """The versioned data reproduce the versioned `output/` byte for byte (tables, CSV, JSON).
 
 Runs the main analysis (`analyse.run`) and the five offline modes of `explore.py` into a temporary
-folder and compares every file with `output/`. Figures (PDF) are left out: they are byte-identical
-only with Arial (`PAPERLAB_FONTS`, docs/how-to/reproduce-the-results.md). Without Arial the JSON
-files differ by exactly one note, which is removed before the comparison.
+folder and compares every file with the committed `output/` (read from git `HEAD`, so a local run
+that overwrote the working copy cannot make the test pass). Figures (PDF) are compared by name
+only: their bytes are identical only with Arial (`PAPERLAB_FONTS`,
+docs/how-to/reproduce-the-results.md). Without Arial the JSON files differ by exactly one note,
+which is removed before the comparison.
 """
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,7 +18,7 @@ import analyse
 import analysis_data
 import explore
 import report_figures
-from config import EXPLORE_OUTPUT_DIR, OUTPUT_DIR
+from config import EXPLORE_OUTPUT_DIR, OUTPUT_DIR, ROOT
 
 EXPLORE_MODES = ("reanalyse", "analyse", "classes", "robustness", "runs-analyse")
 ARIAL_NOTE = "Arial nicht gefunden (PAPERLAB_FONTS): Abbildungen in DejaVu Sans"
@@ -29,10 +32,23 @@ def _without_arial_note(value):
     return value
 
 
-def _compared_files(root: Path) -> list[Path]:
-    return sorted(
-        p.relative_to(root) for p in root.rglob("*") if p.is_file() and p.suffix != ".pdf"
-    )
+def _files(root: Path) -> list[Path]:
+    return sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file())
+
+
+def _versioned_files() -> list[Path]:
+    rel = OUTPUT_DIR.relative_to(ROOT).as_posix()
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", rel], cwd=ROOT, capture_output=True, check=True
+    ).stdout.decode()
+    return sorted(Path(name).relative_to(rel) for name in listed.split("\0") if name)
+
+
+def _versioned_bytes(rel: Path) -> bytes:
+    path = (OUTPUT_DIR / rel).relative_to(ROOT).as_posix()
+    return subprocess.run(
+        ["git", "show", f"HEAD:{path}"], cwd=ROOT, capture_output=True, check=True
+    ).stdout
 
 
 @pytest.fixture(scope="module")
@@ -46,12 +62,12 @@ def regenerated(tmp_path_factory) -> Path:
 
 
 def test_same_files_as_versioned_output(regenerated):
-    assert _compared_files(regenerated) == _compared_files(OUTPUT_DIR)
+    assert _files(regenerated) == _versioned_files()
 
 
-@pytest.mark.parametrize("rel", _compared_files(OUTPUT_DIR), ids=str)
+@pytest.mark.parametrize("rel", [p for p in _versioned_files() if p.suffix != ".pdf"], ids=str)
 def test_file_is_reproduced(regenerated, rel):
-    new, old = (regenerated / rel).read_bytes(), (OUTPUT_DIR / rel).read_bytes()
+    new, old = (regenerated / rel).read_bytes(), _versioned_bytes(rel)
     if new == old:
         return
     assert rel.suffix == ".json" and report_figures.font_path() is None, f"{rel} differs"
