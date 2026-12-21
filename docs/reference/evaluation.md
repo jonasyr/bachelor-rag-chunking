@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Datenformate](data-formats.md#auswertung-output), [Forschungsdesign](../explanation/research-design.md#warum-die-evaluation-so-angelegt-ist), [Experiment durchführen](../how-to/run-the-experiment.md)*
 
-Stand: 30.11.2026. Diese Seite beschreibt die Maße; Ablauf und Befehle stehen in
+Diese Seite beschreibt die Maße; Ablauf und Befehle stehen in
 [Experiment durchführen](../how-to/run-the-experiment.md), Parameterwerte (`TOP_K`, Überlappungsschwellen, Rubrik) in
 [Konfiguration](configuration.md).
 
@@ -405,6 +405,8 @@ den Vektoren berechnet werden, müssen zusätzlich Chunk-, Vektor- und Anfrageda
 | Sensitivitätsanalyse | kleinster nachweisbarer mittlerer Unterschied bei n gepaarten Fragen, α = `config.ANALYSIS_ALPHA`, Teststärke `config.EXPLORE_POWER` (Normalapproximation des gepaarten t-Tests, auch mit Bonferroni über drei Paare) |
 | Gewinne, Verluste, Gleichstände | je Strategiepaar die Zahl der Fragen, in denen die erste Strategie einen höheren, niedrigeren oder gleichen Gesamtwert hat |
 | Fallbeispiele | Fragen mit der größten Spannweite des Gesamtwerts über C1–C3, mit dem Rang des ersten relevanten Chunks je Strategie |
+| Ähnlichkeitskurve (Illustration, [Nachtrag 09.12.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-09122026-ähnlichkeitskurve-und-feste-schwelle)) | je Strategie des Paars `config.EXPLORE_SIMILARITY_PAIR` (C1, C3) die Frage, bei der ihr reziproker Rang@`TOP_K` den der anderen am weitesten übertrifft (bei Gleichstand die kleinere ID); gezeigt wird die Kosinus-Ähnlichkeit zur Frage über die ersten `config.EXPLORE_SIMILARITY_DEPTH` Ränge beider Strategien, relevante Chunks nach der Relevanzregel markiert; keine Prüfung (`reanalysis.similarity`, Abbildung `explore_similarity`) |
+| Feste Schwelle statt Top-k (Gedankenexperiment, [Nachtrag 09.12.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-09122026-ähnlichkeitskurve-und-feste-schwelle)) | je Strategie C1–C3 über jeden Chunk der vollen Rangfolge: AUC relevanter gegen irrelevante Chunks je Frage (Mittel und Median über die Fragen mit beiden Arten) und gepoolt über alle Fragen (damit muss eine feste Schwelle auskommen; Bindungen zählen halb); Spannweite der Ähnlichkeit des besten relevanten Chunks und des Chunks auf Rang `TOP_K`; Schwelle = Median der Ähnlichkeit auf Rang `TOP_K`; je Frage die Zahl der Chunks mit Ähnlichkeit mindestens der Schwelle, gezählt „keiner“ und „mehr als `config.EXPLORE_THRESHOLD_MANY`“; keine Prüfung (`reanalysis.threshold`, Tabelle `explore_threshold`) |
 
 ### Effizienz der Strategien
 

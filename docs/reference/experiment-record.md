@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Korpus](corpus.md), [Datenformate](data-formats.md), [Vue-Historie](experiment-record-vue.md)*
 
-Stand: 30.11.2026. Gemessene Werte aller Läufe auf dem e2e-Korpus mit Datum; wird mit jedem Lauf fortgeschrieben und
+Gemessene Werte aller Läufe auf dem e2e-Korpus mit Datum; wird mit jedem Lauf fortgeschrieben und
 ist die Quelle für das Methodik- und Implementierungskapitel. Ausschnitt und Umfang des Korpus: [Korpus](corpus.md)
 ([ADR 0038](../adr/0038-korpus-e2e.md)); Parameter: [Konfiguration](configuration.md). Die abgeschlossenen Werte des
 Vue.js-Korpus (bis 18.10.2026) stehen in [Experiment-Protokoll: Vue.js](experiment-record-vue.md). Dateigrößen in
@@ -298,6 +298,26 @@ Gleichwertigkeitstests.
 
 Mittel je Frage: C1 2.362, C2 2.406, C3 1.987 Tokens. Alle drei Qualitätsintervalle liegen innerhalb ±0,2
 (nachträglich gewählte Grenze, explorativ).
+
+## Ähnlichkeitskurve und feste Schwelle, 09.12.2026
+
+Explorativ, ohne API, Teil von `--mode reanalyse`
+([ADR 0052, Nachtrag 09.12.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-09122026-ähnlichkeitskurve-und-feste-schwelle);
+Verfahren: [Evaluation](evaluation.md#explorative-auswertung)). **Ähnlichkeitskurve** (PR #96, Merge `0681f67`;
+Abbildung `explore_similarity`, Werte in `explore.json` `reanalysis.similarity`): Die Regel wählt Q003 (C1 vorn:
+erster relevanter Chunk unter C1 auf Rang 1, unter C3 auf Rang 12) und Q007 (C3 vorn: Rang 1 gegen 12 unter C1).
+**Feste Schwelle** (PR #97, Merge `1fa28ee`; Tabelle `explore_threshold`, Werte in `reanalysis.threshold`), über
+jeden Chunk der vollen Rangfolge, 48 Fragen:
+
+| Strategie | AUC je Frage (Mittel) | AUC gepoolt | bester relevanter Chunk | Rang 5 | Schwelle | Fragen ohne Chunk | mehr als 10 |
+|---|---:|---:|---|---|---:|---:|---:|
+| C1 | 0,907 | 0,811 | 0,340–0,661 | 0,345–0,583 | 0,460 | 10 | 11 |
+| C2 | 0,903 | 0,806 | 0,320–0,709 | 0,360–0,583 | 0,468 | 11 | 11 |
+| C3 | 0,937 | 0,847 | 0,306–0,681 | 0,350–0,584 | 0,458 | 4 | 12 |
+
+Innerhalb einer Frage trennt die Ähnlichkeit relevante von irrelevanten Chunks gut, über die Fragen hinweg deutlich
+schlechter; eine feste Schwelle ließe einige Fragen leer und gäbe anderen mehr als doppelt so viele Chunks wie
+`TOP_K`.
 
 ## Pilot e2e (19./20.10.2026)
 

@@ -770,7 +770,9 @@ anderen am weitesten übertrifft (bei Gleichstand die kleinere ID), mit `questio
 `strategies` über jeden Chunk der vollen Rangfolge: `auc` (`per_question` für Fragen mit relevanten und irrelevanten
 Chunks, `mean`, `median`, `n`, `pooled` über alle Fragen zusammen; Bindungen zählen halb), `best_relevant` und `at_k`
 (`min`/`median`/`max` der Kosinus-Ähnlichkeit), `threshold` (Median von `at_k`) und `chunks_at_threshold`
-(`per_question`, `zero`, `many`, `min`, `max`: Zahl der Chunks mit Ähnlichkeit mindestens `threshold`).
+(`per_question`, `zero`, `many`, `min`, `max`: Zahl der Chunks mit Ähnlichkeit mindestens `threshold`). Verfahren
+beider Blöcke: [Evaluation](evaluation.md#explorative-auswertung); Entscheidung:
+[ADR 0052, Nachtrag 09.12.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-09122026-ähnlichkeitskurve-und-feste-schwelle).
 
 **`output/explore/explore.json`**: sortierte Schlüssel, Gleitkommazahlen auf `config.JSON_DECIMALS` gerundet wie
 `analysis.json`. Oberste Schlüssel: `reanalysis` (Retrieval-Kurven, Budget, TOST, Sensitivität, Gewinne/Verluste,
