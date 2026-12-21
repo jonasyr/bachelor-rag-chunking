@@ -28,11 +28,25 @@ py src/retrieve.py
 py src/retrieve.py --control
 retrieval=(data/evaluation/retrieved_results.csv data/evaluation/retrieved_results_control.csv)
 if ! git diff --quiet -- "${retrieval[@]}"; then
-  # every later step checks its inputs against the run logs, so stop here with the actual difference
-  echo "retrieval differs from the versioned results (vector search on this machine):" >&2
-  git diff --stat -- "${retrieval[@]}" >&2
-  git diff -U0 -- "${retrieval[@]}" | head -40 >&2
-  exit 1
+  # The vector search can round the 6th decimal of a score differently on another CPU. Accept that
+  # only if every rank, chunk and relevance flag is identical, then continue from the versioned
+  # files: every later step checks its inputs against the run logs by hash.
+  for f in "${retrieval[@]}"; do
+    git show "HEAD:$f" | uv run --frozen python -c '
+import csv, io, sys
+old = list(csv.reader(io.StringIO(sys.stdin.read())))
+new = list(csv.reader(open(sys.argv[1], newline="")))
+same = len(old) == len(new) and all(
+    o[:4] + o[5:] == n[:4] + n[5:] and (o == n or abs(float(o[4]) - float(n[4])) <= 1.5e-6)
+    for o, n in zip(old, new)
+)
+diffs = sum(o != n for o, n in zip(old, new))
+print(f"{sys.argv[1]}: {diffs} score(s) differ by at most 1e-6, ranks and relevance identical"
+      if same else f"{sys.argv[1]}: retrieval differs beyond score rounding", file=sys.stderr)
+sys.exit(0 if same else 1)
+' "$f" || { git diff -U0 -- "$f" | head -40 >&2; exit 1; }
+  done
+  git checkout -- "${retrieval[@]}"
 fi
 py src/evaluate_retrieval.py
 py src/evaluate_retrieval.py --control

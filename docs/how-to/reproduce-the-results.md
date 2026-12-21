@@ -21,21 +21,25 @@ bachelor-rag-chunking/scripts/reproduce.sh
 Das Skript läuft aus jedem Arbeitsverzeichnis (es wechselt in die Repo-Wurzel), verlangt einen sauberen Arbeitsbaum,
 führt die Schritte 1–7 unten aus und vergleicht in Schritt 8 mit den versionierten Dateien. Exit-Code 0 heißt: alles
 bitgleich, nur die beiden Laufprotokolle haben neue Zeilen am Ende. Ohne die Arial-Datei (Schritt 6) lässt es die
-Abbildungen und die beiden JSON-Dateien mit der `notes`-Zeile aus dem Vergleich und meldet das. Dauer: auf einem
+Abbildungen und die beiden JSON-Dateien mit der `notes`-Zeile aus dem Vergleich und meldet das. Auf einem anderen
+Prozessor kann die Vektorsuche die 6. Nachkommastelle eines Ähnlichkeitswerts anders runden (auf GitHub Actions am
+21.12.2026: 13 Werte um 0,000001, alle Ränge, Chunks und Relevanzurteile gleich). Das Skript akzeptiert genau das,
+meldet es und rechnet mit den versionierten Retrieval-Ergebnissen weiter, deren Prüfsummen die Laufprotokolle
+festhalten; jede andere Abweichung bricht ab. Dauer: auf einem
 Rechner ohne uv-Cache etwa 8–12 Minuten, fast nur für `uv sync` (rund 0,9 GB Pakete); die Rechenschritte selbst
 brauchen etwa 2 Minuten. Die Laufprotokolle setzt danach `git checkout -- data/processed/embedding_runs.jsonl
 data/evaluation/generation_runs.jsonl` zurück.
 
 Der Test `tests/test_reproduce_output.py` prüft dasselbe automatisch für `output/` (Tabellen, CSV, JSON; ohne
 Abbildungen, die `notes`-Zeile zu Arial entfernt er vor dem Vergleich): `uv run pytest tests/test_reproduce_output.py`,
-nachdem Schritt 2 und 5 gelaufen sind. Die Läufe nutzten Python 3.13.7; bitgleich geprüft auch mit 3.14.
+nachdem `scripts/reproduce.sh` gelaufen ist (die CI macht es so). Die Läufe nutzten Python 3.13.7; bitgleich geprüft auch mit 3.14.
 
 ## Was sich wiederholen lässt und was nicht
 
 | Teil | Wiederholbar | Grund |
 |---|---|---|
 | Korpus, Abschnitte, Chunks | bitgleich | Snapshot versioniert, Aufbereitung deterministisch ([ADR 0048](../adr/0048-korpus-und-chunk-vektoren-versioniert.md)) |
-| Index und Retrieval, Retrieval-Metriken | bitgleich | Chunk- und Fragevektoren versioniert, exakte Suche ([ADR 0024](../adr/0024-referenzvektoren-und-exakte-suche.md), [ADR 0045](../adr/0045-retrieval-ergebnisse-versioniert.md)) |
+| Index und Retrieval, Retrieval-Metriken | Ränge, Chunks und Metriken bitgleich; Ähnlichkeitswerte auf anderen Prozessoren bis ±0,000001 (siehe oben) | Chunk- und Fragevektoren versioniert, exakte Suche ([ADR 0024](../adr/0024-referenzvektoren-und-exakte-suche.md), [ADR 0045](../adr/0045-retrieval-ergebnisse-versioniert.md)) |
 | Tabellen, Kennzahlen, Abbildungen (`output/`) | bitgleich (Abbildungen und die `notes`-Zeile in `analysis.json`/`explore.json` nur mit Arial, Schritt 6) | aus versionierten Primärdaten berechnet ([ADR 0044](../adr/0044-statistische-auswertung.md)) |
 | Antworten, Bewertungen, Zweitbewertung, RAGAS-Werte | nein; die versionierten Dateien sind die Primärdaten | Sprachmodelle antworten auch bei Temperatur 0 nicht bitgleich, Bewertungen sind menschliche Urteile ([ADR 0033](../adr/0033-antwortmodell.md), [ADR 0032](../adr/0032-blinde-rubrik-bewertung.md), [ADR 0046](../adr/0046-zweitbewertung.md), [ADR 0047](../adr/0047-ragas-als-triangulation.md)); die Skripte überschreiben sie nie |
 
