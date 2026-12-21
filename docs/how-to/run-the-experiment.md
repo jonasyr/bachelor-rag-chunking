@@ -386,7 +386,9 @@ git add data/explore/robust/ && git commit -m "chore(data): robustness runs pref
 # 2. Sets anlegen (ohne API)
 uv run python src/explore.py --mode runs-prepare
 git add data/explore/robust/ && git commit -m "chore(data): robustness sets prepared"
-# 3. bezahlte Schritte in dieser Reihenfolge, nach jedem committen
+# 3. bezahlte Schritte in dieser Reihenfolge; nach jedem committen (ein Commit je Lauf, Konvention; Änderungen in
+#    data/ halten den nächsten Schritt nicht auf):
+#    git add data/explore/robust/ && git commit -m "chore(data): robustness <mode> <run>"
 uv run python src/explore.py --mode runs-embed                        # E
 uv run python src/explore.py --mode runs-rate --run repeat-rate       # A2
 uv run python src/explore.py --mode runs-generate --run repeat-gen    # A1
@@ -411,6 +413,46 @@ git add output/explore/ && git commit -m "chore(output): robustness runs analysi
   Vorabprüfung, oder Budget per Pull Request mit Nachtrag in ADR 0053 erhöhen).
 - Eintragen ins [Experiment-Protokoll](../reference/experiment-record.md) je Lauf: Modell, Erstellzeit, Tokens, USD,
   Commit.
+
+## Vollständiger Neulauf durch Dritte
+
+Für alle, die die Schritte mit API selbst wiederholen wollen (eigener `OPENAI_API_KEY` in `.env`). Die Auswertungen
+ohne API reproduziert [Ergebnisse nachvollziehen](reproduce-the-results.md) bitgleich; ein Neulauf mit API ergibt
+dagegen neue Antworten und Werte, die nur im Rahmen der Modellstreuung mit denen der Arbeit übereinstimmen
+([ADR 0033](../adr/0033-antwortmodell.md)). Dieser Weg ist beschrieben, aber von außen nicht durchgespielt.
+
+- **Kosten** (aus den Laufprotokollen `embedding_runs.jsonl`, `generation_runs.jsonl`, `data/explore/**/runs.jsonl`):
+  Hauptlauf etwa 7,7 USD (Chunk-Vektoren 0,14, Generierung 0,04, Bewertung durch das Sprachmodell 1,02 für C1–C3 und
+  0,11 für K0, RAGAS 6,41), mit Stresstest (17,28) und Robustheitsläufen (3,91) etwa 28,9 USD; Preise von Ende 2026
+  ([Experiment-Protokoll](../reference/experiment-record.md)).
+- **Modellstand:** Jeder bezahlte Schritt hält die Erstellzeit des Modells (`model_created`) im Journal und im
+  Laufeintrag fest und bricht ab, wenn sie sich während des Laufs ändert. Ein vorhandenes Journal mit anderer
+  Erstellzeit oder anderen Eingaben verweigert er („belongs to a run with other settings or inputs“,
+  [ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)); neue Embeddings prüft `src/canary.py` gegen
+  die Referenzvektoren. Hat OpenAI `gpt-6-luna` oder `gpt-6-sol` geändert oder abgeschaltet, ist ein Neulauf mit
+  demselben Modell nicht mehr möglich, nur einer mit geänderter Konfiguration und eigenem Laufeintrag.
+- **Nicht wiederholbar:** Jonas' 72 Bewertungen (24 Fragen × C1–C3, [ADR 0051](../adr/0051-hybride-bewertung.md))
+  gelten nur für die Antworten des Hauptlaufs. Zu neuen Antworten gibt es keine menschlichen Werte; die hybride
+  Zusammenführung (`hybrid.py --mode summarise`) und damit `analyse.py` brauchen sie. Wiederholbar sind Retrieval,
+  Antworten, die Bewertung aller 144 Antworten durch das Sprachmodell und RAGAS; wer die hybride Auswertung will,
+  bewertet die 72 Antworten der Stichprobe selbst in der App ([Bewerten](#bewerten-schritte-5-und-6)).
+
+Ablauf auf einem eigenen Branch (nie auf `main`), mit sauberem Code-Stand:
+
+1. Die einmal erzeugten Ergebnisse und ihre Journale nach `data/evaluation/superseded/` (oder außerhalb des Repos)
+   verschieben, weil `generate.py`, `llm_rater.py` und `ragas_eval.py` nie überschreiben und aus einem vorhandenen
+   Journal ohne API „fortsetzen“ würden: `generated_answers.csv`, `generated_answers_control.csv`,
+   `generation_journal.jsonl`, `scoring_sheet.csv`, `scoring_key.csv`, `scoring_checks.csv` (gehören zu den alten
+   Antworten), `scoring_items_control.jsonl`, `scoring_sheet_control.csv`, den Ordner `llm_rater/`,
+   `ragas_scores.csv` und `ragas_scores_journal.jsonl`. Neue Fragevektoren entstehen nur, wenn
+   `query_embeddings.npz` fehlt; wer sie behält, bekommt bitgleiches Retrieval.
+2. Die Schritte 2–8 von [Hauptlauf auf einen Blick](#hauptlauf-auf-einen-blick) ohne die Ziehungen
+   (`second_rater_sample.csv`, `hybrid_extra_sample.csv` und die eingefrorenen Kernpunkte `key_points.csv` bleiben;
+   ob die App die Kernpunkte für den neuen Bogen erneut einfrieren muss, meldet `llm_rater.py`). Schritt 6 entfällt,
+   wenn niemand selbst bewertet; dann endet der Lauf nach `llm_rater.py` und `ragas_eval.py`, und verglichen werden
+   die Prüfantworten in `llm_rater/scoring_checks.csv` und die RAGAS-Werte von Hand.
+3. Explorative Läufe ([Stresstest](#explorativer-stresstest), [Robustheitsläufe](#explorative-robustheitsläufe)):
+   die Set-Ordner unter `data/explore/` entsprechend beiseiteschieben; Vorabprüfung und Budget gelten wie dort.
 
 ## Vor jedem Evaluationslauf prüfen
 
