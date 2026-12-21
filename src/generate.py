@@ -483,7 +483,10 @@ if __name__ == "__main__":
     from run_log import require_clean_tree
 
     p = argparse.ArgumentParser(
-        description="Generate one answer per question and strategy C1-C3 (ADR 0033)."
+        description=(
+            "Generate one answer per question and strategy C1-C3 plus the closed-book "
+            "control K0 (ADR 0033, 0041)."
+        )
     )
     p.add_argument(
         "--set", type=Path, metavar="DIR", help="a pilot set (e.g. data/pilot/hard) instead"
