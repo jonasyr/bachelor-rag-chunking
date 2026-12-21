@@ -9,6 +9,7 @@ which is removed before the comparison.
 """
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -54,7 +55,15 @@ def _versioned_bytes(rel: Path) -> bytes:
 @pytest.fixture(scope="module")
 def regenerated(tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("repro") / OUTPUT_DIR.name
-    analyse.run(analysis_data.load_main(), out)
+    try:
+        data = analysis_data.load_main()
+    except FileNotFoundError as missing:
+        # The derived, ignored inputs (scores, scoring items) come from scripts/reproduce.sh.
+        # CI runs it first, so a missing file there is a failure, locally a hint.
+        if os.environ.get("CI"):
+            raise
+        pytest.skip(f"run scripts/reproduce.sh first ({missing})")
+    analyse.run(data, out)
     explore_out = out / EXPLORE_OUTPUT_DIR.relative_to(OUTPUT_DIR)
     for mode in EXPLORE_MODES:
         assert explore.main(["--mode", mode, "--out", str(explore_out)]) == 0
