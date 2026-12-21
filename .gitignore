@@ -52,6 +52,8 @@ data/pilot/**/scores_control.csv
 # rebuilt by the scaffold (its record hashes them); sheets, checks, key and scores are versioned
 data/explore/**/scoring_packet.md
 data/explore/**/scoring_items.jsonl
+# except judge2-main: its items equal the main run's, and no offline scaffold rebuilds them (runs-analyse needs them)
+!data/explore/robust/judge2-main/scoring_items.jsonl
 
 # Corpus selection probe: rebuilt pages, probes with section text and source clones (ADR 0038)
 data/corpus_probe/docs/
