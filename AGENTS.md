@@ -73,6 +73,7 @@ GitHub posts only P0 and P1 findings, so every rule that must surface is P1.
 - `docs/README.md` — documentation index (single source of truth)
 - `docs/how-to/`, `docs/reference/`, `docs/explanation/` — tasks, exact facts (formats, metrics, prompts), research design
 - `docs/reference/configuration.md` — every key of `src/config.py` (meaning, ADR)
+- `GLOSSARY.md`, `AI_DISCLOSURE.md`, `CITATION.cff` — terms, AI-tool disclosure (mirrors appendix F), citation metadata
 - `docs/plan.md` — status (`#stand`), schedule (to 24.12.2026) and open decisions
 - `docs/adr/` — decisions, one file each; index: `docs/adr/README.md`
 - `docs/superpowers/` — historical specs and plans (not maintained; `docs/superpowers/README.md`)
