@@ -152,7 +152,7 @@ Markdown-Tabelle mit einer Zeile je Abschnitt in der Reihenfolge von `sections.j
   "questions": 48,
   "types": {"factual": 12, "procedural": 12, "conceptual": 12, "comparative": 6, "limitation": 6},
   "classes": {"single": 12, "multi-section": 12, "detail": 12, "paraphrase": 12},
-  "closed_book": {"dependent": 40, "known": 8},
+  "closed_book": {"dependent": 35, "known": 13},
   "sha256": {"questions.csv": "…", "ground_truth.csv": "…", "sections.jsonl": "…", "documents.jsonl": "…",
              "catalogue_plan.csv": "…", "catalogue_review.csv": "…", "closed_book_screen.csv": "…",
              "catalogue_overlap.csv": "…"}
@@ -289,7 +289,9 @@ als jede Backtick-Folge im Text.
 Werte, abgeleitet aus den Prüffragen in `scoring_checks.csv`; `--mode summarise` lehnt jeden Wert ab, der von dieser
 Ableitung abweicht ([ADR 0035](../adr/0035-regelbasierte-bewertung.md),
 [ADR 0036](../adr/0036-regelbasierte-bewertung-verpflichtend.md)). Von Hand eingetragene Werte gelten nur für ein
-Scaffold vor ADR 0036 ohne Kernpunkte und Prüffragen.
+Scaffold vor ADR 0036 ohne Kernpunkte und Prüffragen. Im hybriden Hauptlauf ([ADR 0051](../adr/0051-hybride-bewertung.md)) hat der Bogen alle
+144 Zeilen C1–C3, ausgefüllt sind nur die 72 Zeilen der 24 Fragen von Jonas; die übrigen Werte kommen aus
+[`llm_rater/`](#zweitbewertung).
 ```csv
 code,question_id,correctness,completeness,groundedness,no_hallucination,clarity,notes
 Q001-A,Q001,2,1,2,2,2,…
@@ -320,7 +322,8 @@ Q001,1,"…"
 **`scoring_checks.csv`** (Antworten auf die Prüffragen je bewertetem Code, in der Reihenfolge des Bogens,
 [ADR 0035](../adr/0035-regelbasierte-bewertung.md)): `rules_version` = `config.RUBRIC_RULES_VERSION` (Zeilen mit
 einer anderen Version lehnt `--mode summarise` ab); `points` = Markierungen der Kernpunkte in Punktreihenfolge, durch
-`;` getrennt; übrige Spalten und Optionen nach [Evaluation](evaluation.md#regelbasierte-bewertung).
+`;` getrennt; übrige Spalten und Optionen nach [Evaluation](evaluation.md#regelbasierte-bewertung). Im hybriden
+Hauptlauf hat die Datei nur die 72 Zeilen der 24 Fragen von Jonas, in der Reihenfolge des Bogens.
 ```csv
 code,rules_version,points,declines,core_wrong,other_error,grounded,hallucination,answers_question,direct,wordy
 Q001-A,2026-10-20,covered;missing,no,no,no,all,none,yes,yes,no
@@ -399,7 +402,10 @@ Embeddings ohne die Vektoren). `abort` trägt nur `error` und die `calls` des ab
 
 [ADR 0046](../adr/0046-zweitbewertung.md), Verfahren: [Evaluation](evaluation.md#zweitbewertung). Im Pilot-Set liegen
 die Dateien im Set-Ordner (`DIR/second_rater_sample.csv`, `DIR/second_rater/`, `DIR/intra_rater/`, `DIR/llm_rater/`,
-Einträge in `DIR/runs.jsonl`). Das Ersatzverfahren ([ADR 0046, Nachtrag 17.11.2026](../adr/0046-zweitbewertung.md#nachtrag-17112026-ersatzverfahren-ausgelöst)) legt die Ordner `intra_rater/` und `llm_rater/` an.
+Einträge in `DIR/runs.jsonl`). Das Ersatzverfahren ([ADR 0046, Nachtrag 17.11.2026](../adr/0046-zweitbewertung.md#nachtrag-17112026-ersatzverfahren-ausgelöst)) legt die Ordner `intra_rater/` und `llm_rater/` an; im
+Hauptlauf entstand nur `data/evaluation/llm_rater/`, die Wiederholung entfiel ([ADR 0051](../adr/0051-hybride-bewertung.md)).
+`second_rater/` und `intra_rater/` gibt es im Hauptlauf nicht (keine zweite Person, ADR 0046 Nachtrag 17.11.2026; keine
+Wiederholung, ADR 0051); ihre Formate unten gelten für die Pilot-Sets und den Rückfallweg.
 
 **`second_rater_sample.csv`** (`data/evaluation/`, `second_rater.py --mode draw`): die gezogenen Fragen, sortiert nach
 `question_id`.
@@ -412,14 +418,14 @@ Q004,factual,detail
 die 12 Zusatzfragen der hybriden Bewertung, gezogen aus den Fragen außerhalb von `second_rater_sample.csv`; Format
 wie dort.
 
-**`second_rater/`** (`data/evaluation/second_rater/`, `--mode export`): der Bewertungssatz der zweiten Person (nur das
+**`second_rater/`** (`data/evaluation/second_rater/`, `--mode export`; im Hauptlauf nicht angelegt): der Bewertungssatz der zweiten Person (nur das
 Pseudonym R2): `scoring_items.jsonl` (die Zeilen der gezogenen Fragen aus Jonas' Item-Datei, unverändert),
 `key_points.csv` (die eingefrorenen Kernpunkte dieser Fragen), `scoring_sheet.csv` (Format wie oben, anfangs je Code
 eine Zeile ohne Werte), `runs.jsonl` (Einträge `scaffold` und `key_points` für die App, danach `second_rater_close`;
 ein erneuter Export beginnt die Datei neu); die App schreibt `scoring_checks.csv` dazu. Kein Schlüssel, keine
 Prüfantworten von Jonas.
 
-**`intra_rater/`** (`data/evaluation/intra_rater/`, `second_rater.py --mode repeat`): der Wiederholungssatz von Jonas
+**`intra_rater/`** (`data/evaluation/intra_rater/`, `second_rater.py --mode repeat`; im Hauptlauf nicht angelegt): der Wiederholungssatz von Jonas
 (Pseudonym `R1W`) in genau den Formaten von `second_rater/`: `scoring_items.jsonl` (dieselben Antworten der Stichprobe,
 aber unter neuen Codes und in neuer Fragenreihenfolge), `key_points.csv`, `scoring_sheet.csv`, `runs.jsonl` (`scaffold`,
 `key_points`, danach `intra_rater_close`); die App schreibt `scoring_checks.csv` dazu (`SCORING_RATER=R1W`). Dazu die
@@ -708,7 +714,7 @@ Fehlt `ragas_scores.csv`, sind `ragas` und `ragas_agreement` `null`, und die dre
 
 ## Explorative Auswertung (`output/explore/`)
 
-Stand 30.11.2026: alle Modi umgesetzt (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`, `robustness`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md);
+Modi (`reanalyse`, `preflight`, `prepare`, `generate`, `rate`, `ragas`, `analyse`, `classes`, `robustness`; [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md);
 dazu für die [Robustheitsläufe](#robustheitsläufe-dataexplorerobust) `runs-preflight`, `runs-prepare`,
 `runs-generate`, `runs-rate`, `runs-embed`, `runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
@@ -1024,17 +1030,17 @@ und alles, was Jonas schreibt oder entscheidet.
 | `data/evaluation/scoring_items_control.jsonl`, `scoring_sheet_control.csv`, `scoring_checks_control.csv` | Bewertung K0 | [Kontrolle K0](#kontrolle-k0) | versioniert |
 | `data/evaluation/scoring_packet.md`, `scoring_items.jsonl`, `scores.csv`, `scores_control.csv`, `llm_rater/scores.csv` | Lesepaket, Daten der Bewertungsseite (vom Scaffold wiederherstellbar), entblindete Werte | [Bewertung](#bewertung) | ignoriert |
 | `data/evaluation/ragas_scores.csv`, `ragas_scores_journal.jsonl` | RAGAS-Werte der Antworten C1–C3, einmal erzeugt ([ADR 0047](../adr/0047-ragas-als-triangulation.md)), und ihr Journal mit allen Richteraufrufen | [RAGAS](#ragas) | versioniert ([ADR 0050](../adr/0050-journal-und-fortsetzen-der-api-schritte.md)) |
-| `data/evaluation/second_rater_sample.csv`, `data/evaluation/hybrid_extra_sample.csv`, `data/evaluation/second_rater/` (alle Dateien) | Zweitbewertung, Zusatzfragen der hybriden Bewertung (die Items von R2 sind nach dem Bewerten nicht mehr neu erzeugbar) | [Zweitbewertung](#zweitbewertung) | versioniert |
-| `data/evaluation/intra_rater/` (alle Dateien), `data/evaluation/llm_rater/` (alle Dateien außer `scores.csv`) | Wiederholungssatz mit Schlüsseldatei und LLM-Gegenprobe mit Journal | [Zweitbewertung](#zweitbewertung) | versioniert (der Schlüssel erst nach `--mode close --repeat`, [Ablauf](../how-to/run-the-experiment.md#zweitbewertung)) |
+| `data/evaluation/second_rater_sample.csv`, `data/evaluation/hybrid_extra_sample.csv`, `data/evaluation/second_rater/` (alle Dateien; im Hauptlauf nicht angelegt) | Zweitbewertung, Zusatzfragen der hybriden Bewertung (die Items von R2 sind nach dem Bewerten nicht mehr neu erzeugbar) | [Zweitbewertung](#zweitbewertung) | versioniert |
+| `data/evaluation/intra_rater/` (alle Dateien; im Hauptlauf nicht angelegt), `data/evaluation/llm_rater/` (alle Dateien außer `scores.csv`) | Wiederholungssatz mit Schlüsseldatei und LLM-Gegenprobe mit Journal | [Zweitbewertung](#zweitbewertung) | versioniert (der Schlüssel erst nach `--mode close --repeat`, [Ablauf](../how-to/run-the-experiment.md#zweitbewertung)) |
 | `data/pilot/**/` | Dateien der Pilot-Sets, auch `ragas_scores*.csv`, `second_rater_sample.csv`, `second_rater/`, `intra_rater/`, `llm_rater/` | [Pilot-Sets](#pilot-sets) | versioniert, außer den zwei folgenden Zeilen |
 | `data/pilot/**/query_embeddings.npz`, `scoring_packet.md`, `scoring_items.jsonl`, `scores.csv`, `scores_control.csv` | dieselben Dateien wie im Hauptlauf | [Vektoren](#vektoren), [Bewertung](#bewertung) | ignoriert, außer `data/pilot/**/second_rater/scoring_items.jsonl` |
 | `data/pilot/**/output/` | Auswertung eines Pilot-Sets (`analyse.py --set`), auch die Abweichungslisten | [Auswertung](#auswertung-output) | ignoriert |
-| `output/tables/*.tex`, `output/analysis.json`, `output/second_rater_disagreements.csv`, `output/intra_rater_disagreements.csv`, `output/llm_rater_disagreements.csv` | Tabellen, Kennzahlen und Abweichungslisten der Auswertung | [Auswertung](#auswertung-output), [Zweitbewertung](#zweitbewertung) | versioniert (nicht in `.gitignore`) |
+| `output/tables/*.tex`, `output/analysis.json`, `output/llm_rater_disagreements.csv` (`second_rater_disagreements.csv` und `intra_rater_disagreements.csv` nur, wenn es die Ordner gibt; im Hauptlauf nicht) | Tabellen, Kennzahlen und Abweichungslisten der Auswertung | [Auswertung](#auswertung-output), [Zweitbewertung](#zweitbewertung) | versioniert (nicht in `.gitignore`) |
 | `output/figures/*.pdf` | Abbildungen der Auswertung | [Auswertung](#auswertung-output) | versioniert (Ausnahme von `*.pdf`) |
 | `output/explore/` | explorative Tabellen, Abbildungen und `explore.json` ([ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md)) | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert wie `output/`; `.gitignore` nimmt `output/explore/figures/*.pdf` von `*.pdf` aus |
 | `data/explore/<Bedingung>/`, `data/explore/superseded/` | Set-Ordner des Stresstests, veraltete Sets | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie in `data/evaluation/`: das Blindgerüst baut sie neu, sein Eintrag hasht sie) |
 | `data/explore/preflight.json` (auch frühere `preflight.<Zeitpunkt>.json`) | Vorabprüfung des Stresstests | [Explorative Auswertung](#explorative-auswertung-outputexplore) | versioniert |
-| `data/explore/robust/` | Ordner der Robustheitsläufe mit `preflight.json`, `spending.jsonl` und den Vektoren von `embed-small/` | [Robustheitsläufe](#robustheitsläufe-dataexplorerobust) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie oben) |
+| `data/explore/robust/` | Ordner der Robustheitsläufe mit `preflight.json`, `spending.jsonl` und den Vektoren von `embed-small/` | [Robustheitsläufe](#robustheitsläufe-dataexplorerobust) | versioniert außer `scoring_packet.md` und `scoring_items.jsonl` (wie oben); Ausnahme `judge2-main/scoring_items.jsonl`, die `runs-analyse` liest und die ohne API nicht neu entsteht (byte-gleich mit der Item-Datei des Hauptlaufs) |
 | `data/corpus_probe/docs/`, `probes/`, `sources/`, `questions/*-sections.json` | nachgebaute Seiten, Proben mit Abschnittstext, Klone der Kandidaten | [Korpusauswahl](corpus-selection.md#dateien-und-befehle) | ignoriert; übrige Dateien in `data/corpus_probe/` versioniert |
 | `*.pdf` | erzeugte Dokumente | – | ignoriert, außer `output/figures/*.pdf` und `output/explore/figures/*.pdf` (siehe oben) |
 | `.env`, `.venv/`, `venv/`, `env/`, `__pycache__/`, `*.py[cod]`, `*.pyo`, `.vscode/`, `.DS_Store` | Geheimnisse, Umgebung, Editor | – | ignoriert |

@@ -17,7 +17,7 @@ Metrics, rubric, rule-based scoring, K0, RAGAS, second rater, statistics: `docs/
 - Exploratory analysis, stress test, robustness runs and figures: ADR 0052–0054,
   `docs/reference/evaluation.md#explorative-auswertung`; the confirmatory tests of ADR 0044 are never re-run with
   exploratory data.
-- Figure gotchas: ruff ignores F401 repo-wide (run `uvx pyflakes` for dead imports/config keys); constrained layout
+- Figure gotchas: ruff reports dead imports itself (F401 is on); dead config keys only show up with a search; constrained layout
   ignores colour-bar `shrink`; top legends stay at `FIGURE_EXPLORE_TOP_LEGEND_PAD = 0` (any padding adds white above the
   figure and fails `paperlab check` gleitobjekt; a 140-dpi preview only looks clipped at the edge); a second text line
   under the x axis breaks the gap to the source line. Check figures in a thesis copy with `./paperlab check` (PaperLab).
