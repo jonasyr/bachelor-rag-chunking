@@ -37,11 +37,13 @@ for mode in reanalyse analyse classes robustness runs-analyse; do
 done
 
 exclude=(":!${RUN_LOGS[0]}" ":!${RUN_LOGS[1]}")
+reset=("${RUN_LOGS[@]}")
 if grep -q "$ARIAL_NOTE" output/analysis.json; then
   echo "note: Arial not found (PAPERLAB_FONTS); figures and the notes line in analysis.json and" \
     "explore.json are not compared (tests/test_reproduce_output.py compares the JSON without" \
     "the note)" >&2
   exclude+=(":!output/*.pdf" ":!output/analysis.json" ":!output/explore/explore.json")
+  reset=(output/ "${RUN_LOGS[@]}")
 fi
 
 status=0
@@ -62,6 +64,6 @@ fi
 if [ "$status" -eq 0 ]; then
   echo "reproduced: output/, data/evaluation/ and data/explore/ unchanged;" \
     "only appended lines in ${RUN_LOGS[*]}"
-  echo "reset the run logs with: git checkout -- ${RUN_LOGS[*]}"
+  echo "restore the versioned files with: git checkout -- ${reset[*]}"
 fi
 exit "$status"

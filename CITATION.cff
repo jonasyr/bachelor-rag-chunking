@@ -12,7 +12,9 @@ authors:
     orcid: "https://orcid.org/0009-0009-6420-8576"
 version: 1.0.0
 date-released: "2026-12-22"
-license: MIT
+license:
+  - MIT
+  - Apache-2.0
 repository-code: "https://github.com/jonasyr/bachelor-rag-chunking"
 url: "https://github.com/jonasyr/bachelor-rag-chunking/tree/main/docs"
 abstract: >-
