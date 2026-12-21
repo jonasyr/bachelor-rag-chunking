@@ -61,3 +61,6 @@ data/corpus_probe/probes/
 data/corpus_probe/sources/
 data/corpus_probe/questions/*-sections.json
 data/pilot/**/output/
+
+# local working files of the Superpowers plugin (plans and specs are versioned in docs/superpowers/)
+.superpowers/
