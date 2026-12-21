@@ -26,6 +26,14 @@ py src/chunking.py
 py src/embed.py
 py src/retrieve.py
 py src/retrieve.py --control
+retrieval=(data/evaluation/retrieved_results.csv data/evaluation/retrieved_results_control.csv)
+if ! git diff --quiet -- "${retrieval[@]}"; then
+  # every later step checks its inputs against the run logs, so stop here with the actual difference
+  echo "retrieval differs from the versioned results (vector search on this machine):" >&2
+  git diff --stat -- "${retrieval[@]}" >&2
+  git diff -U0 -- "${retrieval[@]}" | head -40 >&2
+  exit 1
+fi
 py src/evaluate_retrieval.py
 py src/evaluate_retrieval.py --control
 py src/evaluate_answers.py --mode scaffold # rebuilds the ignored scoring_items.jsonl, no API
