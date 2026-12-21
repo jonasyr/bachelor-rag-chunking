@@ -110,21 +110,6 @@ def test_confirmatory_holm_over_omnibus():
     assert result["m1"]["p_adj"] == pytest.approx(min(1.0, 2 * p))
 
 
-def test_effect_sizes_have_no_p_values():
-    result = stats.effect_sizes(_metrics(0.1))
-    assert result["kendalls_w"] == pytest.approx(1.0)
-    assert set(result["pairs"]) == {"C1-C2", "C1-C3", "C2-C3"}
-    assert all("p" not in pair for pair in result["pairs"].values())
-    assert result["pairs"]["C1-C2"]["r"] > 0.5
-
-
-def test_effect_sizes_constant_has_no_nan():
-    const = {"C1": [2, 2], "C2": [2, 2], "C3": [2, 2]}
-    result = stats.effect_sizes(const)
-    assert result["kendalls_w"] is None
-    assert result["pairs"]["C1-C2"]["r"] is None
-
-
 def test_spearman_perfect_monotone():
     result = stats.spearman([1, 2, 3, 4, 5], [10, 20, 35, 40, 90])
     assert result["rho"] == pytest.approx(1.0)

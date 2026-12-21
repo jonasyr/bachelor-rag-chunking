@@ -135,16 +135,6 @@ def confirmatory(metrics: dict[str, dict[str, list[float]]], alpha: float) -> di
     return result
 
 
-def effect_sizes(values: dict[str, list[float]]) -> dict:
-    """Descriptive metrics: Kendall's W and pairwise r, without p-values."""
-    omnibus = friedman(values)
-    pairs = {}
-    for x, y in _pair_names(values):
-        pair = wilcoxon_pair(values[x], values[y])
-        pairs[f"{x}-{y}"] = {"r": pair["r"], "n_nonzero": pair["n_nonzero"]}
-    return {"kendalls_w": omnibus["kendalls_w"], "n": omnibus["n"], "pairs": pairs}
-
-
 def spearman(x: list[float], y: list[float]) -> dict:
     """Spearman rank correlation; a constant input is reported as untestable."""
     if len(x) != len(y):

@@ -67,15 +67,6 @@ def smallest_margin(ci: dict) -> float | None:
     return max(abs(round(ci["low"], JSON_DECIMALS)), abs(round(ci["high"], JSON_DECIMALS)))
 
 
-def margin_from(smallest: float | None, decimals: int) -> float | None:
-    """The smallest margin on the grid of ``decimals`` places strictly above ``smallest``: the
-    pair is equivalent at a margin m of that grid exactly when this value is <= m."""
-    if smallest is None:
-        return None
-    step = 10**-decimals
-    return (math.floor(round(smallest / step, JSON_DECIMALS)) + 1) * step
-
-
 def min_detectable_diff(diffs: list[float], power: float, alpha: float, tests: int = 1) -> float:
     """Smallest true mean of the paired differences detectable with ``power`` (two-sided).
 

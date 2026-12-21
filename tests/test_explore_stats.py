@@ -116,15 +116,6 @@ def test_tost_tie_on_the_grid_is_not_equivalent():
     assert result["high"] < 0.2  # the float noise the rule must not depend on
     assert result["equivalent"] == {0.2: False, 0.25: True}
     assert result["smallest_margin"] == 0.2
-    assert es.margin_from(result["smallest_margin"], 2) == pytest.approx(0.21)
-
-
-def test_margin_from_is_the_smallest_grid_step_above():
-    assert es.margin_from(0.2, 2) == pytest.approx(0.21)
-    assert es.margin_from(0.199999, 2) == pytest.approx(0.2)
-    assert es.margin_from(0.07, 2) == pytest.approx(0.08)
-    assert es.margin_from(0.0, 2) == pytest.approx(0.01)
-    assert es.margin_from(None, 2) is None
 
 
 def test_smallest_margin_uses_rounded_bounds():
