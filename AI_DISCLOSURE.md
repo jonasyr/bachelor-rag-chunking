@@ -24,7 +24,7 @@ der Arbeit ist am Original belegt. Die Pläne und Entwürfe zum Code liegen vers
 | Erweiterungen von Claude Code: Superpowers 7.0, Academic Research Skills 3.24, Serena 2.1, codebase-memory-mcp 0.12, Context7 | Arbeitsablauf von Spezifikation über Plan zu getestetem Code (Superpowers; lokale Arbeitsdateien in `.superpowers/`, nicht versioniert), Planen und Prüfen des Textes sowie ein simuliertes Gutachten zur Methodik vom 30.11.2026 (Academic Research Skills), Navigation im Code (Serena, codebase-memory-mcp), aktuelle Dokumentation der Bibliotheken (Context7) | Hilfsmittel innerhalb der übrigen Zeilen, Hinweise selbst angenommen oder verworfen |
 | Codex (OpenAI) | Durchsicht der Änderungen am Code vor der Übernahme, seit Beginn der Arbeit mit Pull Requests am 13.10.2026 (`@codex review` auf GitHub; bei erschöpftem Kontingent der Ersatz-Agent [`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md) mit Codex' Rubrik) | Hinweise selbst geprüft und angenommen oder verworfen |
 
-Versionen zum Stand der Abgabe; im Verlauf der Arbeit wurden die Werkzeuge aktualisiert.
+Version bei ChatGPT zur Zeit der Nutzung, sonst zum Stand der Abgabe.
 
 ## Konfiguration der Agenten im Repo
 
