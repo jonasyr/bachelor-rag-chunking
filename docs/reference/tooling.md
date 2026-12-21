@@ -44,7 +44,8 @@ entfernt, das `ragas` 0.4.3 noch importiert. Verfahren und Begründung der Einst
 ```
 bachelor-rag-chunking/
 ├── README.md  AGENTS.md  CLAUDE.md     (Einstieg; CLAUDE.md enthält nur @AGENTS.md)
-├── pyproject.toml  uv.lock  .env.example  .pre-commit-config.yaml
+├── GLOSSARY.md  AI_DISCLOSURE.md  CITATION.cff  (Begriffe, KI-Offenlegung, Zitierangaben)
+├── pyproject.toml  uv.lock  .python-version  .env.example  .pre-commit-config.yaml
 ├── LICENSE  LICENSES/                  (MIT; Apache-2.0, siehe README)
 ├── .github/workflows/ci.yml            (CI)
 ├── .github/dependabot.yml              (monatliche Updates der GitHub Actions)

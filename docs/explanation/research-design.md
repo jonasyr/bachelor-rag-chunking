@@ -79,7 +79,7 @@ Entscheidung: [ADR 0011](../adr/0011-forschungsluecke.md).
    und statistisch prüft. Am nächsten kommen Pham Doan und Luong Ngoc (2025): überschriftenbasiertes Chunking auf
    AWS-Benutzerhandbüchern, verglichen nur mit semantischem und elementbasiertem Chunking, bewertet allein durch ein
    Sprachmodell (Volltext geprüft); Dhakal et al. (2026) messen nur das Retrieval. Die Aussage ist suchbegrenzt
-   (Suchprotokoll im Recherche-Log der Arbeit, PaperLab). Die im Exposé genannten „unternehmensinternen technischen
+   ([Protokoll der Literatursuche](../reference/literature-search.md)). Die im Exposé genannten „unternehmensinternen technischen
    Dokumente“ stützt nur eine Quelle, die die Lücke nicht trägt ([ADR
    0011](../adr/0011-forschungsluecke.md#nachtrag-26102026-taiwo-kein-beleg-der-lücke)).
 3. **Striktere Methodik:** referenzbasierte, regelbasierte Bewertung (seit [ADR 0051](../adr/0051-hybride-bewertung.md) hybrid: die Hälfte der Fragen manuell,
