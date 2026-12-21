@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
@@ -12,16 +15,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --locked
       - name: Lint and format (pre-commit hooks)
         run: uvx pre-commit run --all-files --show-diff-on-failure
       - name: Byte-compile sources
-        run: uv run python -m compileall -q src app
+        run: uv run python -m compileall -q src app scripts tests
       - name: Rebuild corpus files from the versioned snapshot (no API, ADR 0048)
         run: |
           uv run python src/ingest.py
           uv run python src/preprocess.py
           uv run python src/chunking.py
       - name: Tests
-        run: |
-          if [ -d tests ]; then uv run --with pytest pytest -q; else echo "no tests yet"; fi
+        run: uv run pytest -q
