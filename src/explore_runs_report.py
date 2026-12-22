@@ -90,7 +90,6 @@ from explore_report import (
     _line,
     _log_ticks,
     _margin,
-    _mark_explorative,
     _pair_label,
     _two_level,
     _unit_axis,
@@ -974,7 +973,6 @@ def _noise_figure(block: dict, path: Path) -> Path | None:
             entry = noise_entry(block, comparison, side, pair_key(a, b))
             diff_row(ax, next(value_ys), entry, FIGURE_RUN_STYLES[run], label=False)
     forest_ticks(ax, ys, labels)
-    _mark_explorative(ax)
     return _save(fig, path)
 
 
@@ -1022,7 +1020,6 @@ def _judge2_figure(block: dict, path: Path) -> Path | None:
     forest_ticks(right, k0_ys, k0_labels)
     right.set_title(f"RAG gegen K0 ({level}-%-Intervall)", loc="left",
                     fontsize=plt.rcParams["font.size"])  # fmt: skip
-    _mark_explorative(left)  # the right title is long
     return _save(fig, path)
 
 
@@ -1053,7 +1050,6 @@ def _c3tok_figure(block: dict, path: Path) -> Path | None:
             diff_row(ax, y, run["pairs"].get(key))
         ax.set_title(short_model(run["generator"]), loc="left", fontsize=plt.rcParams["font.size"])
     grid[0][0].set_yticks(range(len(keys)), labels)
-    _mark_explorative(grid[0][-1])
     return _save(fig, path)
 
 
@@ -1083,7 +1079,6 @@ def _embedding_figure(block: dict, path: Path) -> Path | None:
         ax.spines["left"].set_visible(False)
         ax.tick_params(axis="y", length=0)
     grid[0][-1].legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
-    _mark_explorative(grid[0][-1])
     return _save(fig, path)
 
 

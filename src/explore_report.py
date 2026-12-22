@@ -763,11 +763,6 @@ def _log_ticks(ax, values: list, labels: list[str]) -> None:
     ax.set_xlim(values[0] / FIGURE_EXPLORE_LOG_PAD, values[-1] * FIGURE_EXPLORE_LOG_PAD)
 
 
-def _mark_explorative(ax) -> None:
-    """The word "explorativ" above the top right of a panel: never mistaken for the main run."""
-    ax.set_title("explorativ", loc="right", fontsize=plt.rcParams["font.size"], color=FIGURE_MUTED)
-
-
 def _unit_axis(ax) -> None:
     ax.set_ylim(0, 1.0)
     ax.yaxis.set_major_locator(MultipleLocator(FIGURE_EXPLORE_UNIT_TICK))
@@ -795,7 +790,6 @@ def _recall_k(block: dict, path: Path) -> Path:
     _unit_axis(ax)
     ax.set_xlabel("k (Zahl der abgerufenen Chunks, logarithmische Achse)")
     ax.set_ylabel("Recall@k (Mittelwert)")
-    _mark_explorative(ax)
     ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
     return _save(fig, path)
 
@@ -814,7 +808,6 @@ def _budget(block: dict, path: Path) -> Path:
     rule = _rule_lower(EXPLORE_BUDGET_FIGURE_RULE)
     ax.set_xlabel(f"Kontextbudget (Tokens, logarithmische Achse; {rule})")
     ax.set_ylabel("Recall bei Budget (Mittelwert)")
-    _mark_explorative(ax)
     ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
     return _save(fig, path)
 
@@ -908,7 +901,6 @@ def _equivalence(block: dict, path: Path) -> Path:
             diff_row(ax, y, block["answers"][name]["pairs"][pair_key(a, b)]["tost"])
         ax.set_title(SCORE_SET_SHORT[name], loc="left", fontsize=plt.rcParams["font.size"])
     axes[0][0].set_yticks(range(len(PAIRS)), [_pair_label(a, b) for a, b in PAIRS])
-    _mark_explorative(axes[0][-1])
     return _save(fig, path)
 
 
@@ -949,7 +941,6 @@ def _winloss(block: dict, path: Path) -> Path:
     axes[0].set_yticks(range(len(PAIRS)), [f"{a} gegen {b}" for a, b in PAIRS])
     for ax in axes[1:]:
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(axes[-1])
     handles = [Patch(color=FIGURE_COLORS[s], label=f"{s} besser") for s in STRATEGY_IDS]
     handles.append(Patch(color=FIGURE_GRID, label="Gleichstand"))
     fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
@@ -999,7 +990,6 @@ def _efficiency(block: dict, path: Path) -> Path | None:
     right.set_title(f"Kontext-Tokens je Frage (Top {TOP_K})", loc="left",
                     fontsize=plt.rcParams["font.size"])  # fmt: skip
     left.set_yticks(range(len(keys)), labels)
-    _mark_explorative(right)
     return _save(fig, path)
 
 
@@ -1044,7 +1034,6 @@ def _similarity(block: dict, path: Path) -> Path | None:
         ax.yaxis.set_major_locator(MultipleLocator(FIGURE_SIMILARITY_TICK))
         _de_axis(ax.yaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
         _ygrid(ax)
-        _mark_explorative(ax)
     first = axes[0][0]
     first.annotate(
         f"Top-{k} (Hauptlauf)", (k + 0.5, 1.0), xycoords=("data", "axes fraction"),
@@ -1511,7 +1500,6 @@ def _stress_heatmap(block: dict, path: Path) -> Path:
         ax.set_title(short_model(block["generators"][g]), loc="left",
                      fontsize=plt.rcParams["font.size"])  # fmt: skip
     axes[0].set_yticks(np.arange(len(STRATEGY_IDS)) + 0.5, list(STRATEGY_IDS))
-    _mark_explorative(axes[-1])
     assert mesh is not None  # one panel per generator, at least one
     bar = fig.colorbar(mesh, ax=axes, **FIGURE_STRESS_COLORBAR)
     bar.set_label("Gesamtwert (Mittel)")  # the scale 0-2 is in the caption: 5 cm are short
@@ -1593,7 +1581,6 @@ def _stress_effect(block: dict, path: Path) -> Path:
         ax.set_title(short_model(block["generators"][g]), loc="left",
                      fontsize=plt.rcParams["font.size"])  # fmt: skip
     forest_ticks(axes[0], ys, labels)
-    _mark_explorative(axes[-1])
     return _save(fig, path)
 
 

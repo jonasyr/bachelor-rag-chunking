@@ -74,7 +74,6 @@ from explore_report import (  # noqa: E402
     _ci,
     _f,
     _int_de,
-    _mark_explorative,
     _two_level,
     pair_key,
     short_model,  # noqa: E402
@@ -495,7 +494,6 @@ def _heatmap(block: dict, path: Path) -> Path:
     _row_ticks(axes[0], rows)
     for ax in axes[1:]:
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(axes[-1])
     return _save(fig, path)
 
 
@@ -588,7 +586,6 @@ def _mechanism(block: dict, path: Path) -> Path:
     _row_ticks(retrieval, rows)
     for ax in (context, answer):
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(answer)
     handles = [
         Line2D([], [], linestyle=FIGURE_STRESS_NO_LINE, markersize=FIGURE_CLASSES_MECH_MARKER_SIZE,
                label=f"k = {k}", **style)
