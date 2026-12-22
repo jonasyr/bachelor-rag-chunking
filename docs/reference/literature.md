@@ -42,8 +42,8 @@ Ohne Eintrag: der Praktiker-Blogbeitrag (Mai 2026) auf FastAPI/Supabase/Stripe; 
 Bei der Kapitelplanung der Arbeit gezielt für Lücken gesucht und am 26.10.2026 gegen Crossref, PMLR, ACL Anthology und
 OpenAlex geprüft (bibliografische Angaben). Am 26. und 27.10.2026 hat Claude die zitierten Aussagen am Volltext
 geprüft, Jonas hat das Ergebnis am 27.10.2026 freigegeben; damit sind sie nach
-[ADR 0018](../adr/0018-literaturbasis.md) zitierbar. Prüfprotokoll mit Zitat, Seite und Einschränkung je Quelle: PaperLab,
-`planning/fulltext-check.md`; die Statistik-Originale sind nur für das Verfahren zitiert und bibliografisch an den
+[ADR 0018](../adr/0018-literaturbasis.md) zitierbar. Prüfprotokoll mit Zitat, Seite und Einschränkung je Quelle: im privaten, nicht öffentlichen Repo
+PaperLab, `planning/fulltext-check.md`; die Statistik-Originale sind nur für das Verfahren zitiert und bibliografisch an den
 JSTOR-PDFs geprüft. Für die
 Webquelle `smith2024chunking` (Chroma-Blog) gilt: nur als technische Begründung in ADRs und der Methodik, nicht in der
 theoretischen Fundierung (TH S. 11); dort stehen `chen2024densex`, `wang2024bestpractices` und `liu2024lostmiddle`.
@@ -210,7 +210,7 @@ RAGAS). RAGAS selbst steht unter den Kernquellen (`es2024ragas`).
 
 ### Nächste Treffer der Suche zur zweiten Säule
 
-Dokumentierte Suche vom 26.10.2026 (Protokoll im Recherche-Log der Arbeit, PaperLab); bibliografische Angaben gegen
+Dokumentierte Suche vom 26.10.2026 ([Protokoll der Literatursuche](literature-search.md), wiederholt am 01.12.2026); bibliografische Angaben gegen
 Crossref geprüft, nur Abstracts gelesen. Pham Doan und Luong Ngoc (2025) am 26.10.2026 am Volltext geprüft; Dhakal et
 al. (2026) nur als Suchtreffer, Begutachtung der Zeitschrift unklar.
 

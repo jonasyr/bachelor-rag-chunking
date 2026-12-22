@@ -144,7 +144,16 @@ from report_figures import (  # noqa: E402
     _ygrid,
     digit_color,
 )
-from report_tables import DASH, MINUS, fmt_de, fmt_p, latex_table  # noqa: E402
+from report_tables import (  # noqa: E402
+    DASH,
+    MINUS,
+    cref,
+    fmt_de,
+    fmt_p,
+    fmt_w,
+    latex_table,
+    model_name,
+)
 from stats import cluster_bootstrap_ci, friedman, holm, mean_diff_ci  # noqa: E402
 
 (K1,) = CONTROL_STRATEGIES  # "K1"
@@ -381,7 +390,7 @@ def _f(x: float | None) -> str:
 
 
 def _w(test: dict) -> str:
-    return _f(test["kendalls_w"])
+    return fmt_w(test["kendalls_w"])
 
 
 def _int_de(n: int) -> str:
@@ -409,11 +418,13 @@ def _retrieval_table(block: dict) -> str:
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Mittelwerte über {r['n_questions']} Fragen, Hauptregel der Relevanz, "
-        f"exakte Kosinus-Suche über alle Chunks; bei k = {TOP_K} dieselben Werte wie die "
-        "Hauptauswertung. "
-        "W: Kendalls W des Friedman-Tests über C1 bis C3, p unkorrigiert; p (Holm): Holm über "
-        f"die Familie aller Tests dieser Tabelle ({len(METRICS)} Metriken mal {len(r['ks'])} k, "
-        f"davon {r['holm']['retrieval']} testbar); K1 ist die Kontrolle.",
+        f"exakte Kosinus-Suche über alle Chunks. Bei k = {TOP_K} dieselben Werte wie in "
+        f"{cref('tab:retrieval')}. @k: gemessen auf den ersten k abgerufenen Chunks. nDCG@k: "
+        "normalized Discounted Cumulative Gain, die nach Rang abgezinsten Treffer im Verhältnis "
+        "zur bestmöglichen Reihenfolge. W: Kendalls W des Friedman-Tests über C1 bis C3, p "
+        "unkorrigiert. p (Holm): Holm über die Familie aller Tests dieser Tabelle "
+        f"({len(METRICS)} Metriken mal {len(r['ks'])} k, davon {r['holm']['retrieval']} "
+        "testbar). K1 ist die Kontrolle.",
     )
 
 
@@ -450,14 +461,13 @@ def _budget_table(block: dict) -> str:
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Chunks in Rangfolge, solange ihre Tokens zusammen höchstens das Budget "
-        f"ergeben. {whole}: der erste Chunk, der nicht mehr passt, entfällt; ist schon der erste "
-        f"Chunk länger, bleibt der Kontext leer. {cut}: dieser Chunk wird auf das Restbudget "
-        "gekürzt und zählt als relevant, wenn sein gekürzter Teil die relevante Spanne trifft "
-        f"(Abbildung: {_rule_lower(EXPLORE_BUDGET_FIGURE_RULE)}). Mittelwerte über "
-        f"{r['n_questions']} Fragen; W und p (unkorrigiert): Friedman über C1 bis C3; p (Holm): "
-        f"Holm je Regel über die Familie ihrer {len(r['budgets'])} Budgets (testbar: "
-        f"{holm_sizes}). Letzter Block: Zahl der Fragen, bei denen der erste Chunk über dem "
-        "Budget liegt.",
+        f"ergeben. {whole}: Der erste Chunk, der nicht mehr passt, entfällt. Ist schon der erste "
+        f"Chunk länger, bleibt der Kontext leer. {cut}: Dieser Chunk wird auf das Restbudget "
+        "gekürzt und zählt als relevant, wenn sein gekürzter Teil die relevante Spanne trifft. "
+        f"Mittelwerte über {r['n_questions']} Fragen. W und p (unkorrigiert): Friedman über C1 "
+        f"bis C3. p (Holm): Holm je Regel über die Familie ihrer {len(r['budgets'])} Budgets "
+        f"(testbar: {holm_sizes}). Letzter Block: Zahl der Fragen, bei denen der erste Chunk "
+        "über dem Budget liegt.",
     )
 
 
@@ -518,7 +528,7 @@ def _equivalence_table(block: dict) -> str:
             t = p["tost"]
             rows.append(
                 [
-                    f"{a}–{b}",
+                    f"{a} {MINUS} {b}",
                     _f(t["mean_diff"]),
                     _ci(t),
                     _from(t["smallest_margin"]),
@@ -538,18 +548,19 @@ def _equivalence_table(block: dict) -> str:
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Differenz: Mittel der gepaarten Differenzen erste minus zweite Strategie "
-        f"(Skala 0 bis {RUBRIC_MAX_SCORE}) mit {level}-%-Bootstrap-Intervall; gleichwertig, wenn "
+        f"(Skala 0 bis {RUBRIC_MAX_SCORE}) mit {level}-%-Bootstrap-Intervall. Gleichwertig, wenn "
         "das Intervall ganz innerhalb der Grenze liegt (zwei einseitige Tests bei α = "
-        f"{alpha}; Grenzen nachträglich gewählt; Intervallenden auf {JSON_DECIMALS} Stellen "
+        f"{alpha}, Grenzen nachträglich gewählt, Intervallenden auf {JSON_DECIMALS} Stellen "
         "gerundet, ein Ende genau auf der Grenze gilt als nicht gleichwertig). Kleinste Grenze: "
         "max(|untere|, |obere|) der gerundeten "
-        f"Intervallenden, auf {EXPLORE_MARGIN_DECIMALS} Stellen abgerundet; gleichwertig für jede "
+        f"Intervallenden, auf {EXPLORE_MARGIN_DECIMALS} Stellen abgerundet. Gleichwertig für jede "
         "größere Grenze. Die Grenze "
         f"{_margin(min(margins))} ist eine Rubrikstufe in einem der {n_criteria} Kriterien (der "
-        f"Gesamtwert ist ihr Mittel, eine Stufe also 1/{n_criteria} Punkt). MDE: kleinster "
+        f"Gesamtwert ist ihr Mittel, eine Stufe also 1/{n_criteria} Punkt). MDE (Minimum "
+        "Detectable Effect): kleinster "
         "nachweisbarer mittlerer "
-        f"Unterschied bei Teststärke {power} und α = {alpha}, einzeln und mit Bonferroni über "
-        f"{len(PAIRS)} Paare.",
+        f"Unterschied bei Teststärke {power} und α = {alpha}, einzeln und mit Bonferroni-Korrektur "
+        f"über {len(PAIRS)} Paare (α geteilt durch die Zahl der Paare).",
     )
 
 
@@ -563,7 +574,7 @@ def _winloss_table(block: dict) -> str:
             wl = p["win_loss"]
             rows.append(
                 [
-                    f"{a}–{b}",
+                    f"{a} {MINUS} {b}",
                     str(wl["wins"]),
                     str(wl["ties"]),
                     str(wl["losses"]),
@@ -610,9 +621,9 @@ def _cases_table(block: dict) -> str:
         rows,
         "l" + "r" * (1 + 2 * n),
         f"{EXPLORATIVE}. Die {len(rows)} Fragen mit der größten Spannweite (Maximum minus "
-        f"Minimum) des Gesamtwerts über C1 bis C3, Werte aus: {source}; bei gleicher Spannweite "
+        f"Minimum) des Gesamtwerts über C1 bis C3, Werte aus: {source}. Bei gleicher Spannweite "
         "nach Frage-ID. Rang: Position des ersten relevanten Chunks in der vollständigen "
-        f"Rangliste (Hauptregel der Relevanz); Ränge über {TOP_K} lagen nicht im Kontext der "
+        f"Rangliste (Hauptregel der Relevanz). Ränge über {TOP_K} lagen nicht im Kontext der "
         "Antwort.",
     )
 
@@ -652,11 +663,11 @@ def _efficiency_table(block: dict) -> str:
     for a, b in EXPLORE_EFFICIENCY_PAIRS:
         p = None if e is None else e["pairs"].get(pair_key(a, b))
         if p is None:
-            rows.append([f"{a}–{b}", *[DASH] * 7])
+            rows.append([f"{a} {MINUS} {b}", *[DASH] * 7])
             continue
         t, r, q = p["tokens"], p["relative"], p["quality"]
         rows.append([
-            f"{a}–{b}", _tokens(t["mean_diff"]),
+            f"{a} {MINUS} {b}", _tokens(t["mean_diff"]),
             f"[{_tokens(t['low'])}; {_tokens(t['high'])}]",
             _share(r["mean"]), f"[{_share(r['low'])}; {_share(r['high'])}]", _share(p["fewer"]),
             _f(q["mean_diff"]), _ci(q),
@@ -667,13 +678,12 @@ def _efficiency_table(block: dict) -> str:
         header,
         rows,
         "l" + "r" * 7,
-        f"{EXPLORATIVE}. Tokens: Kontext der ersten {TOP_K} Chunks je Frage (Hauptregel), "
-        f"Differenz a minus b gepaart mit {tok}-%-Bootstrap-Intervall über die Fragen (Mittel je "
-        "Strategie: Tabelle zu Aufwand und Kosten); relativ: "
-        "Verhältnis der Mittel minus eins (Bootstrap); a kürzer: Anteil der Fragen, bei denen a "
-        f"weniger Tokens braucht. Gesamtwert: Differenz a minus b im gemischten Satz mit dem "
-        f"{qual}-%-Intervall des Gleichwertigkeitstests (Tabelle zum Gleichwertigkeitstest); "
-        "Kosten je Antwort: Tabelle zu Aufwand und Kosten.",
+        f"{EXPLORATIVE}. Paar a {MINUS} b. Tokens: Kontext der ersten {TOP_K} Chunks je Frage "
+        f"(Hauptregel), Differenz a {MINUS} b gepaart mit {tok}-%-Bootstrap-Intervall über die "
+        f"Fragen (Mittel je Strategie und Kosten je Antwort: {cref('tab:efficiency')}). Relativ: "
+        "Verhältnis der Mittel minus eins (Bootstrap). a kürzer: Anteil der Fragen, bei denen a "
+        f"weniger Tokens braucht. Gesamtwert: Differenz a {MINUS} b im gemischten Satz mit dem "
+        f"{qual}-%-Intervall des Gleichwertigkeitstests ({cref('tab:explore_equivalence')}).",
     )
 
 
@@ -702,7 +712,8 @@ def _threshold_table(block: dict) -> str:
         header,
         rows,
         "l" + "r" * 7,
-        f"{EXPLORATIVE}. Kosinus-Ähnlichkeit jedes Chunks zur Frage. AUC: Wahrscheinlichkeit, "
+        f"{EXPLORATIVE}. Kosinusähnlichkeit jedes Chunks zur Frage. AUC (Area Under the "
+        "Curve): Wahrscheinlichkeit, "
         "dass ein relevanter Chunk ähnlicher ist als ein irrelevanter, je Frage gemittelt oder "
         "über alle Fragen zusammen (gepoolt, damit muss eine feste Schwelle auskommen). Bester "
         f"Treffer (bester relevanter Chunk) und Rang {TOP_K}: Spannweite der Ähnlichkeit "
@@ -752,11 +763,6 @@ def _log_ticks(ax, values: list, labels: list[str]) -> None:
     ax.set_xlim(values[0] / FIGURE_EXPLORE_LOG_PAD, values[-1] * FIGURE_EXPLORE_LOG_PAD)
 
 
-def _mark_explorative(ax) -> None:
-    """The word "explorativ" above the top right of a panel: never mistaken for the main run."""
-    ax.set_title("explorativ", loc="right", fontsize=plt.rcParams["font.size"], color=FIGURE_MUTED)
-
-
 def _unit_axis(ax) -> None:
     ax.set_ylim(0, 1.0)
     ax.yaxis.set_major_locator(MultipleLocator(FIGURE_EXPLORE_UNIT_TICK))
@@ -784,7 +790,6 @@ def _recall_k(block: dict, path: Path) -> Path:
     _unit_axis(ax)
     ax.set_xlabel("k (Zahl der abgerufenen Chunks, logarithmische Achse)")
     ax.set_ylabel("Recall@k (Mittelwert)")
-    _mark_explorative(ax)
     ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
     return _save(fig, path)
 
@@ -803,7 +808,6 @@ def _budget(block: dict, path: Path) -> Path:
     rule = _rule_lower(EXPLORE_BUDGET_FIGURE_RULE)
     ax.set_xlabel(f"Kontextbudget (Tokens, logarithmische Achse; {rule})")
     ax.set_ylabel("Recall bei Budget (Mittelwert)")
-    _mark_explorative(ax)
     ax.legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
     return _save(fig, path)
 
@@ -897,7 +901,6 @@ def _equivalence(block: dict, path: Path) -> Path:
             diff_row(ax, y, block["answers"][name]["pairs"][pair_key(a, b)]["tost"])
         ax.set_title(SCORE_SET_SHORT[name], loc="left", fontsize=plt.rcParams["font.size"])
     axes[0][0].set_yticks(range(len(PAIRS)), [_pair_label(a, b) for a, b in PAIRS])
-    _mark_explorative(axes[0][-1])
     return _save(fig, path)
 
 
@@ -938,7 +941,6 @@ def _winloss(block: dict, path: Path) -> Path:
     axes[0].set_yticks(range(len(PAIRS)), [f"{a} gegen {b}" for a, b in PAIRS])
     for ax in axes[1:]:
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(axes[-1])
     handles = [Patch(color=FIGURE_COLORS[s], label=f"{s} besser") for s in STRATEGY_IDS]
     handles.append(Patch(color=FIGURE_GRID, label="Gleichstand"))
     fig.legend(handles=handles, loc=FIGURE_EXPLORE_TOP_LEGEND_LOC, ncols=len(handles),
@@ -988,7 +990,6 @@ def _efficiency(block: dict, path: Path) -> Path | None:
     right.set_title(f"Kontext-Tokens je Frage (Top {TOP_K})", loc="left",
                     fontsize=plt.rcParams["font.size"])  # fmt: skip
     left.set_yticks(range(len(keys)), labels)
-    _mark_explorative(right)
     return _save(fig, path)
 
 
@@ -1033,7 +1034,6 @@ def _similarity(block: dict, path: Path) -> Path | None:
         ax.yaxis.set_major_locator(MultipleLocator(FIGURE_SIMILARITY_TICK))
         _de_axis(ax.yaxis, FIGURE_EXPLORE_AXIS_DECIMALS)
         _ygrid(ax)
-        _mark_explorative(ax)
     first = axes[0][0]
     first.annotate(
         f"Top-{k} (Hauptlauf)", (k + 0.5, 1.0), xycoords=("data", "axes fraction"),
@@ -1262,12 +1262,12 @@ def _k5_source(block: dict) -> str:
     pre = block["preflight"]
     model = block["generators"]["luna"]
     if pre.get("luna_changed"):
-        return (f"k = {TOP_K} bei {model}: Antworten neu erzeugt (luna-k{TOP_K}), weil sich das "
+        return (f"k = {TOP_K} bei {model_name(model)}: Antworten neu erzeugt, weil sich das "
                 "Modell seit dem Hauptlauf geändert hat")  # fmt: skip
     if pre.get("rerate_main_k5"):
-        return (f"k = {TOP_K} bei {model}: Antworten des Hauptlaufs, vom heutigen Richter neu "
-                "bewertet (main-k5)")  # fmt: skip
-    return f"k = {TOP_K} bei {model}: Antworten und Werte des Hauptlaufs"
+        return (f"k = {TOP_K} bei {model_name(model)}: Antworten des Hauptlaufs, vom selben "
+                "Bewerter im Stresstest neu bewertet")  # fmt: skip
+    return f"k = {TOP_K} bei {model_name(model)}: Antworten und Werte des Hauptlaufs"
 
 
 def _k0_source(block: dict) -> str:
@@ -1275,9 +1275,9 @@ def _k0_source(block: dict) -> str:
     `explore_sets.k0_cell_scores_file`), in words instead of a file path."""
     pre = block["preflight"]
     if pre.get("luna_changed"):
-        return f"neu erzeugt und bewertet (luna-k{TOP_K})"
+        return "neu erzeugt und bewertet"
     if pre.get("rerate_main_k5"):
-        return "Antworten des Hauptlaufs, vom heutigen Richter neu bewertet (main-k5)"
+        return "Antworten des Hauptlaufs, vom selben Bewerter im Stresstest neu bewertet"
     return "Antworten und Werte des Hauptlaufs"
 
 
@@ -1304,7 +1304,7 @@ def _pct() -> str:
 
 
 def _stress_answers_table(block: dict) -> str:
-    pair_names = [f"{a}{MINUS}{b}" for a, b in PAIRS]
+    pair_names = [f"{a} {MINUS} {b}" for a, b in PAIRS]
     n = len(STRATEGY_IDS)
     columns = 1 + n + 3 + len(PAIRS) + 1
     header = _two_level(
@@ -1314,7 +1314,7 @@ def _stress_answers_table(block: dict) -> str:
     )  # fmt: skip
     rows: list = []
     for i, (g, model) in enumerate(block["generators"].items()):
-        rows.append(report_tables._group(model, columns, i == 0))
+        rows.append(report_tables._group(model_name(model), columns, i == 0))
         for k in block["ks"]:
             c = block["conditions"][_cell_name(g, k)]
             if c["missing"]:
@@ -1334,11 +1334,11 @@ def _stress_answers_table(block: dict) -> str:
         header,
         rows,
         "l" + "r" * (columns - 1),
-        f"{EXPLORATIVE}. Nur Werte des LLM ({block['rater']}), in jeder Zelle dasselbe "
-        f"Messinstrument; Mittelwerte über n gepaarte Fragen (Skala 0 bis {RUBRIC_MAX_SCORE}). "
-        "W: Kendalls W des Friedman-Tests über C1 bis C3; p unkorrigiert; p (Holm): Holm über die "
-        f"Familie der {block['holm']['answers']} Bedingungen mit Test. Differenz: erste minus "
-        "zweite Strategie mit "
+        f"{EXPLORATIVE}. Nur Werte des LLM ({model_name(block['rater'])}), in jeder Zelle "
+        "dasselbe Messinstrument. Mittelwerte über n gepaarte Fragen (Skala 0 bis "
+        f"{RUBRIC_MAX_SCORE}). W: Kendalls W des Friedman-Tests über C1 bis C3, p unkorrigiert. "
+        f"p (Holm): Holm über die Familie der {block['holm']['answers']} Bedingungen mit Test. "
+        "Differenz: erste minus zweite Strategie mit "
         f"{_pct()}-%-Bootstrap-Intervall über die Fragen ({reps} Wiederholungen). "
         f"{_k5_source(block)}.",
     )
@@ -1368,7 +1368,7 @@ def _stress_ragas_table(block: dict) -> str:
 
     rows: list = []
     for i, (g, model) in enumerate(block["generators"].items()):
-        rows.append(report_tables._group(model, columns, i == 0))
+        rows.append(report_tables._group(model_name(model), columns, i == 0))
         for k in block["ks"]:
             cells = block["conditions"][_cell_name(g, k)]["ragas"]
             rows.append(_ragas_rows(cells, STRESS_RAGAS_ANSWER_METRICS, k))
@@ -1384,12 +1384,12 @@ def _stress_ragas_table(block: dict) -> str:
         header(STRESS_RAGAS_ANSWER_METRICS),
         rows,
         "l" + "r" * (columns - 1),
-        f"{EXPLORATIVE}. RAGAS mit dem Richter und den Einstellungen des Hauptlaufs; "
+        f"{EXPLORATIVE}. RAGAS mit dem Bewerter und den Einstellungen des Hauptlaufs. "
         "Mittelwerte über die Fragen mit Werten aller drei Strategien. W: Kendalls W des "
         "Friedman-Tests über C1 bis C3 (p unkorrigiert und nach Holm je Metrik über die "
-        "Bedingungen in explore.json). Die Kontextmetriken "
+        "Bedingungen im Repositorium). Die Kontextmetriken "
         f"hängen nur vom Retrieval ab und wurden je k einmal gemessen (mit "
-        f"{block['generators']['luna']}). {_k5_source(block)}.",
+        f"{model_name(block['generators']['luna'])}). {_k5_source(block)}.",
     )
 
 
@@ -1400,7 +1400,7 @@ def _stress_k0_table(block: dict) -> str:
     for i, (g, model) in enumerate(block["generators"].items()):
         k0 = block["k0"][g]
         mean = DASH if k0["missing"] else _f(k0["means"]["total_four"])
-        rows.append(report_tables._group(f"{model} (K0: {mean})", columns, i == 0))
+        rows.append(report_tables._group(f"{model_name(model)} (K0: {mean})", columns, i == 0))
         for k in block["ks"]:
             diffs = None if k0["missing"] else k0["rag_minus_k0"].get(k)
             if diffs is None:
@@ -1416,12 +1416,12 @@ def _stress_k0_table(block: dict) -> str:
         rows,
         "l" + "r" * (columns - 1),
         f"{EXPLORATIVE}. Gesamtwert über die vier Kriterien, die K0 und C1 bis C3 teilen (ohne "
-        "Quellenbezug); Mittel der gepaarten Differenzen Strategie minus K0 (Antwort ohne "
+        f"Quellenbezug). Mittel der gepaarten Differenzen Strategie {MINUS} K0 (Antwort ohne "
         f"Retrieval, für jedes k dieselbe) mit {_pct()}-%-Bootstrap-Intervall, deskriptiv, ohne "
-        "p-Werte; gepaart über die Fragen mit Werten aller drei Strategien und K0 (n). In "
+        "p-Werte, gepaart über die Fragen mit Werten aller drei Strategien und K0 (n). In "
         "Klammern: Mittel von K0. Nur Werte des LLM "
-        f"({block['rater']}). {_k5_source(block)}; K0 von {block['generators']['luna']}: "
-        f"{_k0_source(block)}.",
+        f"({model_name(block['rater'])}). {_k5_source(block)}. K0 von "
+        f"{model_name(block['generators']['luna'])}: {_k0_source(block)}.",
     )
 
 
@@ -1500,7 +1500,6 @@ def _stress_heatmap(block: dict, path: Path) -> Path:
         ax.set_title(short_model(block["generators"][g]), loc="left",
                      fontsize=plt.rcParams["font.size"])  # fmt: skip
     axes[0].set_yticks(np.arange(len(STRATEGY_IDS)) + 0.5, list(STRATEGY_IDS))
-    _mark_explorative(axes[-1])
     assert mesh is not None  # one panel per generator, at least one
     bar = fig.colorbar(mesh, ax=axes, **FIGURE_STRESS_COLORBAR)
     bar.set_label("Gesamtwert (Mittel)")  # the scale 0-2 is in the caption: 5 cm are short
@@ -1582,7 +1581,6 @@ def _stress_effect(block: dict, path: Path) -> Path:
         ax.set_title(short_model(block["generators"][g]), loc="left",
                      fontsize=plt.rcParams["font.size"])  # fmt: skip
     forest_ticks(axes[0], ys, labels)
-    _mark_explorative(axes[-1])
     return _save(fig, path)
 
 

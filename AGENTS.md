@@ -5,7 +5,7 @@
 ## Purpose
 
 Code of the bachelor's thesis "Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines
-RAG-Systems für technische Projektdokumentation" (Jonas Weirauch, IU, submission 24.12.2026). A RAG pipeline on the
+Retrieval-Augmented-Generation-Systems für technische Projektdokumentation" (Jonas Weirauch, IU, submission 24.12.2026). A RAG pipeline on the
 documentation of the end-to-end testing tool e2e (ADR 0038, switched from Vue.js) in which only the chunking strategy
 (C1/C2/C3) varies. Status: [docs/plan.md#stand](docs/plan.md#stand).
 Public repo (DOI planned); used by the private PaperLab repo as submodule `code/`.
@@ -16,7 +16,7 @@ Public repo (DOI planned); used by the private PaperLab repo as submodule `code/
 |---|---|
 | Install | `uv sync` (then `cp .env.example .env`, add `OPENAI_API_KEY`) |
 | Lint/format | `uvx pre-commit run --all-files` (ruff + checks; also runs on commit after `pre-commit install`) |
-| Test | `uv run pytest` (`tests/`; corpus integration tests skip until ingest/preprocess/chunking ran; CI runs them first) |
+| Test | `uv run pytest` (`tests/`; corpus tests skip until ingest/preprocess/chunking ran, the byte-for-byte test needs `scripts/reproduce.sh` first; CI runs it) |
 | Run | `uv run python src/<step>.py` — order: `docs/how-to/run-the-experiment.md`, options: `docs/reference/tooling.md` |
 | App (catalogue, scoring) | `uv run streamlit run app/catalogue_editor.py --server.address localhost` |
 
@@ -73,6 +73,7 @@ GitHub posts only P0 and P1 findings, so every rule that must surface is P1.
 - `docs/README.md` — documentation index (single source of truth)
 - `docs/how-to/`, `docs/reference/`, `docs/explanation/` — tasks, exact facts (formats, metrics, prompts), research design
 - `docs/reference/configuration.md` — every key of `src/config.py` (meaning, ADR)
+- `GLOSSARY.md`, `AI_DISCLOSURE.md`, `CITATION.cff` — terms, AI-tool disclosure (English counterpart of appendix F), citation metadata
 - `docs/plan.md` — status (`#stand`), schedule (to 24.12.2026) and open decisions
 - `docs/adr/` — decisions, one file each; index: `docs/adr/README.md`
 - `docs/superpowers/` — historical specs and plans (not maintained; `docs/superpowers/README.md`)

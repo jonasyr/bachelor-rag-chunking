@@ -555,7 +555,9 @@ def pilot_paths(set_dir: Path) -> dict[str, Path]:
 if __name__ == "__main__":
     import argparse
 
-    p = argparse.ArgumentParser(description="Blind manual rubric scores (ADR 0013, 0032).")
+    p = argparse.ArgumentParser(
+        description="Blind rubric scores derived from checks (ADR 0013, 0032, 0035)."
+    )
     p.add_argument("--mode", choices=["scaffold", "summarise"], required=True)
     p.add_argument(
         "--set", type=Path, metavar="DIR", help="a pilot set (e.g. data/pilot/hard) instead"

@@ -13,7 +13,8 @@ und [ADR 0051](0051-hybride-bewertung.md) (Instrument der explorativen Vergleich
 [Spec](../superpowers/specs/2026-11-29-explorative-stress-test-design.md). Umsetzung des Stresstests:
 [Nachtrag 29.11.2026](#nachtrag-29112026-umsetzung-des-stresstests); Fragegruppen (H3):
 [Nachtrag 30.11.2026](#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse); Robustheit:
-[Nachtrag 30.11.2026](#nachtrag-30112026-robustheit-der-explorativen-auswertung). Ergänzt durch [ADR 0053](0053-explorative-robustheitslaeufe.md)
+[Nachtrag 30.11.2026](#nachtrag-30112026-robustheit-der-explorativen-auswertung); Ähnlichkeitskurve und feste
+Schwelle: [Nachtrag 09.12.2026](#nachtrag-09122026-ähnlichkeitskurve-und-feste-schwelle). Ergänzt durch [ADR 0053](0053-explorative-robustheitslaeufe.md)
 (Robustheitsläufe). Abbildungen geändert durch [ADR 0054](0054-abbildungen-mit-unsicherheit.md): `explore_stress_effect` zeigt Paardifferenzen statt
 Kendalls W (damit entfällt `FIGURE_STRESS_DODGE` aus dem Nachtrag 29.11.2026), der Mechanismus der Fragegruppen eine
 einheitliche Kodierung.
@@ -339,6 +340,38 @@ konstruktionsbedingt benachteiligt; jede p-Angabe der Nachauswertung und des Str
 sechs Vorzeichentests von `explore_finer` bleiben unkorrigiert und sind so benannt); H2 und die Gültigkeit des
 Richters sind so belegt, wie ein Prüfer sie fragen würde. Negativ: Die Vorab-Rechnungen, auf die sich der Anfang
 dieses ADR stützt (Recall@1 p = 0,047), sind nach Korrektur nicht signifikant; der Text der Arbeit nennt beide Werte.
+
+## Nachtrag 09.12.2026: Ähnlichkeitskurve und feste Schwelle
+
+Von Jonas am 09.12.2026 entschieden (PR #96, #97); nachgetragen am 21.12.2026 bei der Endbereinigung, weil beide
+Analysen bis dahin nur in Konfiguration, Datenformaten und Werkzeugliste standen.
+
+**Kontext.** Für Kapitel 4 der Arbeit war offen, *warum* der Zuschnitt der Chunks das Ranking so wenig
+verschiebt, und ob eine feste Ähnlichkeitsschwelle statt der festen Zahl `TOP_K` die Unterschiede zwischen den
+Strategien vergrößert hätte. Beides lässt sich ohne API-Aufruf aus den vorhandenen Vektoren beantworten.
+
+**Entscheidung.** Zwei Analysen kommen zu `--mode reanalyse` hinzu, beide explorativ und als solche benannt;
+Hauptlauf, `TOP_K` und die Ausgaben von `analyse.py` bleiben unverändert. Verfahren:
+[Evaluation](../reference/evaluation.md#explorative-auswertung).
+
+- **Ähnlichkeitskurve** `explore_similarity` (PR #96, Illustration, keine Prüfung): Die Beispielfragen wählt eine
+  Regel, nicht der Blick auf die Kurven: je Strategie des Paars `config.EXPLORE_SIMILARITY_PAIR` = (C1, C3) die
+  Frage, bei der ihr reziproker Rang@`TOP_K` den der anderen am weitesten übertrifft, bei Gleichstand die kleinere ID.
+  Gezeigt wird die Kosinus-Ähnlichkeit der ersten `config.EXPLORE_SIMILARITY_DEPTH` = 40 Ränge beider Strategien.
+- **Feste Schwelle** `explore_threshold` (PR #97, Gedankenexperiment, keine Prüfung): je Strategie die AUC relevanter
+  gegen irrelevante Chunks je Frage und gepoolt über alle Fragen, die Schwelle als Median der Ähnlichkeit auf Rang
+  `TOP_K` und je Frage die Zahl der Chunks über ihr; gezählt werden Fragen ohne Chunk und mit mehr als
+  `config.EXPLORE_THRESHOLD_MANY` = 2 · `TOP_K` Chunks.
+
+**Ergebnis auf den Daten des Hauptlaufs (09.12.2026).** Die Regel wählt Q003 (erster relevanter Chunk unter C1 auf
+Rang 1, unter C3 auf Rang 12) und Q007 (umgekehrt). Die AUC je Frage liegt bei 0,90–0,94, gepoolt nur bei 0,81–0,85;
+die Ähnlichkeit auf Rang 5 reicht je nach Frage von etwa 0,34 bis 0,58. Mit der Schwelle aus dem Median (0,46–0,47)
+bekämen 4–11 Fragen keinen Chunk und 11–12 Fragen mehr als 10. Eine feste Schwelle wäre also kein besseres
+Abrufkriterium als `TOP_K`. Werte: [Experiment-Protokoll](../reference/experiment-record.md#ähnlichkeitskurve-und-feste-schwelle-09122026).
+
+**Konsequenzen.** Positiv: Kapitel 4 kann den Mechanismus (dicht beieinanderliegende Ähnlichkeiten) zeigen, ohne die
+Beispiele nach Sicht auszuwählen. Negativ: zwei weitere explorative Ausgaben; die Schwelle ist aus denselben Daten
+abgeleitet, die sie beurteilt, und deshalb nur ein Gedankenexperiment.
 
 ## Literatur
 

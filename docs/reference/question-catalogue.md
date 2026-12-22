@@ -2,7 +2,7 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Fragenkatalog erstellen](../how-to/build-the-question-catalogue.md), [Datenformate](data-formats.md#fragen-und-ground-truth), [ADR 0029](../adr/0029-fragetypen-und-konstruktionsklassen.md)*
 
-Stand: 30.11.2026. **Eingefroren am 16.11.2026** (`data/evaluation/catalogue_freeze.json`): 48 Fragen, Quoten wie
+**Eingefroren am 16.11.2026** (`data/evaluation/catalogue_freeze.json`): 48 Fragen, Quoten wie
 unten erfüllt, Closed-Book-Prüfung 35 retrieval-abhängig, 13 bekannt
 ([ADR 0030](../adr/0030-einfrieren-des-fragenkatalogs.md)).
 
@@ -12,15 +12,15 @@ Praktischer Schreibleitfaden mit Checkliste (englisch): [Question writing guide]
 
 **Fragetypen (englisch):**
 
-| Typ | Wert (`type`) | Anzahl | Form (Platzhalter) |
+| Typ | Wert (`type`) | Anzahl | Beispiel aus `questions.csv` |
 |-----|---------------|------:|----------|
-| Faktisch | `factual` | 12 | Which … does … support? |
-| Prozedural | `procedural` | 12 | How do I …? |
-| Konzeptuell | `conceptual` | 12 | What is … and why …? |
-| Vergleichend | `comparative` | 6 | What is the difference between … and …? |
-| Einschränkung/Fehler | `limitation` | 6 | What happens if …? |
+| Faktisch | `factual` | 12 | Q011: What is the time limit for sending telemetry events when an e2e command finishes? |
+| Prozedural | `procedural` | 12 | Q001: How do I install the e2e Claude Code plugin? |
+| Konzeptuell | `conceptual` | 12 | Q015: Why would developers execute a script before a web page starts in an e2e test? |
+| Vergleichend | `comparative` | 6 | Q005: How should developers configure e2e agent authentication for local development compared to CI environments? |
+| Einschränkung/Fehler | `limitation` | 6 | Q022: What error does e2e throw when `locator.nth()` receives a negative or non-integer index? |
 
-Die Platzhalter zeigen nur die Form (echte Beispiele: [Backlog](../plan.md#backlog), Punkt 4).
+Je Typ eine Frage des eingefrorenen Katalogs; alle 48 stehen in `data/evaluation/questions.csv`.
 
 **Konstruktionsklassen (`difficulty`, je 12 Fragen):**
 

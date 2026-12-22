@@ -1,6 +1,6 @@
 # bachelor-rag-chunking
 
-**Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines RAG-Systems für technische Projektdokumentation**
+**Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines Retrieval-Augmented-Generation-Systems für technische Projektdokumentation**
 
 Bachelor's thesis — B.Sc. Informatik, IU Internationale Hochschule.  
 Author: Jonas Weirauch · Supervisor: Prof. Klaus Quibeldey-Cirkel · Deadline: 24.12.2026
@@ -32,7 +32,8 @@ cp .env.example .env     # then add your OPENAI_API_KEY
 ```
 
 Full setup (pre-commit, check): [`docs/how-to/set-up.md`](docs/how-to/set-up.md). To reproduce the results without an
-API key: [`docs/how-to/reproduce-the-results.md`](docs/how-to/reproduce-the-results.md).
+API key: `scripts/reproduce.sh` (one command, compares with the versioned files; details in
+[`docs/how-to/reproduce-the-results.md`](docs/how-to/reproduce-the-results.md)).
 
 ## How it runs
 
@@ -53,6 +54,15 @@ in [`docs/reference/tooling.md`](docs/reference/tooling.md).
    [how-to](docs/how-to/deliver-results-to-thesis.md)).
 
 Repository layout: [`docs/reference/tooling.md`](docs/reference/tooling.md#repository-struktur).
+
+## Citation, glossary and AI use
+
+- How to cite: [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository"); the Zenodo DOI follows with the
+  release v1.0.0.
+- Terms and abbreviations of the repository and the thesis (German): [`GLOSSARY.md`](GLOSSARY.md).
+- Which AI tools helped with the code and the thesis, and what was Jonas' own work (German):
+  [`AI_DISCLOSURE.md`](AI_DISCLOSURE.md).
+- Protocol of the literature search (German): [`docs/reference/literature-search.md`](docs/reference/literature-search.md).
 
 ## License
 

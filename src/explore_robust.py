@@ -19,7 +19,6 @@ from scoring_rules import CHECKS
 from stats import mean_diff_ci, spearman
 
 SIGNS = ("-", "0", "+")
-SHARES = ("follows", "same_answer", "opposite")
 # the critical event of each check, dichotomised (spec, decisions after review): "yes" for the
 # yes/no checks; the three-level checks count everything but their best level
 NOT_EVENT = {"grounded": "all", "hallucination": "none"}

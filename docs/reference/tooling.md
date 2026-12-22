@@ -2,8 +2,6 @@
 
 *[Doku-Index](../README.md) · Referenz · Verwandt: [Konfiguration](configuration.md), [Datenformate](data-formats.md), [Experiment durchführen](../how-to/run-the-experiment.md)*
 
-Stand: 30.11.2026.
-
 ## Tech-Stack
 
 Entscheidungen: [ADR 0015](../adr/0015-tech-stack.md) (Stack), [ADR 0016](../adr/0016-modell-neutralitaet.md)
@@ -18,7 +16,7 @@ Entscheidungen: [ADR 0015](../adr/0015-tech-stack.md) (Stack), [ADR 0016](../adr
 | Markdown-Darstellung | `markdown-it-py` (formatierte Ansicht in der App: `src/catalogue_store.py`, `src/scoring_store.py`) |
 | Token-Zählung | `tiktoken` 0.13.0 (gepinnt), gekapselt in `src/tokens.py` ([ADR 0019](../adr/0019-korpus-ausschnitt.md)) |
 | Embeddings | OpenAI API (`openai` 2.44.0, gepinnt), Modell `config.EMBEDDING_MODEL` ([ADR 0023](../adr/0023-embedding-modell.md)) |
-| Vector Store | Chroma (`chromadb` 1.5.9, gepinnt; lokal, persistent; Kosinus, exakte Suche geprüft; [ADR 0024](../adr/0024-referenzvektoren-und-exakte-suche.md)) |
+| Vector Store | Chroma (`chromadb` 1.5.9, gepinnt, [ADR 0023](../adr/0023-embedding-modell.md); lokal, persistent; Kosinus, exakte Suche geprüft, [ADR 0024](../adr/0024-referenzvektoren-und-exakte-suche.md)) |
 | Numerik | NumPy (Vektordateien `.npz`, exakter Kosinus) |
 | Statistik | SciPy (`scipy` 1.17.1, gepinnt; Friedman-, Wilcoxon-Test, Spearman in `src/stats.py`, [ADR 0044](../adr/0044-statistische-auswertung.md)) |
 | LLM | `config.LLM_MODEL` über die OpenAI Chat Completions API, `config.LLM_REASONING_EFFORT`, `config.LLM_TEMPERATURE` (`src/llm_client.py`, [ADR 0033](../adr/0033-antwortmodell.md)) |
@@ -46,7 +44,8 @@ entfernt, das `ragas` 0.4.3 noch importiert. Verfahren und Begründung der Einst
 ```
 bachelor-rag-chunking/
 ├── README.md  AGENTS.md  CLAUDE.md     (Einstieg; CLAUDE.md enthält nur @AGENTS.md)
-├── pyproject.toml  uv.lock  .env.example  .pre-commit-config.yaml
+├── GLOSSARY.md  AI_DISCLOSURE.md  CITATION.cff  (Begriffe, KI-Offenlegung, Zitierangaben)
+├── pyproject.toml  uv.lock  .python-version  .env.example  .pre-commit-config.yaml
 ├── LICENSE  LICENSES/                  (MIT; Apache-2.0, siehe README)
 ├── .github/workflows/ci.yml            (CI)
 ├── .github/dependabot.yml              (monatliche Updates der GitHub Actions)
@@ -65,13 +64,13 @@ bachelor-rag-chunking/
 │   └── …                                              (Hilfsmodule, z. B. tokens.py, run_log.py, scoring_store.py)
 ├── app/                                (Streamlit: catalogue_editor.py = Router, Seiten Catalogue und Scoring)
 ├── .streamlit/config.toml              (Thema und localhost-Bindung der App)
-├── scripts/                            (difficulty_probe.py, remap_pilot.py (historisch), corpus_probe/)
+├── scripts/                            (reproduce.sh, config_values.py, compare_retrieval.py, difficulty_probe.py, remap_pilot.py (historisch), corpus_probe/)
 ├── tests/                              (pytest, siehe Tests)
 ├── data/
 │   ├── raw/e2e_docs_snapshot/          (Snapshot, versioniert, ADR 0048)
 │   ├── processed/                      (documents, sections, chunks_* (neu erzeugt); embeddings_*, embedding_runs
 │   │                                    (versioniert); archive_vue_2026-10-18/ (historisch))
-│   ├── evaluation/                     (Katalog, Ground Truth, Ergebnisse, second_rater/; archive_vue/)
+│   ├── evaluation/                     (Katalog, Ground Truth, Ergebnisse, llm_rater/; archive_vue/)
 │   ├── explore/                        (Sets des Stresstests; robust/: Robustheitsläufe; ADR 0052, 0053)
 │   ├── pilot/                          (Pilot-Sets: e2e/ (aktuell), e2e_jonas/; ., hard/, hard_posthoc/
 │   │                                    historisch, Vue-IDs)
@@ -128,6 +127,9 @@ argparse (`chunking.py`, `embed.py`, `retrieve.py`, `catalogue.py`, `generate.py
 | `ragas_eval.py` | ohne Option die Antworten C1–C3 des Hauptkatalogs nach `data/evaluation/ragas_scores.csv` ([ADR 0047](../adr/0047-ragas-als-triangulation.md)); `--set DIR` ein Pilot-Set (Dateien und `runs.jsonl` im Set-Ordner); `--repeat` (nur mit Pilot-Set) ein zweiter Lauf nach `ragas_scores_repeat.csv`, setzt den passenden `ragas`-Eintrag voraus; braucht `OPENAI_API_KEY`; überschreibt nie, bricht vor dem ersten API-Aufruf ab, wenn der Katalog nicht eingefroren ist, `generated_answers.csv` nicht aus dem letzten `generate`-Lauf stammt oder (Hauptkatalog) der `summarise`-Eintrag fehlt, und ohne Schreiben bei ungültigem Wert, Fehler des Richters oder wechselndem Modell, Fingerabdruck oder Erstellzeit; Formate: [Datenformate](data-formats.md#ragas), Verfahren: [Evaluation](evaluation.md#triangulation) |
 | `analyse.py` | ohne Option die Auswertung des Hauptkatalogs nach `output/` (nur bei eingefrorenem Katalog und aktuellen Laufeinträgen von `evaluate_retrieval` und `summarise`, im hybriden Lauf `hybrid_summarise`; `summarise_control` nur, wenn `scores_control.csv` existiert, sonst Hinweis); `--set DIR` ein Pilot-Set, schreibt nach `DIR/output/` (fehlt einem Pilot ein Laufeintrag, mit Hinweis); gibt die Hinweise zu entfallenen Teilen aus; Verfahren: [Evaluation](evaluation.md#statistische-auswertung), [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `explore.py` | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md), explorativ, schreibt nur nach `output/explore/` und `data/explore/`, nie in die Dateien des Hauptlaufs: `--mode reanalyse` Nachauswertung des Hauptlaufs ohne API (Retrieval-Kurven, Kontextbudget, TOST, Sensitivität, Gewinne/Verluste, Fallbeispiele, Effizienz `explore_efficiency` nach dem Nachtrag zu [ADR 0054](../adr/0054-abbildungen-mit-unsicherheit.md), Ähnlichkeitskurve `explore_similarity` zweier per Regel gewählter Beispielfragen, feste Kosinus-Schwelle statt Top-k `explore_threshold`); `--mode preflight` kostenlose Prüfung der Erstellzeit von Antwortmodell, Richter und schwachem Modell gegen den Hauptlauf mit Kostenschätzung und Urteil gegen `config.STRESS_BUDGET_USD` (gibt nichts aus, speichert das Ergebnis in `preflight.json` des Ordners der Sets; über dem Budget verweigern `prepare` und die bezahlten Schritte; `--drop N` verwirft die ersten N Bedingungen von `config.STRESS_DROP_ORDER` und hält sie fest); `--mode prepare`, `generate`, `rate`, `ragas` je `--condition NAME` (Set-Ordner anlegen, Antworten erzeugen, mit dem Sprachmodell bewerten, RAGAS; die drei letzten rufen die API, einmal mit Journal, überschreiben nie); `--mode analyse` Auswertung des Stresstests ohne API (nur Werte des Sprachmodells, Zelle k = 5 und K0 von `gpt-6-luna` nach der Vorabprüfung, schreibt `explore_stress_*` und den Schlüssel `stress` von `explore.json`; eine fehlende Bedingung wird vermerkt, eine geänderte Datei bricht ab); `--mode classes` Fragegruppen (H3) ohne API (Differenzen C3 − C1 und C3 − C2 je Fragetyp und Konstruktionsklasse über die Zellen des Stresstests, globaler Permutationstest, Mechanismus, adaptive Strategie, Richtereffekt; schreibt `explore_classes*`, `explore_router` und den Schlüssel `classes`); `--mode robustness` Robustheit ohne API (H2 innerhalb der Fragen, Vierfeldertafeln und Positivübereinstimmung je Prüffrage, Sprachmodell minus Mensch je Strategie, Kernpunkt-Anteil, Ablehnungen und Vorzeichentest; schreibt `explore_h2_within`, `explore_judge_*`, `explore_finer` und den Schlüssel `robustness`); Robustheitsläufe ([ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)): `--mode runs-preflight [--drop N]` (kostenlose Vorabprüfung mit Schätzung und Urteil gegen `config.ROBUST_BUDGET_USD`), `--mode runs-prepare [--run NAME]`, die bezahlten `--mode runs-generate --run NAME`, `--mode runs-rate --run NAME`, `--mode runs-embed` (sauberer Arbeitsbaum, Budget und Modellstand vor jedem Aufruf, Journal) und `--mode runs-analyse` (ohne API, Schlüssel `robust_runs`); `--robust DIR` anderer Ordner der Läufe; `prepare` ohne `--condition` legt alle Bedingungen an, `generate`, `rate` und `ragas` brauchen `--condition`, `preflight.json` und einen sauberen Arbeitsbaum, `generate` eine Kostenprüfung seiner Generierungszeile unter `config.STRESS_BUDGET_USD`, `rate` zudem die erzeugten Antworten und eine Neuschätzung der Kosten unter `config.STRESS_BUDGET_USD`, `ragas` die Bewertung des Sets (`explore_scores`) und dieselbe Kostenprüfung und misst nur die Metriken der Bedingung, `--sets DIR` anderer Ordner der Sets (Standard `data/explore/`); `--out DIR` anderer Ausgabeordner (`reanalyse`, `analyse`, `classes`, `robustness`, `runs-analyse`), `--root DIR` liest die Daten eines anderen Checkouts (z. B. des Hauptlaufs) bei Code aus diesem; Verfahren: [Evaluation](evaluation.md#explorative-auswertung), Dateien: [Datenformate](data-formats.md#explorative-auswertung-outputexplore), Ablauf: [Experiment durchführen](../how-to/run-the-experiment.md#explorativer-stresstest) |
+| `scripts/reproduce.sh` | keine Optionen; aus jedem Arbeitsverzeichnis aufrufbar (wechselt in die Repo-Wurzel): alle Schritte ohne API von `uv sync --frozen` bis `explore.py --mode runs-analyse`, danach Vergleich mit den versionierten Dateien; Exit-Code ≠ 0 bei einer Abweichung ([Ergebnisse reproduzieren](../how-to/reproduce-the-results.md)) |
+| `scripts/config_values.py` | keine Optionen; gibt die Pfade, die `reproduce.sh` braucht, als `NAME=Pfad` (relativ zur Repo-Wurzel) aus `src/config.py` aus; das Skript übernimmt sie mit `eval`, statt eigene Pfade zu führen |
+| `scripts/compare_retrieval.py` | `DATEI`, versionierte Fassung auf stdin; von `reproduce.sh` aufgerufen: nimmt eine neu erzeugte Retrieval-Datei nur an, wenn alle Zeilen außer dem Score gleich sind und jeder Score höchstens `config.REPRODUCE_SCORE_TOLERANCE` abweicht |
 | `scripts/difficulty_probe.py` | `SET_DIR` (Pflicht): Pilot-Set relativ zur Repo-Wurzel, auf dem e2e-Korpus `data/pilot/e2e`; die Vue-Sets laufen nur gegen einen wiederhergestellten Vue-Korpus; läuft C1–C3 und K1, schreibt die Ergebnisdateien des Sets; Sets: [Datenformate](data-formats.md#pilot-sets) |
 | `scripts/remap_pilot.py` | einmalig, historisch (Korpuswechsel innerhalb von Vue.js; gilt nicht für e2e): `OLD_DIR PILOT_DIR [PILOT_DIR …]` (Pfade relativ zum Arbeitsverzeichnis, also der Repo-Wurzel); bildet die Pilot-Ground-Truth über Pfad und Anker auf neue IDs ab und überschreibt sie ([ADR 0025](../adr/0025-korpus-guide-api-styleguide.md)) |
 | `scripts/corpus_probe/` | `probe_corpus.sh NAME [--recorded]` (ein Kandidat aus `candidates.csv` auf seinem Commit; ruft die OpenAI-API; `--recorded` wiederholt die aufgezeichneten Proben), einzeln `to_docs.py NAME SOURCE`, `build_probes.py NAME [--recorded]`, `run_probes.py NAME "PRODUCT" [--recorded]`; `summarise.py` (Wertung aus den abgelegten Daten, ohne API); `question_probe.py sample NAME…`, `answer NAME…`, `blind BATCH NAME…`, `unblind`, `summary` (Closed-Book-Fragen, `answer` ruft die API); Verfahren: [Korpusauswahl](corpus-selection.md) |
@@ -145,11 +147,11 @@ argparse (`chunking.py`, `embed.py`, `retrieve.py`, `catalogue.py`, `generate.py
 
 | Werkzeug | Was | Wo |
 |---|---|---|
-| ruff | Lint (E, F, W, I, B, UP; F401 bleibt vorerst aus; der Grund in `pyproject.toml`, ein noch nicht umgesetztes Gerüst, ist überholt und neu zu prüfen) und Formatierung, Zeilenlänge 100 | `pyproject.toml` `[tool.ruff]` |
+| ruff | Lint (E, F, W, I, B, UP) und Formatierung, Zeilenlänge 100; maßgeblich ist die in `.pre-commit-config.yaml` gepinnte Version (`uvx pre-commit run --all-files`), nicht ein freies `uvx ruff` mit neuester Version | `pyproject.toml` `[tool.ruff]` |
 | pre-commit | ruff (mit `--fix`) und ruff-format, große Dateien (> 5 MB, außer den Chunk-Vektoren, den Journalen und `data/explore/robust/embed-small/`), private Schlüssel, Merge-Konflikte, YAML/TOML, Zeilenende am Dateiende und Leerzeichen am Zeilenende (beide nicht unter `data/`); `data/raw/` ist von allen Hooks ausgenommen, damit der Snapshot byte-gleich bleibt ([ADR 0048](../adr/0048-korpus-und-chunk-vektoren-versioniert.md)). `pre-commit run --all-files` prüft nur versionierte Dateien: neue Dateien vorher mit `git add` aufnehmen | `.pre-commit-config.yaml` |
 | pytest | siehe [Tests](#tests) | `tests/`, `pyproject.toml` `[tool.pytest.ini_options]` |
 | Pyright (Editor) | Typprüfung mit uv-venv und `src/` als Importpfad | `pyproject.toml` `[tool.pyright]` |
-| GitHub Actions | `uv sync`, alle pre-commit-Hooks, `compileall` für `src/` und `app/`, Korpusdateien neu (`ingest.py`, `preprocess.py`, `chunking.py`), `pytest` (bei Push auf `main` und jedem Pull Request) | `.github/workflows/ci.yml` |
+| GitHub Actions | `uv sync --locked` (bricht bei einem `uv.lock` ab, das nicht zu `pyproject.toml` passt), alle pre-commit-Hooks, `compileall` für `src/`, `app/`, `scripts/` und `tests/`, `scripts/reproduce.sh` (alle Offline-Ergebnisse neu und gegen die versionierten Dateien verglichen), `pytest` (bei Push auf `main` und jedem Pull Request; Token nur mit Leserecht) | `.github/workflows/ci.yml` |
 | Dependabot | monatlich ein gebündelter PR für die GitHub Actions der CI; die Python-Pakete (`uv.lock`) bleiben bis zur Abgabe fest, damit sich die Umgebung des Experiments nicht ändert. Bekannte Sicherheitslücken meldet GitHub als Dependabot-Alert (in den Repo-Einstellungen an) | `.github/dependabot.yml` |
 
 ## Tests

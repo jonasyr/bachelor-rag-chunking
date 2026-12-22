@@ -4,13 +4,18 @@
 
 ## Stand
 
-Stand 30.11.2026. **Experiment und explorative Auswertung abgeschlossen und gemergt** (PR #74–#88). Hauptlauf mit
-hybrider Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)), RAGAS und vorregistrierte Auswertung (PR #74, #75);
-explorativ ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung (PR #76), Stresstest mit
-k = 1 und 3 und `gpt-4o-mini` (PR #77–#80), Fragegruppen (H3) und Router (PR #83), Robustheit der Auswertung mit der
-fairen Budgetregel „gekürzt“ (PR #84), bezahlte Robustheitsläufe ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md),
+Dieser Plan schließt mit der Abgabe der Arbeit (Upload 23.12.2026) und wird danach nicht mehr fortgeschrieben.
+
+Stand 21.12.2026. **Experiment, Auswertung und Code abgeschlossen.** Hauptlauf mit hybrider Bewertung
+([ADR 0051](adr/0051-hybride-bewertung.md)), RAGAS und vorregistrierte Auswertung (PR #74, #75); explorativ
+([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung (PR #76), Stresstest mit k = 1 und 3
+und `gpt-4o-mini` (PR #77–#80), Fragegruppen (H3) und Router (PR #83), Robustheit der Auswertung mit der fairen
+Budgetregel „gekürzt“ (PR #84), bezahlte Robustheitsläufe ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md),
 PR #85), Ergebnisdaten (PR #86), Abbildungen mit Unsicherheit ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md),
-PR #87) und Effizienz (PR #88). Zahlen, Kosten und Commits: [Experiment-Protokoll](reference/experiment-record.md).
+PR #87), Effizienz (PR #88), Ähnlichkeitskurve und feste Schwelle (PR #96, #97). Danach nur noch Doku, Rundung und
+Beschriftung der Ausgaben (PR #89–#95, #98) und die Entscheidung gegen eine Zweitannotation der Relevanz
+([ADR 0055](adr/0055-keine-zweitannotation-der-relevanz.md)). Zahlen, Kosten und Commits:
+[Experiment-Protokoll](reference/experiment-record.md).
 
 **Ergebnis:** C1–C3 unterscheiden sich in keinem der drei konfirmatorischen Tests (R@5, MRR, Gesamtwert; alle p nach
 Holm = 1). Explorativ sind sie innerhalb von ±0,2 Punkten praktisch gleichwertig (Grenze nachträglich gewählt); ihre
@@ -18,8 +23,10 @@ Unterschiede liegen im Rauschen zweier Läufe, und das Bild hält bei einem zwei
 (k = 1 und 3) und mit einem kleineren Embedding-Modell. C3 erreicht dieselbe Qualität mit 16–17 % weniger
 Kontext-Tokens ([Effizienz](reference/experiment-record.md#abbildungen-und-effizienz-30112026)). RAG liegt weit über
 K0. Tabellen und Abbildungen liegen in `output/` und `output/explore/`; die Arbeit bindet sie aus dem Submodul ein.
-**Nächster Schritt:** Schreiben in PaperLab, zuerst Kapitel 3 (dann 2, 1, 4–6); Prüfungen 02.–04.12. **Größtes
-Risiko:** die Zeit für das Schreiben; im Code steht nur noch die Pflege der Ausgaben an.
+
+**Letzte Schritte:** Endbereinigung des Repos vor der Veröffentlichung (21.12.2026, ein PR: Doku, Reproduktionsskript
+[`scripts/reproduce.sh`](how-to/reproduce-the-results.md), Zitierangaben), Release v1.0.0 mit DOI über Zenodo (geplant
+22.12.2026), Upload der Arbeit 23.12.2026 (Frist 24.12.2026, [ADR 0004](adr/0004-zeitraum-und-abgabe.md)).
 
 ## Zeitplan
 
@@ -36,13 +43,13 @@ Neu geplant am 13.10.2026: Pipeline und Fragenkatalog zuerst, dann Experimente, 
 | 17.–18.11. | Experimente | direkt nach dem Einfrieren und vor jeder eigenen Bewertung die Ziehung der Zweitbewertung ([ADR 0046](adr/0046-zweitbewertung.md)); volle Läufe C1–C3, Kontrolle K1 (nur Retrieval), Sensitivitätsprüfung ([ADR 0026](adr/0026-c3-vergleichbarkeit.md)), Kontrolle K0 (im selben Generierungslauf); Ergebnisse nach jedem Schritt committen ([ADR 0045](adr/0045-retrieval-ergebnisse-versioniert.md)) | `retrieved_results.csv`, `retrieved_results_control.csv` (K1), `generated_answers.csv`, `generated_answers_control.csv` (K0) | erledigt 16.11. ([Hauptlauf](reference/experiment-record.md#hauptlauf-16112026)) |
 | 19.11.–Anfang 12. | Bewertung und Analyse | Kernpunkte eingefroren 26.11.; hybride Bewertung ([ADR 0051](adr/0051-hybride-bewertung.md)): Jonas 72 Antworten (24 Fragen × C1–C3), das Sprachmodell alle 144 und K0; Übereinstimmung auf 72 Antworten; RAGAS nach dem Zusammenführen; Statistik, Tabellen, Abbildungen ([Experiment durchführen](how-to/run-the-experiment.md)) | `scores.csv`, `scores_control.csv`, `ragas_scores.csv`, `output/tables/` (mit `agreement_llm.tex`), `output/figures/` | erledigt 29.11. |
 | 29.–30.11. | Explorative Auswertung | Neuauswertung ohne API-Kosten (Recall über k, Budget, Äquivalenztest, Gewinne und Verluste), Stresstest mit k = 1 und 3 und schwächerem Generator ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)); Fragegruppen (H3), Robustheit, bezahlte Robustheitsläufe ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md)), Abbildungen mit Unsicherheit und Effizienz ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md)) | `data/explore/` (mit `robust/`), `output/explore/` | erledigt 30.11. (PR #76–#88) |
-| 26.11.–13.12. | Schreibphase | Methodik, Implementierung, Ergebnisse, Diskussion, Fazit; Prüfungen 02.–04.12. | Rohfassung komplett | offen |
-| 14.–20.12. | Überarbeitung | Sprache, Argumentation, roter Faden, `./paperlab check` | Endfassung | offen |
-| 21.–23.12. | Puffer | Korrektorat, Formatierung, Zitation, `./paperlab final` | Abgabe-PDF | offen |
-| 24.12. | Abgabe | Einreichung | | offen |
+| 26.11.–13.12. | Schreibphase | Methodik, Implementierung, Ergebnisse, Diskussion, Fazit; Prüfungen 02.–04.12. | Rohfassung komplett | erledigt (Gesamtgutachten 10.12.) |
+| 14.–20.12. | Überarbeitung | Sprache, Argumentation, roter Faden, `./paperlab check` | Endfassung | läuft (PaperLab) |
+| 21.–23.12. | Puffer | Korrektorat, Formatierung, Zitation, `./paperlab final`; Endbereinigung des Code-Repos, Release v1.0.0 | Abgabe-PDF, Release mit DOI | läuft (Endbereinigung 21.12., Release geplant 22.12.) |
+| 24.12. | Abgabe | Einreichung (Upload geplant 23.12.) | | geplant 23.12. |
 
-> **Risiko Schreibphase:** Vom 30.11. bis zur Rohfassung am 13.12. bleiben zwei Wochen, davon gehen die Prüfungen
-> vom 02.–04.12. ab; Überarbeitung und Puffer (14.–23.12.) bleiben unverändert.
+> **Risiko Schreibphase (erledigt):** Vom 30.11. bis zur Rohfassung am 13.12. blieben zwei Wochen, davon gingen die
+> Prüfungen vom 02.–04.12. ab; die Rohfassung lag vor dem Gesamtgutachten vom 10.12. vor.
 
 > **Risiko Fragenkatalog (erledigt 16.11.):** Am 06.11. lag eine Frage vor; das Einfrieren rutschte vom 13.11. auf
 > den 16.11., weil Block 6 noch fehlte. Eingefroren mit 48 Fragen, ohne Kürzung.
@@ -54,23 +61,11 @@ Der ursprüngliche Phasenplan (Juni 2026, Abgabe 15.12.) steht in der Git-Histor
 
 ## Backlog
 
-Offene Arbeit nach Priorität; erledigte Punkte wandern in den [Verlauf](#verlauf).
-
-1. **Lizenzen der Korpusproben.** Wer: Claude prüft, Jonas entscheidet. Frist: vor der DOI-Veröffentlichung. Fertig,
-   wenn jedes Zitat aus `data/corpus_probe/` eine Lizenz hat, die die Weitergabe erlaubt, oder entfernt ist
-   (Lizenzspalte in der [Korpusauswahl](reference/corpus-selection.md)).
-2. **Ergebnisse-Seite in der App.** Wer: Claude. Frist: nach dem Hauptlauf, nur falls Zeit bleibt. Fertig, wenn eine
-   eigene Spezifikation (Brainstorming) vorliegt und umgesetzt ist; ersetzt das frühere Demo-Dashboard. Die Auswertung
-   für die Arbeit bleibt `src/analyse.py`.
-3. **Thesis-Aufgaben** (Anhang B verweisen usw.): PaperLab `docs/HANDOFF.md`.
-4. **Beispiele im Fragenkatalog.** Wer: Jonas. Frist: ursprünglich nach Block 1, verstrichen; neue Frist offen (Jonas).
-   Fertig, wenn die Tabelle der Fragetypen in [Fragenkatalog](reference/question-catalogue.md) je Typ eine echte
-   e2e-Frage statt des Platzhalters zeigt; der Katalog ist seit dem 16.11. eingefroren, die Beispiele lassen sich aus
-   `questions.csv` übernehmen.
+Keine offenen Punkte (Stand 21.12.2026); erledigte und entfallene Punkte stehen im [Verlauf](#verlauf).
 
 ## Offene Entscheidungen
 
-Keine (Stand 01.12.2026).
+Keine (Stand 21.12.2026).
 
 Entschiedenes mit Begründung: [ADRs](adr/README.md).
 
@@ -185,3 +180,20 @@ Entschiedenes mit Begründung: [ADRs](adr/README.md).
   (PR #86); Abbildungen mit Unsicherheit ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md), PR #87) und Effizienz
   ([ADR 0054, Nachtrag](adr/0054-abbildungen-mit-unsicherheit.md#nachtrag-30112026-effizienz), PR #88;
   [Protokoll](reference/experiment-record.md#abbildungen-und-effizienz-30112026)).
+- 30.11.2026: Audit der gepflegten Doku gegen den Code (PR #89); Abbildungsgrößen aus `config.py`, Ruff-Regel F401
+  wieder aktiv (PR #90).
+- 01.12.2026: Modellseiten der explorativen Läufe online geprüft (PR #91). Zweitannotation der Relevanz als
+  LLM-Gegenprobe beschlossen ([ADR 0046, Nachtrag 01.12.2026](adr/0046-zweitbewertung.md#nachtrag-01122026-zweitannotation-der-relevanz-als-llm-gegenprobe),
+  PR #92) und vor jeder Umsetzung wieder verworfen ([ADR 0055](adr/0055-keine-zweitannotation-der-relevanz.md), PR #93).
+  Beschriftungen der Tabellen und Abbildungen an die Begriffe der Arbeit angeglichen (PR #94); eine Rundungsregel für
+  alle Tabellen (PR #95, ändert einzelne Tabellenwerte).
+- 09.12.2026: Ähnlichkeitskurve zweier per Regel gewählter Beispielfragen (PR #96) und feste Kosinus-Schwelle statt
+  Top-k (PR #97), beide explorativ
+  ([ADR 0052, Nachtrag 09.12.2026](adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-09122026-ähnlichkeitskurve-und-feste-schwelle),
+  [Protokoll](reference/experiment-record.md#ähnlichkeitskurve-und-feste-schwelle-09122026)).
+- 10.12.2026: Deutsche Namen der Fragegruppen und Intervallköpfe in den Ausgaben (PR #98).
+- 21.12.2026: Backlog geschlossen: Lizenzen der Korpusproben erledigt (die
+  [Lizenztabelle](reference/corpus-selection.md#lizenzen) nennt für alle 24 Dokumentationen eine Lizenz, die die Weitergabe
+  erlaubt; die README verweist darauf); Ergebnisse-Seite in der App entfällt (Abgabe); echte Beispielfragen je Typ im
+  [Fragenkatalog](reference/question-catalogue.md). Endbereinigung vor der Veröffentlichung (Repo-Audit, Doku,
+  `scripts/reproduce.sh`, Zitierangaben); Release v1.0.0 geplant für den 22.12.2026.

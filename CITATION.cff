@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software or its data, please cite it using the metadata from this file.
+type: software
+title: >-
+  bachelor-rag-chunking: Einfluss von Chunking-Strategien auf die Retrieval- und
+  Antwortqualität eines Retrieval-Augmented-Generation-Systems für technische Projektdokumentation
+authors:
+  - family-names: Weirauch
+    given-names: Jonas
+    affiliation: IU Internationale Hochschule
+    orcid: "https://orcid.org/0009-0009-6420-8576"
+version: 1.0.0
+date-released: "2026-12-22"
+license:
+  - MIT
+  - Apache-2.0
+repository-code: "https://github.com/jonasyr/bachelor-rag-chunking"
+url: "https://github.com/jonasyr/bachelor-rag-chunking/tree/main/docs"
+abstract: >-
+  Code, data and decision records of a bachelor's thesis (B.Sc. Informatik, IU Internationale
+  Hochschule, 2026). A retrieval-augmented generation (RAG) pipeline on the documentation of the
+  end-to-end testing framework e2e (pinned snapshot) in which only the chunking strategy varies:
+  fixed-size windows without overlap (C1), with overlap (C2) and structure-based sections (C3),
+  plus a size-matched retrieval control (K1) and a closed-book answer control (K0). It contains
+  the versioned corpus snapshot and chunk vectors, the frozen question catalogue with ground truth,
+  all retrieval results, generated answers, rule-based manual and LLM ratings, RAGAS scores, the
+  confirmatory and exploratory analyses, and the tables and figures of the thesis. Retrieval and
+  analysis can be reproduced without an API key.
+keywords:
+  - retrieval-augmented generation
+  - RAG
+  - chunking
+  - information retrieval
+  - technical documentation
+  - LLM evaluation
+  - reproducibility

@@ -1257,7 +1257,9 @@ def runs_mode(args, p: argparse.ArgumentParser) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Exploratory analysis and stress test (ADR 0052).")
+    p = argparse.ArgumentParser(
+        description="Exploratory analysis, stress test and robustness runs (ADR 0052-0054)."
+    )
     p.add_argument("--mode", choices=MODES, required=True)
     p.add_argument("--out", type=Path, default=EXPLORE_OUTPUT_DIR, help="output folder")
     p.add_argument(

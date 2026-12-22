@@ -3,7 +3,7 @@
 *[Doku-Index](../README.md) · Entscheidungen*
 
 Verbindliche Entscheidungen der Bachelorarbeit, je Datei eine. ADR 0001–0018 sind aus dem Decision Log des früheren
-Ground-Truth-Leitfadens übertragen (D1–D18, Stand Juni 2026); ADR 0019–0054 sind seit der Umsetzung hinzugekommen, ab
+Ground-Truth-Leitfadens übertragen (D1–D18, Stand Juni 2026); ADR 0019–0055 sind seit der Umsetzung hinzugekommen, ab
 0019 ist Dn = ADR n. Der Leitfaden lag als `docs/Ground_Truth_Projektleitfaden.md` im Repo, zuletzt auf Commit
 `15304d6^` (`git show 15304d6^:docs/Ground_Truth_Projektleitfaden.md`); „Leitfaden §N“ in ADR 0001–0018 meint seine
 Abschnitte, die Links führen zur heutigen Seite des Themas.
@@ -97,7 +97,7 @@ Spalte „Titel“ = Überschrift der Datei; „Status“ = Status und Beziehung
 | [0049](0049-schreibhilfen-im-editor.md) | Schreibhilfen im Katalog-Editor | Angenommen; ergänzt 0031; Nachtrag 09.11.2026 (Vorbereitungsblätter für jeden Block), 10.11.2026 (Typ-Eignung im Vorbereitungsblatt) |
 | [0050](0050-journal-und-fortsetzen-der-api-schritte.md) | Journal und Fortsetzen der API-Schritte | Angenommen; ergänzt 0033 und 0047; ergänzt durch 0052, 0053 |
 | [0051](0051-hybride-bewertung.md) | Hybride Bewertung: Jonas bewertet 24 Fragen, das Sprachmodell alle Antworten | Angenommen; ändert 0007, 0035, 0041, 0044, 0046; ergänzt durch 0052 |
-| [0052](0052-explorative-auswertung-und-stresstest.md) | Explorative Auswertung und Stresstest | Angenommen; ergänzt 0033 (Fingerabdruck des schwachen Modells), 0044, 0047, 0050, 0051; Nachträge 29.11.2026 (Umsetzung des Stresstests), 30.11.2026 (H3 nach Fragetyp und Konstruktionsklasse), 30.11.2026 (Robustheit); ergänzt durch 0053; Abbildungen `explore_stress_effect` und Mechanismus geändert durch 0054 |
+| [0052](0052-explorative-auswertung-und-stresstest.md) | Explorative Auswertung und Stresstest | Angenommen; ergänzt 0033 (Fingerabdruck des schwachen Modells), 0044, 0047, 0050, 0051; Nachträge 29.11.2026 (Umsetzung des Stresstests), 30.11.2026 (H3 nach Fragetyp und Konstruktionsklasse), 30.11.2026 (Robustheit), 09.12.2026 (Ähnlichkeitskurve und feste Schwelle); ergänzt durch 0053; Abbildungen `explore_stress_effect` und Mechanismus geändert durch 0054 |
 | [0053](0053-explorative-robustheitslaeufe.md) | Explorative Robustheitsläufe | Angenommen; ergänzt 0033 (zweiter Richter), 0048, 0050, 0052; Abbildungen ergänzt durch 0054 |
 | [0054](0054-abbildungen-mit-unsicherheit.md) | Abbildungen zeigen Unterschiede mit Unsicherheit | Angenommen; ändert 0044 (`recall.pdf`/`mrr.pdf` ersetzt durch `retrieval.pdf`), 0052 (Stresstest-Effekt, Mechanismus); ergänzt 0053; Nachtrag 30.11.2026 (Effizienz) |
 | [0055](0055-keine-zweitannotation-der-relevanz.md) | Keine Zweitannotation der Relevanz | Angenommen; ersetzt den Nachtrag 01.12.2026 von 0046 (LLM-Gegenprobe der Relevanz) |

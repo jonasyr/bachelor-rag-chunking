@@ -386,7 +386,10 @@ def _caption(text: str) -> str:
 
 
 def _source(text: str) -> str:
-    return re.search(r"\\source\{(.*)\}", text).group(1)
+    """The source line and the note after it, as one text."""
+    source = re.search(r"\\source\{(.*)\}", text).group(1)
+    note = re.search(r"\\anmerkung\{(.*)\}", text)
+    return source + (f" {note.group(1)}" if note else "")
 
 
 def test_robust_tables_written_with_title_rules(robust_block, tmp_path):
@@ -421,7 +424,7 @@ def test_robust_tables_state_their_rules(robust_block, tmp_path):
     assert "Nenner" in h2 and "ohne p" in h2
     checks = (tmp_path / "explore_judge_checks.tex").read_text(encoding="utf-8")
     assert "manuell" in checks and "LLM" in checks
-    assert "dichotomisiert" in _source(checks) and "Positivübereinstimmung" in _source(checks)
+    assert "verdichtet" in _source(checks) and "Positivübereinstimmung" in _source(checks)
     finer_text = _source((tmp_path / "explore_finer.tex").read_text(encoding="utf-8"))
     assert "Ablehnung" in finer_text and "Vorzeichentest" in finer_text
 

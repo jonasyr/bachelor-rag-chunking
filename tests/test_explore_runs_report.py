@@ -380,13 +380,14 @@ def test_runs_tables_follow_the_title_rules(block, tmp_path):
         title = _caption(text)
         assert len(title) <= MAX_TITLE and title.endswith("(explorativ)"), p.name
         assert not set(title) & set("ÄÖÜ"), p.name
-        assert f"Eigene Darstellung. {EXPLORATIVE}" in text, p.name
+        assert f"\\source{{Eigene Darstellung.}}\n\\anmerkung{{{EXPLORATIVE}" in text, p.name
         assert "ADR" not in text, p.name
         assert CODE not in text and "Jonas" not in text and "Autor" not in text, p.name
     judge = (tmp_path / "explore_judge2.tex").read_text(encoding="utf-8")
     strategy = (tmp_path / "explore_judge2_strategy.tex").read_text(encoding="utf-8")
     for text in (judge, strategy):
-        assert "manuell" in text and "Richter 1" in text and "Richter 2" in text
+        assert "manuell" in text and "Bewerter 1" in text and "Bewerter 2" in text
+        assert "Richter" not in text
     assert "LLM" in strategy
 
 
@@ -406,7 +407,7 @@ def test_tables_with_every_run_missing_show_dashes(tmp_path):
 def test_noise_table_names_the_sources_and_the_band(block, tmp_path):
     write_runs_tables(block, tmp_path)
     text = (tmp_path / "explore_noise.tex").read_text(encoding="utf-8")
-    assert "Nur Richter" in text and "Generierung und Richter" in text
+    assert "Nur Bewertung" in text and "Generierung und Bewertung" in text
     assert "Nur Generierung" in text and "Rauschband" in text and "AC2" in text
     assert "90-\\%-Intervall" in text and "KI" not in text
 

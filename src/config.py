@@ -480,6 +480,11 @@ ANALYSIS_CI_LEVEL = 0.95  # percentile interval of the mean differences
 ANALYSIS_SEED = 20261026  # seed of that bootstrap; fixed before the main run, never tuned
 REPORT_DECIMALS = 2  # decimals of scores, metrics, test statistics and effect sizes in the tables
 REPORT_P_DECIMALS = 3  # decimals of p-values; smaller ones are shown as "<0,001"
+REPORT_W_DECIMALS = 3  # decimals of Kendall's W in the tables (the thesis text gives it to three)
+# scripts/reproduce.sh: largest difference of a retrieval score accepted between the versioned
+# and a re-run file (another CPU can round the 6th decimal of the vector search differently);
+# ranks, chunks and relevance flags must still match exactly
+REPRODUCE_SCORE_TOLERANCE = 1.5e-6
 REPORT_COST_DECIMALS = 5  # decimals of costs in USD in the efficiency table
 # width of the wrapping group column of explore_classes.tex: "mehrere Abschnitte" breaks, the
 # longest one-word group name ("Einschränkung") stays on one line, and the table fits the page
@@ -530,9 +535,15 @@ FIGURE_RETRIEVAL_X_PAD = (0.5, 0.7)  # x room left of C1 and right of K1 (room f
 FIGURE_RETRIEVAL_MARKER = 7  # marker size of the means (points)
 FIGURE_RETRIEVAL_LINE = 1.2  # width of the interval lines, caps and the hollow K1 edge (points)
 FIGURE_RETRIEVAL_VALUE_OFFSET = (7, 0)  # the mean's value right of its marker (points)
-FIGURE_MEDIAN_HALF_WIDTH = 0.42  # median bar of the answer distribution: half width (x units)
-FIGURE_MEDIAN_WIDTH = 1.6  # its line width (points), drawn behind the dots
+FIGURE_MEAN_OFFSET = 0.45  # mean diamond of the answer distribution: right of the dots (x units)
+FIGURE_MEDIAN_OFFSET = -FIGURE_MEAN_OFFSET  # median tick: its mirror left of the dots (x units)
+FIGURE_MEDIAN_HALF_WIDTH = 0.07  # its half length (x units): beside the dot rows, never across them
+FIGURE_MEDIAN_WIDTH = 2.0  # its line width (points)
 FIGURE_SCATTER_AREA = 14  # marker area per question in the retrieval-answer scatter (points^2)
+# size legend of that scatter (font-size units): room between the largest marker and its label
+FIGURE_SCATTER_LEGEND_TEXTPAD = 1.0  # marker to label
+FIGURE_SCATTER_LEGEND_SPACING = 1.6  # between the rows
+FIGURE_SCATTER_LEGEND_BORDERPAD = 0.8  # inside the legend frame
 FIGURE_TOP_LABEL_PAD = 6  # gap between a top axis label and its tick labels (points)
 FIGURE_HISTOGRAM_HEADROOM = 1.18  # chunk-length panels: y axis up to this factor of the tallest bar
 FIGURE_LINE_WIDTH = 1.5  # line width of the exploratory line and interval plots (D52)

@@ -567,31 +567,35 @@ def _ranked(c1: list[int], c3: list[int], qid: str = "Q1") -> dict:
     }
 
 
+def _k(ranked: dict, qids: list[str]) -> dict[str, int]:
+    return {r["question_id"]: r["k"] for r in explore_runs.c3tok_rows(ranked, qids)}
+
+
 def test_c3tok_k_closest_sum():
     # C1 top-5 = 500; C3 sums 150, 350, 470, 770: 470 is closest
-    assert explore_runs.c3tok_k(_ranked([100] * 5, [150, 200, 120, 300]), ["Q1"]) == {"Q1": 3}
+    assert _k(_ranked([100] * 5, [150, 200, 120, 300]), ["Q1"]) == {"Q1": 3}
 
 
 def test_c3tok_k_tie_takes_smaller_k():
     # C1 = 500; C3 sums 450 and 550 are both 50 away
-    assert explore_runs.c3tok_k(_ranked([100] * 5, [450, 100]), ["Q1"]) == {"Q1": 1}
+    assert _k(_ranked([100] * 5, [450, 100]), ["Q1"]) == {"Q1": 1}
 
 
 def test_c3tok_k_first_chunk_larger_than_c1():
     # C1 = 500 below the first C3 chunk (900): k = 1, never 0
-    assert explore_runs.c3tok_k(_ranked([100] * 5, [900, 50]), ["Q1"]) == {"Q1": 1}
+    assert _k(_ranked([100] * 5, [900, 50]), ["Q1"]) == {"Q1": 1}
 
 
 def test_c3tok_k_capped():
     # tiny C3 chunks: the sum keeps approaching C1 but k stops at C3TOK_MAX_K
-    got = explore_runs.c3tok_k(_ranked([100] * 5, [10] * (C3TOK_MAX_K + 10)), ["Q1"])
+    got = _k(_ranked([100] * 5, [10] * (C3TOK_MAX_K + 10)), ["Q1"])
     assert got == {"Q1": C3TOK_MAX_K}
 
 
 def test_c3tok_k_uses_only_the_top_k_of_c1():
     # chunks of C1 beyond TOP_K do not count
     ranked = _ranked([100] * 5 + [1000] * 3, [100] * 8)
-    assert explore_runs.c3tok_k(ranked, ["Q1"]) == {"Q1": 5}
+    assert _k(ranked, ["Q1"]) == {"Q1": 5}
 
 
 # ---------------------------------------------------------------- Task 3: preparing the sets
@@ -724,7 +728,6 @@ def test_prepare_c3tok_context(main_root, robust):
 
 def test_prepare_c3tok_rows_beyond_the_top5(main_root, robust, monkeypatch):
     """A k_q above TOP_K takes the further rows of the exact ranking, with the relevance rule."""
-    monkeypatch.setattr(explore_runs, "c3tok_k", lambda ranked, qids: dict.fromkeys(qids, 7))
     rows_of = explore_runs.c3tok_rows
     monkeypatch.setattr(
         explore_runs,

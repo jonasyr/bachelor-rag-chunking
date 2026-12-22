@@ -90,7 +90,6 @@ from explore_report import (
     _line,
     _log_ticks,
     _margin,
-    _mark_explorative,
     _pair_label,
     _two_level,
     _unit_axis,
@@ -112,10 +111,12 @@ from report_tables import (
     CRITERION_LABELS,
     DASH,
     MINUS,
+    cref,
     fmt_de,
     fmt_p,
     latex_table,
     level_label,
+    model_name,
 )
 from scoring_rules import CHECKS
 from stats import cluster_bootstrap_ci, friedman, gwet_ac, mean_diff_ci, ordinal_weights
@@ -140,15 +141,15 @@ RUN_LABELS = {
     "repeat-gen": "Wiederholung der Generierung",
 }
 COMPARISON_LABELS = {  # the source of the noise each comparison measures
-    ("repeat-rate", ROBUST_MAIN_RUN): "Nur Richter",
-    ("repeat-gen", ROBUST_MAIN_RUN): "Generierung und Richter",
+    ("repeat-rate", ROBUST_MAIN_RUN): "Nur Bewertung",
+    ("repeat-gen", ROBUST_MAIN_RUN): "Generierung und Bewertung",
     ("repeat-gen", "repeat-rate"): "Nur Generierung",
 }
-RATERS = {"human": "manuell", "judge1": "Richter 1", "judge2": "Richter 2"}
+RATERS = {"human": "manuell", "judge1": "Bewerter 1", "judge2": "Bewerter 2"}
 AGREEMENTS = {  # (first, second) of agreement.pair: the second is the one compared
-    "judge2_judge1": ("Richter 2", "Richter 1"),
-    "judge2_human": ("Richter 2", "manuell"),
-    "judge1_human": ("Richter 1", "manuell"),
+    "judge2_judge1": ("Bewerter 2", "Bewerter 1"),
+    "judge2_human": ("Bewerter 2", "manuell"),
+    "judge1_human": ("Bewerter 1", "manuell"),
 }
 DIMENSION_LABELS = {"type": "Typ", "difficulty": "Klasse"}
 MISSING_RUN_NOTE = "fehlt oder ist nicht abgeschlossen, Werte leer"
@@ -506,7 +507,12 @@ def _level() -> str:
 
 
 def _pair(a: str, b: str) -> str:
-    return f"{a}{MINUS}{b}"
+    return f"{a} {MINUS} {b}"
+
+
+def _has_dash(rows: list) -> bool:
+    """Whether a cell of the table shows the dash of a missing value (then the note explains it)."""
+    return any(DASH in row for row in rows if isinstance(row, list))
 
 
 def _with_ci(d: dict | None) -> str:
@@ -557,7 +563,7 @@ def _noise_rows(n: dict | None) -> list:
 def _noise_table(block: dict) -> str:
     rows: list = []
     for i, (x, y) in enumerate(ROBUST_NOISE_COMPARISONS):
-        label = f"{COMPARISON_LABELS[(x, y)]}: {RUN_LABELS[x]} minus {RUN_LABELS[y]}"
+        label = f"{COMPARISON_LABELS[(x, y)]}: {RUN_LABELS[x]} {MINUS} {RUN_LABELS[y]}"
         rows.append(report_tables._group(label, NOISE_COLUMNS, i == 0))
         rows += _noise_rows(block["noise"][comparison_key(x, y)])
     level = _level()
@@ -568,19 +574,20 @@ def _noise_table(block: dict) -> str:
         ["Paar/Strategie", "Änderung", f"{level}-%-Intervall", "Bezug", "n"],
         rows,
         "l" + "r" * (NOISE_COLUMNS - 1),
-        f"{EXPLORATIVE}. Nur Werte des LLM ({block['judge']}), Skala 0 bis "
+        f"{EXPLORATIVE}. Nur Werte des LLM ({model_name(block['judge'])}), Skala 0 bis "
         f"{RUBRIC_MAX_SCORE}. Je Strategiepaar: Änderung der gepaarten Differenz zwischen den "
         "beiden Läufen, (erste minus zweite Strategie im ersten Lauf) minus (dieselbe Differenz "
         f"im zweiten Lauf), mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} "
-        "Wiederholungen); das Intervall ist das Rauschband, zu lesen gegen den Bezug (die "
+        "Wiederholungen). Das Intervall ist das Rauschband, zu lesen gegen den Bezug (die "
         "Strategie-Differenz im zweiten Lauf: Hauptlauf beziehungsweise Wiederholung der "
         f"Bewertung) und die Grenzen {margins}. Je Strategie: "
         "mittlerer Gesamtwert erster minus zweiter Lauf. Je Antwort (n: Antworten): Anteil "
         "gleicher Gesamtwerte, mittlere absolute Differenz und Gwets AC2 mit ordinalen Gewichten "
-        "über die Stufen des Gesamtwerts, Intervall über die Fragen. Nur Richter: dieselben "
-        "Antworten zweimal bewertet; Generierung und Richter: neue Antworten mit Prompt, Modell, "
-        "Seed und Kontext des Hauptlaufs, neu bewertet; nur Generierung: beide Läufe vom "
-        f"heutigen Richter bewertet. {DASH}: Lauf fehlt.",
+        "über die Stufen des Gesamtwerts, Intervall über die Fragen. Nur Bewertung: dieselben "
+        "Antworten zweimal bewertet. Generierung und Bewertung: neue Antworten mit Prompt, "
+        "Modell, Seed und Kontext des Hauptlaufs, neu bewertet. Nur Generierung: beide Läufe "
+        "vom selben Bewerter zur selben Zeit bewertet."
+        + (f" {DASH}: Lauf fehlt." if _has_dash(rows) else ""),
     )
 
 
@@ -644,7 +651,7 @@ def _c3tok_table(block: dict) -> str:
     for i, (name, r) in enumerate(block["c3tok"].items()):
         model = ROBUST_RUNS[name]["generator"] if r is None else r["generator"]
         n = DASH if r is None else str(r["n"])
-        rows.append(report_tables._group(f"{model} ({name}, n = {n})", C3TOK_COLUMNS, i == 0))
+        rows.append(report_tables._group(f"{model_name(model)} (n = {n})", C3TOK_COLUMNS, i == 0))
         rows += _c3tok_rows(r)
         rows += [r"\addlinespace", sub]
         if r is None:
@@ -667,19 +674,20 @@ def _c3tok_table(block: dict) -> str:
         ["Kriterium", *(C3TOK_HEAD_LABELS[s] for s in C3TOK_HEADS)],
         rows,
         "l" + "r" * (C3TOK_COLUMNS - 1),
-        f"{EXPLORATIVE}. Nur Werte des LLM ({block['judge']}), Mittel über die n Fragen "
-        f"mit Werten aller Spalten (Skala 0 bis {RUBRIC_MAX_SCORE}). "
+        f"{EXPLORATIVE}. Nur Werte des LLM ({model_name(block['judge'])}), Mittel über die n "
+        f"Fragen mit Werten aller Spalten (Skala 0 bis {RUBRIC_MAX_SCORE}). "
         f"{C3TOK_HEAD_LABELS[C3TOK]}: je Frage so viele C3-Chunks aus der vollständigen "
         f"Rangliste, dass ihre Tokens den Top-{TOP_K} von {C3TOK_REFERENCE} am nächsten kommen "
-        "(bei Gleichstand weniger Chunks), neu erzeugt und bewertet; C1, C2 und "
+        "(bei Gleichstand weniger Chunks), neu erzeugt und bewertet. C1, C2 und "
         f"{C3TOK_HEAD_LABELS[C3TOK_STRATEGY]}: dieselbe Zelle bei k = {TOP_K} (Hauptlauf "
         "beziehungsweise Stresstest). Kontext-Tokens: Mittel der Tokens im Kontext, "
         f"{C3TOK_HEAD_LABELS[C3TOK]} aus dem protokollierten Kontext (Kontrolle des Abgleichs). "
         f"Differenz mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} "
         "Wiederholungen). Je Fragegruppe (Typ und Konstruktionsklasse, n Fragen): mittlere "
         "Differenz bei k = "
-        f"{TOP_K} und tokengleich, ohne Intervall und ohne p (wie die Klassenanalyse). "
-        f"{DASH}: Lauf oder Wert fehlt.",
+        f"{TOP_K} und tokengleich, ohne Intervall und ohne p wie in "
+        f"{cref('tab:explore_classes')}."
+        + (f" {DASH}: Lauf oder Wert fehlt." if _has_dash(rows) else ""),
     )
 
 
@@ -753,20 +761,20 @@ def _judge2_table(block: dict) -> str:
     model = JUDGE2_MODEL if j is None else j["model"]
     return latex_table(
         "explore_judge2",
-        "Zweiter Richter: Abgleich je Merkmal (explorativ)",
+        "Zweiter Bewerter: Abgleich je Merkmal (explorativ)",
         header,
         rows,
         "l" + "r" * (JUDGE2_COLUMNS - 1),
-        f"{EXPLORATIVE}. Richter 1: {LLM_RATER_MODEL} (Hauptlauf); Richter 2: {model}, dieselben "
-        "Antworten, Regeln, Prüffragen und Kernpunkte; manuell: die manuell bewerteten Antworten. "
-        f"{counts}. AC: Gwets AC1 für Ja/Nein-Prüffragen und Kernpunkte, AC2 mit "
-        "ordinalen Gewichten für die dreistufigen Prüffragen und die Kriterien, wie in der "
-        "Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter; darunter das "
+        f"{EXPLORATIVE}. Bewerter 1: {model_name(LLM_RATER_MODEL)} (Hauptlauf). Bewerter 2: "
+        f"{model_name(model)}, dieselben Antworten, Regeln, Prüffragen und Kernpunkte. manuell: "
+        f"die manuell bewerteten Antworten. {counts}. AC: Gwets AC1 für Ja/Nein-Prüffragen und "
+        "Kernpunkte, AC2 mit ordinalen Gewichten für die dreistufigen Prüffragen und die "
+        f"Kriterien, wie in {cref('tab:agreement_llm')}. Darunter das "
         f"{fmt_de(100 * AGREEMENT_CI_LEVEL, EXPLORE_LEVEL_DECIMALS)}-%-Intervall (Perzentil-"
-        f"Bootstrap über die Fragen, {_int_de(AGREEMENT_BOOTSTRAP_REPS)} Wiederholungen, wie "
-        f"dort). {AGREEMENT_SHORT}: Positivübereinstimmung auf dem kritischen "
-        "Ereignis der Prüffrage (ja; nicht voll belegt; Halluzination vorhanden; Kernpunkt "
-        f"fehlt), ohne Ereignis bei beiden nicht definiert ({DASH}).",
+        f"Bootstrap über die Fragen, {_int_de(AGREEMENT_BOOTSTRAP_REPS)} Wiederholungen). "
+        f"{AGREEMENT_SHORT}: Positivübereinstimmung, der Anteil übereinstimmender Fälle am "
+        "kritischen Ereignis der Prüffrage (ja, nicht voll belegt, Halluzination vorhanden, "
+        f"Kernpunkt fehlt), ohne Ereignis bei beiden nicht definiert ({DASH}).",
     )
 
 
@@ -789,7 +797,7 @@ def _judge2_strategy_table(block: dict) -> str:
              *(DASH if v is None else _with_ci(v["pairs"][pair_key(a, b)]) for v in view.values())]
         )  # fmt: skip
     rows.append(
-        report_tables._group("Richter minus manuell je Paar (manuell bewertete Fragen)",
+        report_tables._group(f"Bewerter {MINUS} manuell je Paar (manuell bewertete Fragen)",
                              STRATEGY_COLUMNS, False)
     )  # fmt: skip
     for a, b in PAIRS:
@@ -798,7 +806,7 @@ def _judge2_strategy_table(block: dict) -> str:
             effect = None if j is None else j["judge_vs_human"][r]
             cells.append(DASH if effect is None else _with_ci(effect["pairs"][pair_key(a, b)]))
         rows.append([_pair(a, b), *cells])
-    rows.append(report_tables._group("RAG minus K0 (vier Kriterien)", STRATEGY_COLUMNS, False))
+    rows.append(report_tables._group(f"RAG {MINUS} K0 (vier Kriterien)", STRATEGY_COLUMNS, False))
     k0 = {r: None if j is None else j["k0"][r] for r in ("judge1", "judge2")}
     for s in STRATEGY_IDS:
         rows.append(
@@ -828,20 +836,21 @@ def _judge2_strategy_table(block: dict) -> str:
     model = JUDGE2_MODEL if j is None else j["model"]
     return latex_table(
         "explore_judge2_strategy",
-        "Zweiter Richter: Strategien und Kontrolle K0 (explorativ)",
+        "Zweiter Bewerter: Strategien und Kontrolle K0 (explorativ)",
         ["Zeile", *RATERS.values()],
         rows,
         "l" + "r" * (STRATEGY_COLUMNS - 1),
-        f"{EXPLORATIVE}. manuell: Gesamtwerte der manuell bewerteten Fragen; "
-        f"Richter 1: LLM {LLM_RATER_MODEL} (Hauptlauf); Richter 2: LLM {model} auf "
-        f"denselben Antworten (Skala 0 bis {RUBRIC_MAX_SCORE}). Differenz: erste minus zweite "
-        f"Strategie mit {level}-%-Bootstrap-Intervall über die Fragen ({_reps()} "
-        "Wiederholungen). Richter minus manuell: Strategiedifferenz laut Richter minus dieselbe "
-        "laut manueller Bewertung auf den manuell bewerteten Fragen; positiv heißt, der Richter "
-        "bewertet die erste Strategie günstiger. RAG minus K0: Gesamtwert über die vier "
-        "Kriterien, die K0 (Antwort "
-        "ohne Retrieval) und C1 bis C3 teilen. Je Fragegruppe (n Fragen): mittlere Differenz, "
-        f"ohne Intervall und ohne p (wie die Klassenanalyse). {DASH}: Wert fehlt.",
+        f"{EXPLORATIVE}. manuell: Gesamtwerte der manuell bewerteten Fragen. "
+        f"Bewerter 1: LLM {model_name(LLM_RATER_MODEL)} (Hauptlauf). Bewerter 2: LLM "
+        f"{model_name(model)} auf denselben Antworten (Skala 0 bis {RUBRIC_MAX_SCORE}). "
+        f"Differenz: erste minus zweite Strategie mit {level}-%-Bootstrap-Intervall über die "
+        f"Fragen ({_reps()} Wiederholungen). Bewerter {MINUS} manuell: Strategiedifferenz laut "
+        "Bewerter minus dieselbe laut manueller Bewertung auf den manuell bewerteten Fragen. "
+        "Positiv heißt, der Bewerter bewertet die erste Strategie günstiger. RAG "
+        f"{MINUS} K0: Gesamtwert über die vier Kriterien, die K0 (Antwort ohne Retrieval) und "
+        "C1 bis C3 teilen. Je Fragegruppe (n Fragen): mittlere Differenz, ohne Intervall und "
+        f"ohne p wie in {cref('tab:explore_classes')}."
+        + (f" {DASH}: Wert fehlt." if _has_dash(rows) else ""),
     )
 
 
@@ -854,7 +863,11 @@ def _embedding_table(block: dict) -> str:
     n = len(EMBED_STRATEGIES)
     columns = 1 + n + 3 + len(STRATEGY_IDS)
     header = _two_level(
-        [("", 1), (e["small_model"], n + 3), (e["large_model"], len(STRATEGY_IDS))],
+        [
+            ("", 1),
+            (model_name(e["small_model"]), n + 3),
+            (model_name(e["large_model"]), len(STRATEGY_IDS)),
+        ],
         ["k", *EMBED_STRATEGIES, "W", "p", "p (Holm)", *STRATEGY_IDS],
     )
     rows: list = []
@@ -887,13 +900,16 @@ def _embedding_table(block: dict) -> str:
         header,
         rows,
         "l" + "r" * (columns - 1),
-        f"{EXPLORATIVE}. Dieselben Chunks und {questions} Fragen, mit {e['small_model']} "
-        "eingebettet; exakte Kosinus-Suche über alle Chunks, Hauptregel der Relevanz; rechts "
-        f"die Mittel mit {e['large_model']} (Hauptlauf, wie die Re-Analyse). W: Kendalls W des "
-        "Friedman-Tests über C1 bis C3, p unkorrigiert; p (Holm): Holm über die Familie der "
+        f"{EXPLORATIVE}. Dieselben Chunks und {questions} Fragen, mit "
+        f"{model_name(e['small_model'])} eingebettet. Exakte Kosinus-Suche über alle Chunks, "
+        f"Hauptregel der Relevanz. Rechts die Mittel mit {model_name(e['large_model'])} "
+        f"(Hauptlauf, wie in {cref('tab:explore_retrieval_k')}). @k: gemessen auf den ersten k "
+        "abgerufenen Chunks. W: Kendalls W des "
+        "Friedman-Tests über C1 bis C3, p unkorrigiert. p (Holm): Holm über die Familie der "
         f"{len(ROBUST_EMBED_METRICS)} Metriken mal {len(EXPLORE_KS)} k (testbar: {holm}) und "
         f"über die {len(EXPLORE_TOKEN_BUDGETS)} Budgets (testbar: {holm_budget}). Budget: nur "
-        f"ganze Chunks. K1 ist die Kontrolle. {DASH}: Lauf fehlt.",
+        "ganze Chunks. K1 ist die Kontrolle."
+        + (f" {DASH}: Lauf fehlt." if _has_dash(rows) else ""),
     )
 
 
@@ -957,7 +973,6 @@ def _noise_figure(block: dict, path: Path) -> Path | None:
             entry = noise_entry(block, comparison, side, pair_key(a, b))
             diff_row(ax, next(value_ys), entry, FIGURE_RUN_STYLES[run], label=False)
     forest_ticks(ax, ys, labels)
-    _mark_explorative(ax)
     return _save(fig, path)
 
 
@@ -1005,7 +1020,6 @@ def _judge2_figure(block: dict, path: Path) -> Path | None:
     forest_ticks(right, k0_ys, k0_labels)
     right.set_title(f"RAG gegen K0 ({level}-%-Intervall)", loc="left",
                     fontsize=plt.rcParams["font.size"])  # fmt: skip
-    _mark_explorative(left)  # the right title is long
     return _save(fig, path)
 
 
@@ -1036,7 +1050,6 @@ def _c3tok_figure(block: dict, path: Path) -> Path | None:
             diff_row(ax, y, run["pairs"].get(key))
         ax.set_title(short_model(run["generator"]), loc="left", fontsize=plt.rcParams["font.size"])
     grid[0][0].set_yticks(range(len(keys)), labels)
-    _mark_explorative(grid[0][-1])
     return _save(fig, path)
 
 
@@ -1066,7 +1079,6 @@ def _embedding_figure(block: dict, path: Path) -> Path | None:
         ax.spines["left"].set_visible(False)
         ax.tick_params(axis="y", length=0)
     grid[0][-1].legend(loc=FIGURE_EXPLORE_LEGEND_LOC, ncols=FIGURE_EXPLORE_LEGEND_COLUMNS)
-    _mark_explorative(grid[0][-1])
     return _save(fig, path)
 
 

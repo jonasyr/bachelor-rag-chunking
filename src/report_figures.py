@@ -56,7 +56,9 @@ from config import (  # noqa: E402
     FIGURE_INK,
     FIGURE_INTERVAL_CAP,
     FIGURE_MARKERS,
+    FIGURE_MEAN_OFFSET,
     FIGURE_MEDIAN_HALF_WIDTH,
+    FIGURE_MEDIAN_OFFSET,
     FIGURE_MEDIAN_WIDTH,
     FIGURE_MUTED,
     FIGURE_RETRIEVAL_LINE,
@@ -66,6 +68,9 @@ from config import (  # noqa: E402
     FIGURE_RETRIEVAL_X,
     FIGURE_RETRIEVAL_X_PAD,
     FIGURE_SCATTER_AREA,
+    FIGURE_SCATTER_LEGEND_BORDERPAD,
+    FIGURE_SCATTER_LEGEND_SPACING,
+    FIGURE_SCATTER_LEGEND_TEXTPAD,
     FIGURE_SEQUENTIAL,
     FIGURE_TOP_LABEL_PAD,
     FIGURE_WIDTH_CM,
@@ -324,7 +329,8 @@ def distribution_series(data: AnalysisData, qids: list[str]) -> list[tuple[str, 
 
 
 def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Path:
-    """Answer total per question as a dot plot, with median (bar) and mean (white diamond)."""
+    """Answer total per question as a dot plot, with median (tick left of the dots) and mean
+    (white diamond right of them): neither covers a row of dots."""
     series = distribution_series(data, qids)
     fig, ax = plt.subplots(figsize=(WIDTH, FIGURE_DISTRIBUTION_HEIGHT_CM * CM))
     for x, (key, _, values) in enumerate(series):
@@ -334,13 +340,15 @@ def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Pa
             color=FIGURE_COLORS[key], edgecolors="white", linewidths=0.3, zorder=3,
         )  # fmt: skip
         median, mean = float(np.median(values)), float(np.mean(values))
-        # median behind the dots and wider than their row: never hides a dot at the median
-        ax.plot([x - FIGURE_MEDIAN_HALF_WIDTH, x + FIGURE_MEDIAN_HALF_WIDTH], [median, median],
+        # median as a short tick beside the dot rows (mirror of the mean diamond): hides no dot
+        centre = x + FIGURE_MEDIAN_OFFSET
+        tick = [centre - FIGURE_MEDIAN_HALF_WIDTH, centre + FIGURE_MEDIAN_HALF_WIDTH]
+        ax.plot(tick, [median, median],
                 color=FIGURE_INK, linewidth=FIGURE_MEDIAN_WIDTH, zorder=2,
                 solid_capstyle="butt")  # fmt: skip
         ax.scatter(
-            [x + 0.45], [mean], marker="D", s=28, color="white", edgecolors=FIGURE_INK,
-            linewidths=0.9, zorder=5,
+            [x + FIGURE_MEAN_OFFSET], [mean], marker="D", s=28, color="white",
+            edgecolors=FIGURE_INK, linewidths=0.9, zorder=5,
         )  # fmt: skip
     ax.set_xticks(range(len(series)), [label for _, label, _ in series])
     ax.set_xlim(-0.6, len(series) - 0.35)
@@ -430,7 +438,13 @@ def _scatter(data: AnalysisData, qids: list[str], results: dict, path: Path) -> 
     for n in sorted({1, 5, largest}):
         axes[-1].scatter([], [], s=FIGURE_SCATTER_AREA * n, color=FIGURE_MUTED,
                          label=f"{n} Frage{'n' * (n > 1)}")  # fmt: skip
-    axes[-1].legend(loc="lower right", handletextpad=0.3, labelspacing=0.9)
+    # the largest marker is wide: room between marker and label and between the rows
+    axes[-1].legend(
+        loc="lower right",
+        handletextpad=FIGURE_SCATTER_LEGEND_TEXTPAD,
+        labelspacing=FIGURE_SCATTER_LEGEND_SPACING,
+        borderpad=FIGURE_SCATTER_LEGEND_BORDERPAD,
+    )
     # a diamond reaches further than a circle of the same area: its half diagonal
     radius = math.sqrt(FIGURE_SCATTER_AREA * largest / 2)
     _fit_markers(fig, axes, (0.0, 1.0), (0.0, float(RUBRIC_MAX_SCORE)), radius)

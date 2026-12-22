@@ -311,11 +311,6 @@ def c3tok_rows(ranked: Rankings, qids: list[str]) -> list[dict]:
     return out
 
 
-def c3tok_k(ranked: Rankings, qids: list[str]) -> dict[str, int]:
-    """Per question the k of C3 token-matched to the C1 top TOP_K (`c3tok_rows`)."""
-    return {r["question_id"]: r["k"] for r in c3tok_rows(ranked, qids)}
-
-
 def _chunks(root: Path, key: str) -> list[dict]:
     return load_jsonl(_at(CHUNK_FILES[key], root), "run src/chunking.py")
 

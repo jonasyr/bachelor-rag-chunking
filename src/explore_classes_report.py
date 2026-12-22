@@ -74,7 +74,6 @@ from explore_report import (  # noqa: E402
     _ci,
     _f,
     _int_de,
-    _mark_explorative,
     _two_level,
     pair_key,
     short_model,  # noqa: E402
@@ -89,6 +88,7 @@ from report_tables import (  # noqa: E402
     fmt_de,
     fmt_p,
     latex_table,
+    model_name,
 )
 
 CLASSES_TABLE_NAMES = [
@@ -102,7 +102,7 @@ CRITERION_SHORT = {
     "no_hallucination": "Halluz.", "clarity": "Verst.",
 }  # fmt: skip
 DIMENSION_LABELS = {"type": "Fragetyp", "difficulty": "Konstruktionsklasse"}
-POST_HOC = "Gruppen nach Sicht der Daten ausgewertet; Richtung vorab in H3"
+POST_HOC = "Gruppen nach Sicht der Daten ausgewertet, Richtung vorab in H3"
 MIXED = "mixed"  # key of the mixed set in the router blocks
 
 
@@ -159,7 +159,7 @@ def _global_tests(block: dict) -> str:
                 f"{name}: H = {_f(r['h'])}, ε² = {_f(r['epsilon_sq'])}, p = {fmt_p(r['p'])}, "
                 f"p (Holm) = {fmt_p(r['p_holm'])}"
             )
-    return "; ".join(parts)
+    return ". ".join(parts)
 
 
 def _judge_effect(block: dict) -> str:
@@ -184,9 +184,9 @@ def _judge_effect(block: dict) -> str:
             f"[{bound(e['low'])}; {bound(e['high'])}], n = {e['n']})"
         )
     return (
-        "Richtereffekt auf den manuell bewerteten Fragen (Differenz laut LLM minus laut "
-        f"manueller Bewertung): {'; '.join(parts)}; ein positiver Wert heißt, ein Teil "
-        "eines Vorsprungs von C3 in den Zellen des LLM kann vom Richter kommen, daher der "
+        "Bewertereffekt auf den manuell bewerteten Fragen (Differenz laut LLM minus laut "
+        f"manueller Bewertung): {' und '.join(parts)}. Ein positiver Wert heißt, ein Teil "
+        "eines Vorsprungs von C3 in den Zellen des LLM kann vom Bewerter kommen, daher der "
         "gemischte Satz als Referenz. "
     )
 
@@ -220,17 +220,17 @@ def _classes_table(block: dict) -> str:
         _rows_by_level(block, columns, row),
         rf">{{\raggedright\arraybackslash}}p{{{REPORT_CLASSES_LABEL_WIDTH_CM}cm}}"
         + "r" * (columns - 1),
-        f"{EXPLORATIVE}; {POST_HOC}. Mittlere Differenz des Gesamtwerts (Skala 0 bis "
+        f"{EXPLORATIVE}. {POST_HOC}. Mittlere Differenz des Gesamtwerts (Skala 0 bis "
         f"{RUBRIC_MAX_SCORE}) je Frage, darunter das {level}-%-Bootstrap-Intervall über die "
         f"Fragen ({_int_de(ANALYSIS_BOOTSTRAP_REPS)} Wiederholungen). Hauptzelle: Werte des "
-        f"LLM ({LLM_RATER_MODEL}) für {block['generators']['luna']} bei k = {TOP_K} "
-        f"({_main_cell()}); Gemischt: gemischter Satz des Hauptlaufs, nur als Referenz. "
+        f"LLM ({model_name(LLM_RATER_MODEL)}) für {model_name(block['generators']['luna'])} bei "
+        f"k = {TOP_K}. Gemischt: gemischter Satz des Hauptlaufs, nur als Referenz. "
         f"vorn/hinten: in wie vielen der {cells} Zellen des Stresstests (zwei Generatoren, "
-        "drei k, nur Werte des LLM) C3 im Mittel vorn bzw. hinten liegt, von den "
+        "drei k, nur Werte des LLM) C3 im Mittel vorn beziehungsweise hinten liegt, von den "
         f"verfügbaren Zellen. Keine p-Werte je Gruppe. {_judge_effect(block)}Globaler Test je "
-        "Gliederung und Vergleich (Kruskal-Wallis über die Gruppen, Einheit Frage: Mittel ihrer "
-        f"Differenz über die Zellen; p aus {_int_de(EXPLORE_CLASS_PERMUTATIONS)} Permutationen, "
-        f"unkorrigiert und nach Holm über die vier Tests): {_global_tests(block)}.",
+        "Gliederung und Vergleich: Kruskal-Wallis über die Gruppen, Einheit Frage ist das Mittel "
+        f"ihrer Differenz über die Zellen, p aus {_int_de(EXPLORE_CLASS_PERMUTATIONS)} "
+        f"Permutationen, unkorrigiert und nach Holm über die vier Tests. {_global_tests(block)}.",
     )
 
 
@@ -276,8 +276,8 @@ def _retrieval_table(block: dict) -> str:
         ["Gruppe (n)", "Strategie", *recall, *tokens],
         _rows_by_level(block, columns, _long_rows(block, "retrieval", values)),
         "ll" + "r" * (columns - 2),
-        f"{EXPLORATIVE}; {POST_HOC}. Mittelwerte über die Fragen der Gruppe (n). R@k: Recall der "
-        "ersten k Chunks der Rangliste des Hauptlaufs (Hauptregel der Relevanz); Tokens: Summe "
+        f"{EXPLORATIVE}. {POST_HOC}. Mittelwerte über die Fragen der Gruppe (n). R@k: Recall der "
+        "ersten k Chunks der Rangliste des Hauptlaufs (Hauptregel der Relevanz). Tokens: Summe "
         "der Token-Längen der ersten k Chunks, also der Kontext der Antwort bei diesem k.",
     )
 
@@ -307,10 +307,10 @@ def _criteria_table(block: dict) -> str:
         ["Gruppe (n)", "Strategie", *labels],
         _rows_by_level(block, columns, _long_rows(block, "criteria", values)),
         "ll" + "r" * (columns - 2),
-        f"{EXPLORATIVE}; {POST_HOC}. Je Zelle das Mittel über die Fragen der Gruppe mit Werten "
-        f"aller drei Strategien, dann das Mittel über {_cells_used(block)}; nur Werte des "
-        f"LLM ({LLM_RATER_MODEL}), Kriterien 0 bis {RUBRIC_MAX_SCORE}: {legend}; "
-        "Gesamtwert: Mittel der fünf Kriterien.",
+        f"{EXPLORATIVE}. {POST_HOC}. Je Zelle das Mittel über die Fragen der Gruppe mit Werten "
+        f"aller drei Strategien, dann das Mittel über {_cells_used(block)}. Nur Werte des "
+        f"LLM ({model_name(LLM_RATER_MODEL)}), Kriterien auf der Skala 0 bis {RUBRIC_MAX_SCORE}: "
+        f"{legend}. Gesamtwert: Mittel der fünf Kriterien.",
     )
 
 
@@ -338,7 +338,7 @@ def _router_table(block: dict) -> str:
     columns = 1 + len(STRATEGY_IDS) + 4
     rows: list = []
     for i, (g, model) in enumerate(block["generators"].items()):
-        rows.append(report_tables._group(model, columns, i == 0))
+        rows.append(report_tables._group(model_name(model), columns, i == 0))
         for cell in block["cells"]:
             if cell.startswith(f"{g}-k"):
                 k = cell.removeprefix(f"{g}-k")
@@ -363,14 +363,14 @@ def _router_table(block: dict) -> str:
         ],
         rows,
         "l" + "r" * (columns - 1),
-        f"{EXPLORATIVE}; {POST_HOC}. Mittlerer Gesamtwert je Zelle des Stresstests (nur Werte "
-        f"des LLM, {LLM_RATER_MODEL}) und im gemischten Satz. Router: für jede Frage "
-        "die Strategie, die bei den anderen Fragen desselben Fragetyps (bzw. derselben "
-        "Konstruktionsklasse) im Mittel am besten war (Leave-one-question-out; Gleichstand: "
-        "C1 vor C2 vor C3). Der Fragetyp ist hier aus dem Katalog bekannt; ein echter Router "
-        "müsste ihn zur Laufzeit erkennen, der Wert ist also optimistisch. Orakel: je Frage die "
-        "beste der drei Strategien, nur eine Grenze, nicht erreichbar. Router "
-        f"{MINUS} beste: Router (Typ) minus beste Einzelstrategie der Zelle, darunter das "
+        f"{EXPLORATIVE}. {POST_HOC}. Mittlerer Gesamtwert je Zelle des Stresstests (nur Werte "
+        f"des LLM, {model_name(LLM_RATER_MODEL)}) und im gemischten Satz. Router: für jede Frage "
+        "die Strategie, die bei den anderen Fragen desselben Fragetyps (beziehungsweise derselben "
+        "Konstruktionsklasse) im Mittel am besten war (jeweils ohne die Frage selbst, bei "
+        "Gleichstand C1 vor C2 vor C3). Der Fragetyp ist hier aus dem Katalog bekannt. Ein "
+        "echter Router müsste ihn zur Laufzeit erkennen, der Wert ist also optimistisch. Orakel: "
+        "je Frage die beste der drei Strategien, nur eine Grenze, nicht erreichbar. Router "
+        f"{MINUS} beste: Router (Typ) {MINUS} beste Einzelstrategie der Zelle, darunter das "
         f"{level}-%-Bootstrap-Intervall.",
     )
 
@@ -494,7 +494,6 @@ def _heatmap(block: dict, path: Path) -> Path:
     _row_ticks(axes[0], rows)
     for ax in axes[1:]:
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(axes[-1])
     return _save(fig, path)
 
 
@@ -587,7 +586,6 @@ def _mechanism(block: dict, path: Path) -> Path:
     _row_ticks(retrieval, rows)
     for ax in (context, answer):
         ax.tick_params(axis="y", labelleft=False)
-    _mark_explorative(answer)
     handles = [
         Line2D([], [], linestyle=FIGURE_STRESS_NO_LINE, markersize=FIGURE_CLASSES_MECH_MARKER_SIZE,
                label=f"k = {k}", **style)

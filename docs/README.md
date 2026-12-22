@@ -3,7 +3,7 @@
 *Doku-Index · Verwandt: [Repo-README](../README.md), [Plan](plan.md#stand), [ADRs](adr/README.md)*
 
 Code der Bachelorarbeit „Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines
-RAG-Systems für technische Projektdokumentation“. Jede Tatsache hat genau ein Zuhause; andere Seiten verlinken dorthin.
+Retrieval-Augmented-Generation-Systems für technische Projektdokumentation“. Jede Tatsache hat genau ein Zuhause; andere Seiten verlinken dorthin.
 Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „Nachschlagen“. Projektstand:
 [plan.md](plan.md#stand).
 
@@ -11,10 +11,12 @@ Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „
 
 - Neu im Projekt: [Repo-README](../README.md) → [Forschungsdesign](explanation/research-design.md) →
   [Experiment durchführen](how-to/run-the-experiment.md) → [Evaluation](reference/evaluation.md).
-- Ergebnisse prüfen (Begutachtung): [Ergebnisse nachvollziehen](how-to/reproduce-the-results.md).
+- Ergebnisse prüfen (Begutachtung): `scripts/reproduce.sh`, Einzelheiten in [Ergebnisse nachvollziehen](how-to/reproduce-the-results.md).
 - Mitarbeit am Code: [Einrichten](how-to/set-up.md) → [Werkzeuge](reference/tooling.md) →
   [Konfiguration](reference/configuration.md) und [Datenformate](reference/data-formats.md); Regeln für Branches,
   Reviews und Befunde: [AGENTS.md](../AGENTS.md).
+- Begriffe: [Glossar](../GLOSSARY.md); Nutzung KI-gestützter Werkzeuge: [AI_DISCLOSURE.md](../AI_DISCLOSURE.md);
+  Zitieren: [CITATION.cff](../CITATION.cff) (DOI folgt nach der Archivierung bei Zenodo).
 
 ## Anleitungen (how-to)
 
@@ -41,6 +43,7 @@ Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „
 | [reference/evaluation.md](reference/evaluation.md) | Metriken, Kontrollen K1 und K0, Rubrik, regelbasierte und blinde Bewertung, Zweitbewertung, hybride Bewertung, Triangulation mit RAGAS, Effizienz/Kosten, Statistik, Abbildungen, explorative Auswertung |
 | [reference/prompts.md](reference/prompts.md) | Prompt-Vorlagen (mit Kontext; Closed-Book für Prüfung und K0) und Parameter |
 | [reference/literature.md](reference/literature.md) | Literaturbasis, technische Webquellen, Methodenquellen der Bewertung |
+| [reference/literature-search.md](reference/literature-search.md) | Protokoll der Literatursuche (Anhang A der Arbeit): Datenbanken, Suchbegriffe, Treffer, Sichtung |
 | [reference/experiment-record.md](reference/experiment-record.md) | Gemessene Zahlen der e2e-Läufe: Snapshot, Modellversionen, Chunking, Embedding, Stichprobenplan, Generalprobe, Einfrieren, Hauptlauf, hybride Bewertung, Stresstest, Fragegruppen, Robustheit und Robustheitsläufe, Pilot, Probelauf, RAGAS-Pilot |
 | [reference/experiment-record-vue.md](reference/experiment-record-vue.md) | Historie: gemessene Zahlen des Vue.js-Korpus bis 18.10.2026 |
 | [reference/tooling.md](reference/tooling.md) | Tech-Stack, Repository-Struktur, Skript-Optionen, Umgebungsvariablen, Qualitätswerkzeuge, Tests |
