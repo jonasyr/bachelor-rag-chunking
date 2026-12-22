@@ -1,8 +1,9 @@
 """Print the paths scripts/reproduce.sh needs as shell assignments, taken from src/config.py.
 
-Paths live only in src/config.py (AGENTS.md); the shell script reads them through this helper
-instead of keeping its own copies. Each line is `NAME=path`, the path relative to the repo root
-and quoted for the shell.
+Paths and parameters live only in src/config.py (AGENTS.md); the shell script reads them through
+this helper instead of keeping its own copies. Each line is `NAME=path`, the path relative to the
+repo root and quoted for the shell. The score tolerance of the retrieval comparison is read by
+scripts/compare_retrieval.py itself.
 """
 
 import shlex

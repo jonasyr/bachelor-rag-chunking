@@ -56,6 +56,7 @@ from config import (  # noqa: E402
     FIGURE_INK,
     FIGURE_INTERVAL_CAP,
     FIGURE_MARKERS,
+    FIGURE_MEAN_OFFSET,
     FIGURE_MEDIAN_HALF_WIDTH,
     FIGURE_MEDIAN_OFFSET,
     FIGURE_MEDIAN_WIDTH,
@@ -346,8 +347,8 @@ def _answers_distribution(data: AnalysisData, qids: list[str], path: Path) -> Pa
                 color=FIGURE_INK, linewidth=FIGURE_MEDIAN_WIDTH, zorder=2,
                 solid_capstyle="butt")  # fmt: skip
         ax.scatter(
-            [x + 0.45], [mean], marker="D", s=28, color="white", edgecolors=FIGURE_INK,
-            linewidths=0.9, zorder=5,
+            [x + FIGURE_MEAN_OFFSET], [mean], marker="D", s=28, color="white",
+            edgecolors=FIGURE_INK, linewidths=0.9, zorder=5,
         )  # fmt: skip
     ax.set_xticks(range(len(series)), [label for _, label, _ in series])
     ax.set_xlim(-0.6, len(series) - 0.35)

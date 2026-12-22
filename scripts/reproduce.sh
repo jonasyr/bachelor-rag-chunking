@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 # paths from src/config.py (the only home of paths, AGENTS.md): EMBEDDING_RUNS_FILE, GENERATION_RUNS_FILE,
 # RETRIEVED_RESULTS_FILE, CONTROL_RETRIEVED_FILE, OUTPUT_DIR, ANALYSIS_FILE, EXPLORE_FILE
-paths=$(uv run --frozen python scripts/config_paths.py)
+paths=$(uv run --frozen python scripts/config_values.py)
 eval "$paths"
 RUN_LOGS=("$EMBEDDING_RUNS_FILE" "$GENERATION_RUNS_FILE")
 ARIAL_NOTE="Arial nicht gefunden (PAPERLAB_FONTS)"
@@ -34,23 +34,13 @@ py src/retrieve.py
 py src/retrieve.py --control
 retrieval=("$RETRIEVED_RESULTS_FILE" "$CONTROL_RETRIEVED_FILE")
 if ! git diff --quiet -- "${retrieval[@]}"; then
-  # The vector search can round the 6th decimal of a score differently on another CPU. Accept that
-  # only if every rank, chunk and relevance flag is identical, then continue from the versioned
-  # files: every later step checks its inputs against the run logs by hash.
+  # The vector search can round the last decimal of a score differently on another CPU. Accept
+  # that only if every rank, chunk and relevance flag is identical and every score is within
+  # config.REPRODUCE_SCORE_TOLERANCE (scripts/compare_retrieval.py), then continue from the
+  # versioned files: every later step checks its inputs against the run logs by hash.
   for f in "${retrieval[@]}"; do
-    git show "HEAD:$f" | uv run --frozen python -c '
-import csv, io, sys
-old = list(csv.reader(io.StringIO(sys.stdin.read())))
-new = list(csv.reader(open(sys.argv[1], newline="")))
-same = len(old) == len(new) and all(
-    o[:4] + o[5:] == n[:4] + n[5:] and (o == n or abs(float(o[4]) - float(n[4])) <= 1.5e-6)
-    for o, n in zip(old, new)
-)
-diffs = sum(o != n for o, n in zip(old, new))
-print(f"{sys.argv[1]}: {diffs} score(s) differ by at most 1e-6, ranks and relevance identical"
-      if same else f"{sys.argv[1]}: retrieval differs beyond score rounding", file=sys.stderr)
-sys.exit(0 if same else 1)
-' "$f" || { git diff -U0 -- "$f" | head -40 >&2; exit 1; }
+    git show "HEAD:$f" | uv run --frozen python scripts/compare_retrieval.py "$f" \
+      || { git diff -U0 -- "$f" | head -40 >&2; exit 1; }
   done
   git checkout -- "${retrieval[@]}"
   # Drop the two retrieve records written above: they hash the re-rounded files, so the latest

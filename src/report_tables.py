@@ -40,6 +40,7 @@ from config import (
     REPORT_P_DECIMALS,
     REPORT_W_DECIMALS,
     RUBRIC_CRITERIA,
+    RUBRIC_MAX_SCORE,
     STRATEGY_IDS,
 )
 
@@ -699,16 +700,16 @@ def _answers_table(results: dict) -> str:
         rows.append([label, *cells])
     if results.get("hybrid") is None:
         note = (
-            "Mittelwerte der Bewertung auf der Skala 0 bis 2. K0 ohne Retrieval wird ohne "
-            "Quellenbezug bewertet. Der Gesamtwert über die vier gemeinsamen Kriterien macht K0 "
-            "mit C1 bis C3 vergleichbar."
+            f"Mittelwerte der Bewertung auf der Skala 0 bis {RUBRIC_MAX_SCORE}. K0 ohne Retrieval "
+            "wird ohne Quellenbezug bewertet. Der Gesamtwert über die vier gemeinsamen Kriterien "
+            "macht K0 mit C1 bis C3 vergleichbar."
         )
     else:  # ADR 0051: C1-C3 mixed, K0 only by the LLM; the like-for-like comparison is control_k0
         note = (
-            "Mittelwerte der Bewertung auf der Skala 0 bis 2. C1 bis C3: hybride Bewertung "
-            "(manuell bewertete Fragen und LLM). K0 ohne Retrieval wird nur vom LLM und ohne "
-            "Quellenbezug bewertet und ist hier nicht mit C1 bis C3 vergleichbar. Den Vergleich "
-            f"auf gleicher Grundlage zeigt {cref('tab:control_k0')}."
+            f"Mittelwerte der Bewertung auf der Skala 0 bis {RUBRIC_MAX_SCORE}. C1 bis C3: hybride "
+            "Bewertung (manuell bewertete Fragen und LLM). K0 ohne Retrieval wird nur vom LLM und "
+            "ohne Quellenbezug bewertet und ist hier nicht mit C1 bis C3 vergleichbar. Den "
+            f"Vergleich auf gleicher Grundlage zeigt {cref('tab:control_k0')}."
         )
     return latex_table(
         "answers", "Antwortqualität je Kriterium und Strategie", ["Kriterium", *strategies],
