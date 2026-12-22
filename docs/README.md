@@ -16,7 +16,7 @@ Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „
   [Konfiguration](reference/configuration.md) und [Datenformate](reference/data-formats.md); Regeln für Branches,
   Reviews und Befunde: [AGENTS.md](../AGENTS.md).
 - Begriffe: [Glossar](../GLOSSARY.md); Nutzung KI-gestützter Werkzeuge: [AI_DISCLOSURE.md](../AI_DISCLOSURE.md);
-  Zitieren: [CITATION.cff](../CITATION.cff) (DOI folgt nach der Archivierung bei Zenodo).
+  Zitieren: [CITATION.cff](../CITATION.cff); bei Zenodo archiviert, DOI [10.5281/zenodo.25542719](https://doi.org/10.5281/zenodo.25542719) (alle Versionen; v1.0.1: [10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720)).
 
 ## Anleitungen (how-to)
 

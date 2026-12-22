@@ -6,7 +6,7 @@
 
 Dieser Plan schließt mit der Abgabe der Arbeit (Upload 23.12.2026) und wird danach nicht mehr fortgeschrieben.
 
-Stand 21.12.2026. **Experiment, Auswertung und Code abgeschlossen.** Hauptlauf mit hybrider Bewertung
+Stand 22.12.2026. **Experiment, Auswertung und Code abgeschlossen, Release v1.0.1 mit DOI veröffentlicht.** Hauptlauf mit hybrider Bewertung
 ([ADR 0051](adr/0051-hybride-bewertung.md)), RAGAS und vorregistrierte Auswertung (PR #74, #75); explorativ
 ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung (PR #76), Stresstest mit k = 1 und 3
 und `gpt-4o-mini` (PR #77–#80), Fragegruppen (H3) und Router (PR #83), Robustheit der Auswertung mit der fairen
@@ -24,9 +24,12 @@ Unterschiede liegen im Rauschen zweier Läufe, und das Bild hält bei einem zwei
 Kontext-Tokens ([Effizienz](reference/experiment-record.md#abbildungen-und-effizienz-30112026)). RAG liegt weit über
 K0. Tabellen und Abbildungen liegen in `output/` und `output/explore/`; die Arbeit bindet sie aus dem Submodul ein.
 
-**Letzte Schritte:** Endbereinigung des Repos vor der Veröffentlichung (21.12.2026, ein PR: Doku, Reproduktionsskript
-[`scripts/reproduce.sh`](how-to/reproduce-the-results.md), Zitierangaben), Release v1.0.0 mit DOI über Zenodo (geplant
-22.12.2026), Upload der Arbeit 23.12.2026 (Frist 24.12.2026, [ADR 0004](adr/0004-zeitraum-und-abgabe.md)).
+**Letzte Schritte:** Endbereinigung des Repos vor der Veröffentlichung erledigt (21.12.2026, PR #99: Doku,
+Reproduktionsskript [`scripts/reproduce.sh`](how-to/reproduce-the-results.md), Zitierangaben). Release erledigt
+(22.12.2026): v1.0.1 ist bei Zenodo archiviert, DOI [10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720) (Konzept-DOI über alle Versionen [10.5281/zenodo.25542719](https://doi.org/10.5281/zenodo.25542719)).
+v1.0.0 hat denselben Code; Zenodo lehnte seine Zitierangaben ab (Lizenzliste in `CITATION.cff`, behoben in PR #100).
+Lauf-Tags `run-*` gesetzt ([Zitierbare Lauf-Commits](how-to/reproduce-the-results.md#zitierbare-lauf-commits)). Offen:
+Upload der Arbeit 23.12.2026 (Frist 24.12.2026, [ADR 0004](adr/0004-zeitraum-und-abgabe.md)).
 
 ## Zeitplan
 
@@ -45,7 +48,7 @@ Neu geplant am 13.10.2026: Pipeline und Fragenkatalog zuerst, dann Experimente, 
 | 29.–30.11. | Explorative Auswertung | Neuauswertung ohne API-Kosten (Recall über k, Budget, Äquivalenztest, Gewinne und Verluste), Stresstest mit k = 1 und 3 und schwächerem Generator ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)); Fragegruppen (H3), Robustheit, bezahlte Robustheitsläufe ([ADR 0053](adr/0053-explorative-robustheitslaeufe.md)), Abbildungen mit Unsicherheit und Effizienz ([ADR 0054](adr/0054-abbildungen-mit-unsicherheit.md)) | `data/explore/` (mit `robust/`), `output/explore/` | erledigt 30.11. (PR #76–#88) |
 | 26.11.–13.12. | Schreibphase | Methodik, Implementierung, Ergebnisse, Diskussion, Fazit; Prüfungen 02.–04.12. | Rohfassung komplett | erledigt (Gesamtgutachten 10.12.) |
 | 14.–20.12. | Überarbeitung | Sprache, Argumentation, roter Faden, `./paperlab check` | Endfassung | läuft (PaperLab) |
-| 21.–23.12. | Puffer | Korrektorat, Formatierung, Zitation, `./paperlab final`; Endbereinigung des Code-Repos, Release v1.0.0 | Abgabe-PDF, Release mit DOI | läuft (Endbereinigung 21.12., Release geplant 22.12.) |
+| 21.–23.12. | Puffer | Korrektorat, Formatierung, Zitation, `./paperlab final`; Endbereinigung des Code-Repos, Release | Abgabe-PDF, Release mit DOI | läuft (Endbereinigung 21.12. erledigt, Release v1.0.1 mit DOI 22.12. erledigt) |
 | 24.12. | Abgabe | Einreichung (Upload geplant 23.12.) | | geplant 23.12. |
 
 > **Risiko Schreibphase (erledigt):** Vom 30.11. bis zur Rohfassung am 13.12. blieben zwei Wochen, davon gingen die
@@ -196,4 +199,7 @@ Entschiedenes mit Begründung: [ADRs](adr/README.md).
   [Lizenztabelle](reference/corpus-selection.md#lizenzen) nennt für alle 24 Dokumentationen eine Lizenz, die die Weitergabe
   erlaubt; die README verweist darauf); Ergebnisse-Seite in der App entfällt (Abgabe); echte Beispielfragen je Typ im
   [Fragenkatalog](reference/question-catalogue.md). Endbereinigung vor der Veröffentlichung (Repo-Audit, Doku,
-  `scripts/reproduce.sh`, Zitierangaben); Release v1.0.0 geplant für den 22.12.2026.
+  `scripts/reproduce.sh`, Zitierangaben; PR #99).
+- 22.12.2026: Release v1.0.0 (`4bde68c`); Zenodo lehnte die Zitierangaben ab (mehrere Lizenzen in `CITATION.cff`).
+  v1.0.1 (`9bf7d6d`, PR #100, eine Lizenz) archiviert: DOI 10.5281/zenodo.25542720, Konzept-DOI 10.5281/zenodo.25542719;
+  DOI in README und `CITATION.cff` (PR #101). Lauf-Tags `run-*` auf die Lauf-Commits gesetzt.

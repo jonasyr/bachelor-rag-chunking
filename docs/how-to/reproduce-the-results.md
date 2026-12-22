@@ -116,7 +116,7 @@ ab, der fehlt; ein stilles Abweichen gibt es nicht.
 Die Läufe mit API liefen auf dem Branch `run/hauptlauf`; jeder Laufeintrag nennt den Commit, auf dem er lief
 (`git_commit`, sauberer Arbeitsbaum, Python 3.13.7, dasselbe `uv.lock`). Nach `main` kamen ihre Ergebnisse per
 Squash-Merge, die Lauf-Commits selbst liegen also nicht auf `main`. Damit sie erreichbar bleiben, auch wenn der Branch
-einmal fehlt, zeigt je Teil ein Tag auf den letzten Lauf-Commit; frühere Lauf-Commits desselben Teils sind seine
+einmal fehlt, zeigt je Teil ein Tag auf den letzten Lauf-Commit (gesetzt am 22.12.2026 und auf GitHub veröffentlicht); frühere Lauf-Commits desselben Teils sind seine
 Vorfahren. Der `src/`-Baum jedes Lauf-Commits ist identisch (gleicher Git-Tree-Hash) mit dem genannten `main`-Commit.
 
 | Tag | Lauf-Commit | Datum | Teil, erzeugt | Code identisch mit `main` |
@@ -126,7 +126,7 @@ Vorfahren. Der `src/`-Baum jedes Lauf-Commits ist identisch (gleicher Git-Tree-H
 | `run-2026-11-27-llm-rater` | `97a62cd79cdd7c109dbbcbf1786ada0f9a0dec8d` | 27.11.2026 | Bewertung C1–C3 durch das Sprachmodell: `llm_rater/` | `1efa3ba` (#73) |
 | `run-2026-11-29-llm-rater-k0` | `6d61be0d22c2be2ba623761398d37d1a993680ec` | 29.11.2026 | Bewertung K0 durch das Sprachmodell: `scoring_sheet_control.csv`, `llm_rater/*_control*` | `1efa3ba` (#73) |
 | `run-2026-11-29-ragas` | `5ea5d6feb2c5ff321be35ee420bb7520c9acf6f7` | 29.11.2026 | RAGAS (erste Sitzung auf `2a349ba`, Vorfahre): `ragas_scores.csv` | `81c9fb0` (#74; erste Sitzung `1efa3ba`) |
-| `run-2026-11-30-stress` | `db2940bed593641647f25927694d24370222ea15` | 30.11.2026 | Stresstest (davor `8987531`, `0a11888`): `data/explore/{luna,mini}-k*` | `36bbdd9` (#77) |
+| `run-2026-11-30-stresstest` | `db2940bed593641647f25927694d24370222ea15` | 30.11.2026 | Stresstest (davor `8987531`, `0a11888`): `data/explore/{luna,mini}-k*` | `36bbdd9` (#77) |
 | `run-2026-11-30-robustness` | `255341982114d52807307346e043b83202e85c97` | 30.11.2026 | Robustheitsläufe (davor acht weitere Lauf-Commits): `data/explore/robust/` | `e37501d` (#85) |
 
 Ohne Tag: Die Chunk-Vektoren vom 18.10.2026 (`embeddings_*.npz`) haben keinen Commit im Laufeintrag (das Feld kam
@@ -134,4 +134,5 @@ später); sie sind per SHA-256 an die Chunks gebunden, und Schritt 3 prüft das.
 keine Code-Ausführung; Kernpunkte und Werte nennt das [Experiment-Protokoll](../reference/experiment-record.md).
 Ergebnisse auf `main`: PR #75 (Hauptlauf), PR #80 (Stresstest) und PR #86 (Robustheitsläufe). Die API-Schritte lassen sich mit neuerem
 Code nicht bitgleich wiederholen (Modelle); alle Auswertungen ohne API (`output/`, `output/explore/`) erzeugt Version
-1.0.0 aus den versionierten Primärdaten bitgleich neu (Schritte oben).
+1.0.1 (DOI [10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720); 1.0.0 mit gleichem Code) aus den
+versionierten Primärdaten bitgleich neu (Schritte oben).

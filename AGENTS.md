@@ -8,7 +8,7 @@ Code of the bachelor's thesis "Einfluss von Chunking-Strategien auf die Retrieva
 Retrieval-Augmented-Generation-Systems für technische Projektdokumentation" (Jonas Weirauch, IU, submission 24.12.2026). A RAG pipeline on the
 documentation of the end-to-end testing tool e2e (ADR 0038, switched from Vue.js) in which only the chunking strategy
 (C1/C2/C3) varies. Status: [docs/plan.md#stand](docs/plan.md#stand).
-Public repo (DOI planned); used by the private PaperLab repo as submodule `code/`.
+Public repo, archived on Zenodo (DOI 10.5281/zenodo.25542719, v1.0.1: 10.5281/zenodo.25542720); used by the private PaperLab repo as submodule `code/`.
 
 ## Commands
 
