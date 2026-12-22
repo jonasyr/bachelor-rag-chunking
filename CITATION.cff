@@ -4,7 +4,7 @@ message: >-
 type: software
 title: >-
   bachelor-rag-chunking: Einfluss von Chunking-Strategien auf die Retrieval- und
-  Antwortqualität eines RAG-Systems für technische Projektdokumentation
+  Antwortqualität eines Retrieval-Augmented-Generation-Systems für technische Projektdokumentation
 authors:
   - family-names: Weirauch
     given-names: Jonas

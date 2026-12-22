@@ -1,7 +1,7 @@
 [project]
 name = "bachelor-rag-chunking"
 version = "1.0.0"
-description = "Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines RAG-Systems für technische Projektdokumentation"
+description = "Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines Retrieval-Augmented-Generation-Systems für technische Projektdokumentation"
 readme = "README.md"
 authors = [{ name = "Jonas Weirauch" }]
 requires-python = ">=3.11"

@@ -3,7 +3,7 @@
 *Doku-Index · Verwandt: [Repo-README](../README.md), [Plan](plan.md#stand), [ADRs](adr/README.md)*
 
 Code der Bachelorarbeit „Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines
-RAG-Systems für technische Projektdokumentation“. Jede Tatsache hat genau ein Zuhause; andere Seiten verlinken dorthin.
+Retrieval-Augmented-Generation-Systems für technische Projektdokumentation“. Jede Tatsache hat genau ein Zuhause; andere Seiten verlinken dorthin.
 Bei Widersprüchen gelten die [ADRs](adr/README.md), danach die Seiten unter „Nachschlagen“. Projektstand:
 [plan.md](plan.md#stand).
 
