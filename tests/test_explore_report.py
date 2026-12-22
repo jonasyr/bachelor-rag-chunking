@@ -236,7 +236,10 @@ def test_shown_margin_agrees_with_the_equivalence_columns(block, tmp_path):
                 assert (shown < m) == t["equivalent"][m], (name, pair, m)
             a, b = pair.split("-")
             cells = [
-                c.strip() for line in lines if line.startswith(f"{a}–{b} ") for c in line.split("&")
+                c.strip()
+                for line in lines
+                if line.startswith(f"{a} − {b} ")
+                for c in line.split("&")
             ]
             assert text in cells
     # the fixture's tie: LLM C1-C2 has an upper bound of exactly 0.2 (3/15)

@@ -9,9 +9,9 @@ Merkmal & n & Übereinstimmung & AC1/AC2 [Intervall] & α [Intervall] \\
 Ablehnung (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,92 [−0,01; 1,00] \\
 Kernaussage falsch (AC1) & 72 & 0,97 & 0,97 [0,93; 1,00] & −0,01 [−0,03; 0,00] \\
 Anderer Fehler (AC1) & 72 & 0,96 & 0,96 [0,88; 1,00] & −0,01 [−0,05; 0,00] \\
-Durch Passagen gestützt (AC2) & 72 & 0,99 & 0,99 [0,98; 1,00] & 0,88 [0,00; 1,00] \\
+Belegt (AC2) & 72 & 0,99 & 0,99 [0,98; 1,00] & 0,88 [0,00; 1,00] \\
 Halluzination (AC2) & 72 & 0,96 & 0,98 [0,96; 1,00] & 0,66 [−0,02; 1,00] \\
-Frage beantwortet (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,93 [0,79; 1,00] \\
+Beantwortet (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,93 [0,79; 1,00] \\
 Direkt (AC1) & 72 & 0,99 & 0,98 [0,94; 1,00] & 0,93 [0,66; 1,00] \\
 Wortreich (AC1) & 72 & 0,99 & 0,99 [0,96; 1,00] & 0,00 [−0,02; 0,00] \\
 \addlinespace
@@ -26,5 +26,6 @@ Halluzinationsfreiheit (AC2) & 72 & 0,96 & 0,98 [0,96; 1,00] & 0,66 [−0,02; 1,
 Verständlichkeit (AC2) & 72 & 0,96 & 0,98 [0,95; 1,00] & 0,90 [0,55; 1,00] \\
 \bottomrule
 \end{tabular}
-\source{Eigene Darstellung. Manuelle Bewertung und Bewertung der Prüffragen durch das Modell gpt-6-sol (LLM-Bewerter, ohne Kenntnis der manuellen Bewertung) derselben 72 Antworten (24 Fragen, je C1 bis C3). n: Antworten, bei den Kernpunkten alle Kernpunkt-Markierungen. AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: mit ordinalen Gewichten für „Durch Passagen gestützt“, „Halluzination“ und die Kriterien. α: Krippendorffs Alpha, ordinal. Intervalle: Perzentil-Bootstrap über die Fragen (2000 Wiederholungen, 95 \%-Niveau). Bei α blieben bis zu 729 Stichproben unberücksichtigt, in denen α nicht bestimmbar war.}
+\source{Eigene Darstellung.}
+\anmerkung{Manuelle Bewertung und Bewertung der Prüffragen durch das Modell \texttt{gpt-6-sol} (LLM-Bewerter, ohne Kenntnis der manuellen Bewertung) derselben 72 Antworten (24 Fragen, je C1 bis C3). n: Antworten, bei den Kernpunkten alle Kernpunkt-Markierungen. AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: derselbe mit ordinalen Gewichten für „Belegt“, „Halluzination“ und die Kriterien. α: Krippendorffs Alpha, ordinal. Intervalle: Perzentil-Bootstrap über die Fragen (2.000 Wiederholungen, 95-\%-Niveau). Bei α blieben bis zu 729 Stichproben unberücksichtigt, in denen α nicht bestimmbar war.}
 \end{table}

@@ -135,32 +135,33 @@ def test_only_some_sources_present(llm, repeat, monkeypatch, tmp_path):  # noqa:
 
 # sha256 of every table, CSV and analysis.json analyse.py wrote from each fixture, taken from the
 # code before the check rows were exposed (Task 4 of the robustness plan): that refactor must not
-# change one byte; updated once for the German group names and interval headers (review S6, S9)
+# change one byte; updated for the German group names and interval headers (review S6, S9) and for
+# the note line below the source line with the German table wording (22.12.2026)
 EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
     "paths": {
         "analysis.json": ("240dde80263076c95ea7a6ff144e7b481232dc0a895500f95b20a9488f9365a5"),
-        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/answers.tex": ("629a82434a8f742ad3e4b3cf96e34c2039600fb84c7302498892f990ad19fb13"),
         "tables/breakdown.tex": (
-            "05191977f914b9dbd55167a3a05f87fae902c9f7af558015f250c6c6fc4add1e"
+            "4f8ca181fa3ed2dde54b9b8fef3552035da8cb94493ee4d92f7cfa24e439fd2b"
         ),
         "tables/control_k0.tex": (
-            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+            "d24859834fdbff44fc05da986a26f5c42bad817a6d2cc3e4e951745c6e999e37"
         ),
         "tables/correlation.tex": (
-            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+            "48515fc2cc76b829dbc86e72a80b3dfe90b331f219a28d2db793d3c192e51f93"
         ),
         "tables/differences.tex": (
-            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+            "d9a74204ba2381c89245bf83758c4844594a5b3a7bbddda2c1baf393481fe0a9"
         ),
         "tables/retrieval.tex": (
-            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+            "a29097b333c0688c2e5584dca8bd4713dd56ea88c228839a0a6644530684269e"
         ),
         "tables/retrieval_sensitivity.tex": (
-            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+            "a939d9cd2abd39ce02066d5b0db34e98f509730672066973106a3169c24fc629"
         ),
-        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests.tex": ("007633394c4a4277b88e1bdf9113afb63f92f86df4d46c6bc3f692823e81cea6"),
         "tables/tests_descriptive.tex": (
-            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+            "a314e803cc8060fd5db35aab8b376b840c4961ac97c4753fa73e38c3225fa6ff"
         ),
     },
     "second": {
@@ -169,30 +170,30 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
         ),
         "tables/agreement.tex": (
-            "76160fe9d88752431ae6cf7e334b064196ddb85f3e433da2aeff7bc75f8f0368"
+            "5bd583c35eb8feef3d5ff8f957292275baa41ce64a1029e6ac6ee62ebffdb396"
         ),
-        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/answers.tex": ("629a82434a8f742ad3e4b3cf96e34c2039600fb84c7302498892f990ad19fb13"),
         "tables/breakdown.tex": (
-            "05191977f914b9dbd55167a3a05f87fae902c9f7af558015f250c6c6fc4add1e"
+            "4f8ca181fa3ed2dde54b9b8fef3552035da8cb94493ee4d92f7cfa24e439fd2b"
         ),
         "tables/control_k0.tex": (
-            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+            "d24859834fdbff44fc05da986a26f5c42bad817a6d2cc3e4e951745c6e999e37"
         ),
         "tables/correlation.tex": (
-            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+            "48515fc2cc76b829dbc86e72a80b3dfe90b331f219a28d2db793d3c192e51f93"
         ),
         "tables/differences.tex": (
-            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+            "d9a74204ba2381c89245bf83758c4844594a5b3a7bbddda2c1baf393481fe0a9"
         ),
         "tables/retrieval.tex": (
-            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+            "a29097b333c0688c2e5584dca8bd4713dd56ea88c228839a0a6644530684269e"
         ),
         "tables/retrieval_sensitivity.tex": (
-            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+            "a939d9cd2abd39ce02066d5b0db34e98f509730672066973106a3169c24fc629"
         ),
-        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests.tex": ("007633394c4a4277b88e1bdf9113afb63f92f86df4d46c6bc3f692823e81cea6"),
         "tables/tests_descriptive.tex": (
-            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+            "a314e803cc8060fd5db35aab8b376b840c4961ac97c4753fa73e38c3225fa6ff"
         ),
     },
     "repeat": {
@@ -204,33 +205,33 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
         ),
         "tables/agreement.tex": (
-            "76160fe9d88752431ae6cf7e334b064196ddb85f3e433da2aeff7bc75f8f0368"
+            "5bd583c35eb8feef3d5ff8f957292275baa41ce64a1029e6ac6ee62ebffdb396"
         ),
         "tables/agreement_intra.tex": (
-            "c0d8cb9c85667323d7f55aa26811e335b906e00d9c8e8f07026f7d31bccdddad"
+            "74e89d3f5afcdd89899f7e5d6fed56b33f44aee8ce3b2d589f5a46848bd7a9e6"
         ),
-        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/answers.tex": ("629a82434a8f742ad3e4b3cf96e34c2039600fb84c7302498892f990ad19fb13"),
         "tables/breakdown.tex": (
-            "05191977f914b9dbd55167a3a05f87fae902c9f7af558015f250c6c6fc4add1e"
+            "4f8ca181fa3ed2dde54b9b8fef3552035da8cb94493ee4d92f7cfa24e439fd2b"
         ),
         "tables/control_k0.tex": (
-            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+            "d24859834fdbff44fc05da986a26f5c42bad817a6d2cc3e4e951745c6e999e37"
         ),
         "tables/correlation.tex": (
-            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+            "48515fc2cc76b829dbc86e72a80b3dfe90b331f219a28d2db793d3c192e51f93"
         ),
         "tables/differences.tex": (
-            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+            "d9a74204ba2381c89245bf83758c4844594a5b3a7bbddda2c1baf393481fe0a9"
         ),
         "tables/retrieval.tex": (
-            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+            "a29097b333c0688c2e5584dca8bd4713dd56ea88c228839a0a6644530684269e"
         ),
         "tables/retrieval_sensitivity.tex": (
-            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+            "a939d9cd2abd39ce02066d5b0db34e98f509730672066973106a3169c24fc629"
         ),
-        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests.tex": ("007633394c4a4277b88e1bdf9113afb63f92f86df4d46c6bc3f692823e81cea6"),
         "tables/tests_descriptive.tex": (
-            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+            "a314e803cc8060fd5db35aab8b376b840c4961ac97c4753fa73e38c3225fa6ff"
         ),
     },
     "llm": {
@@ -242,33 +243,33 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "7584279df60913ba8fb3a667be683bfaed4793593bfa3b1023f652025b0e2749"
         ),
         "tables/agreement.tex": (
-            "76160fe9d88752431ae6cf7e334b064196ddb85f3e433da2aeff7bc75f8f0368"
+            "5bd583c35eb8feef3d5ff8f957292275baa41ce64a1029e6ac6ee62ebffdb396"
         ),
         "tables/agreement_llm.tex": (
-            "60dfee58b763acd98fe8f6dd942ec5e95077edffcf4c59a55f34abdec5e507b3"
+            "78fbaf0ed0085b99ba57750f855db86bd0e6511e109834bcf00178d20afbc93c"
         ),
-        "tables/answers.tex": ("c282f193effcf7c228bc8c721219c3675d0560f118e9813e12d0aa57c3777380"),
+        "tables/answers.tex": ("629a82434a8f742ad3e4b3cf96e34c2039600fb84c7302498892f990ad19fb13"),
         "tables/breakdown.tex": (
-            "05191977f914b9dbd55167a3a05f87fae902c9f7af558015f250c6c6fc4add1e"
+            "4f8ca181fa3ed2dde54b9b8fef3552035da8cb94493ee4d92f7cfa24e439fd2b"
         ),
         "tables/control_k0.tex": (
-            "50dfc12f3950a8cf50df06809146c9041966884b4f54aa7e0f1cebfc4792496c"
+            "d24859834fdbff44fc05da986a26f5c42bad817a6d2cc3e4e951745c6e999e37"
         ),
         "tables/correlation.tex": (
-            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+            "48515fc2cc76b829dbc86e72a80b3dfe90b331f219a28d2db793d3c192e51f93"
         ),
         "tables/differences.tex": (
-            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+            "d9a74204ba2381c89245bf83758c4844594a5b3a7bbddda2c1baf393481fe0a9"
         ),
         "tables/retrieval.tex": (
-            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+            "a29097b333c0688c2e5584dca8bd4713dd56ea88c228839a0a6644530684269e"
         ),
         "tables/retrieval_sensitivity.tex": (
-            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+            "a939d9cd2abd39ce02066d5b0db34e98f509730672066973106a3169c24fc629"
         ),
-        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests.tex": ("007633394c4a4277b88e1bdf9113afb63f92f86df4d46c6bc3f692823e81cea6"),
         "tables/tests_descriptive.tex": (
-            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+            "a314e803cc8060fd5db35aab8b376b840c4961ac97c4753fa73e38c3225fa6ff"
         ),
     },
     "hybrid": {
@@ -277,33 +278,33 @@ EXPECTED_OUTPUTS: dict[str, dict[str, str]] = {
             "caad6c4d37b7b1b3f110c6b4fabdadb371ab7c68c91dc9cebb0b5d992d725185"
         ),
         "tables/agreement_llm.tex": (
-            "4d40a81f6a0e5243b027308aecea1976ee306371fda8e3ce4d61073ab4832317"
+            "9dfc5e77ef4bc771af1434439df37779dc21b3a31ebc3a4eb5be514c74638954"
         ),
-        "tables/answers.tex": ("8e0347d37bfa3432ddcc900bec61b0d262b62cd094bc0db0826aa0cbe856c9df"),
+        "tables/answers.tex": ("5aa14e2685f7da6b7976f3c4fbc2d5bd96bf1a0e05bac57853963c937d631bb0"),
         "tables/breakdown.tex": (
-            "27144beb72afa4ecbed9038ecd01283e2fb4688fa8a341c53dfafab00d2a8d4d"
+            "4bed725018a4360889221951ecb2672827ad2ea395dc7ec8c7fee39ae04dd98e"
         ),
         "tables/control_k0.tex": (
-            "3403dacfc39a643ac9e65458d9534f01c9b5b12c5ebc023effcdfa83f03d655b"
+            "9b52b646bcb343bc48675df95ef972c7274f6d0717710d48349046280b866332"
         ),
         "tables/correlation.tex": (
-            "5b50e4b940040f5269e0ae02f2a6541c6f537c2a70ba785dd2e709a5e48cddd3"
+            "48515fc2cc76b829dbc86e72a80b3dfe90b331f219a28d2db793d3c192e51f93"
         ),
         "tables/differences.tex": (
-            "1930f2541c14ec6ede32a4eb7b6c837e96f3f2ffa0e75369e5ff3ae454cebeee"
+            "d9a74204ba2381c89245bf83758c4844594a5b3a7bbddda2c1baf393481fe0a9"
         ),
         "tables/hybrid_sensitivity.tex": (
-            "d4a2402cd7137da9065d01cc3d6ee48d4d9b5d0557b537b5f6c2aade8bda4c2b"
+            "861b21194346c8cb7490e5d28b9925f4126a549afb29cb3adbbd8800d574edcd"
         ),
         "tables/retrieval.tex": (
-            "b11bcdf52467034b4f36b2f8ced6ba19a88c4a5cc9c7ba0ea63de3441057a978"
+            "a29097b333c0688c2e5584dca8bd4713dd56ea88c228839a0a6644530684269e"
         ),
         "tables/retrieval_sensitivity.tex": (
-            "fb8150128b3a43daa5e3edf70b0d9806ad557e45d7c680ab7dbb43e0a53c8df0"
+            "a939d9cd2abd39ce02066d5b0db34e98f509730672066973106a3169c24fc629"
         ),
-        "tables/tests.tex": ("5bdf2d7fa5cd4bfafb820c1f27fee773399cb996bbe1042905b35a50a3690731"),
+        "tables/tests.tex": ("007633394c4a4277b88e1bdf9113afb63f92f86df4d46c6bc3f692823e81cea6"),
         "tables/tests_descriptive.tex": (
-            "d7e68c87f028acf137d22a3c9d2773c3ced6a113ff7376807223ad898d6dd05a"
+            "a314e803cc8060fd5db35aab8b376b840c4961ac97c4753fa73e38c3225fa6ff"
         ),
     },
 }

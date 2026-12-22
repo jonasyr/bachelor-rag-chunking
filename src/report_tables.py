@@ -8,6 +8,7 @@ and a note is added to `results["notes"]`.
 
 import json
 import math
+import re
 import statistics
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -30,12 +31,14 @@ from config import (
     CONTROL_ANSWER_STRATEGIES,
     CONTROL_CRITERIA,
     CONTROL_STRATEGIES,
+    FIGURE_MODEL_DATE,
     INTRA_RATER_MIN_DAYS,
     JSON_DECIMALS,
     RAGAS_METRICS,
     REPORT_COST_DECIMALS,
     REPORT_DECIMALS,
     REPORT_P_DECIMALS,
+    REPORT_W_DECIMALS,
     RUBRIC_CRITERIA,
     STRATEGY_IDS,
 )
@@ -52,6 +55,8 @@ TABLE_NAMES = [
     "hybrid_sensitivity.tex",
 ]  # fmt: skip
 DASH = "--"
+RAW = "\x00"  # brackets raw LaTeX in a cell or note (see raw)
+SOURCE = "Eigene Darstellung."  # the whole source line: kind of creation only (ZL S. 19)
 MINUS = "\u2212"  # typographic minus, also in the figures (Arial has it)
 CRITERION_LABELS = {
     "correctness": "Korrektheit",
@@ -84,7 +89,7 @@ RAGAS_PAIRS = [
 RAGAS_PAIR_LABELS = {
     "groundedness": "Quellenbezug",
     "no_hallucination": "Halluzinationsfreiheit",
-    "answers_question": "Frage beantwortet",
+    "answers_question": "Beantwortet",
     "precision": "P@5",
     "recall": "R@5",
 }
@@ -93,19 +98,19 @@ CHECK_LABELS = {  # the eight checks of scoring_rules.CHECKS
     "declines": "Ablehnung",
     "core_wrong": "Kernaussage falsch",
     "other_error": "Anderer Fehler",
-    "grounded": "Durch Passagen gestützt",
+    "grounded": "Belegt",
     "hallucination": "Halluzination",
-    "answers_question": "Frage beantwortet",
+    "answers_question": "Beantwortet",
     "direct": "Direkt",
     "wordy": "Wortreich",
 }
 RETRIEVAL_STRATEGIES = [*STRATEGY_IDS, K1]
 VERDICT_LABELS = {
-    "dependent": "abhängig (miss)",
-    "known": "bekannt (hit)",
+    "dependent": "abhängig (nicht gewusst)",
+    "known": "bekannt (gewusst)",
     "not judged": "nicht beurteilt",
 }
-GROUPS = {"type": "Fragetyp", "difficulty": "Konstruktionsklasse", "verdict": "Closed-book-Urteil"}
+GROUPS = {"type": "Fragetyp", "difficulty": "Konstruktionsklasse", "verdict": "Closed-Book-Urteil"}
 # German names of the question types and construction classes, as the thesis text uses them
 LEVEL_LABELS = {
     "type": {
@@ -122,6 +127,9 @@ _LATEX = {
     "\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_",
     "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
 }  # fmt: skip
+
+
+CONTEXT_NOTE = "Kontext@5: Summe der Tokens der fünf abgerufenen Chunks."
 
 
 # ---------------------------------------------------------------- formatting
@@ -142,7 +150,16 @@ def fmt_de(x: float, decimals: int) -> str:
     text = f"{_shown(x, decimals):f}" if math.isfinite(x) else f"{x:.{decimals}f}"
     if float(text) == 0:
         text = text.lstrip("-")
-    return text.replace(".", ",").replace("-", MINUS)
+    sign, text = ("-", text[1:]) if text.startswith("-") else ("", text)
+    whole, _, frac = text.partition(".")
+    if len(whole) >= 4 and whole.isdigit():  # thousands point from 1.000 on, as the thesis text
+        whole = f"{int(whole):,}".replace(",", ".")
+    return (sign + whole + ("," + frac if frac else "")).replace("-", MINUS)
+
+
+def fmt_int(n: int) -> str:
+    """A count in German notation (thousands point from 1.000 on)."""
+    return fmt_de(n, 0)
 
 
 def fmt_opt(x: float | None, decimals: int = REPORT_DECIMALS) -> str:
@@ -157,8 +174,29 @@ def fmt_p(p: float | None) -> str:
     return fmt_de(p, REPORT_P_DECIMALS)
 
 
+def raw(tex: str) -> str:
+    """Raw LaTeX inside a cell or note: `latex_escape` passes it through unchanged."""
+    return f"{RAW}{tex}{RAW}"
+
+
+def cref(label: str) -> str:
+    """A reference to another table or figure of the thesis by its label (`tab:…`)."""
+    return raw(rf"\cref{{{label}}}")
+
+
+def model_name(model: str) -> str:
+    """A model id as the thesis prints it: typewriter, without the date of the snapshot
+    (gpt-4o-mini-2024-07-18 -> gpt-4o-mini); the full snapshot ids are in the software table."""
+    short = re.sub(FIGURE_MODEL_DATE, "", str(model))
+    return raw(rf"\texttt{{{latex_escape(short)}}}")
+
+
 def latex_escape(text: str) -> str:
-    return "".join(_LATEX.get(ch, ch) for ch in str(text))
+    parts = str(text).split(RAW)
+    return "".join(
+        part if i % 2 else "".join(_LATEX.get(ch, ch) for ch in part)
+        for i, part in enumerate(parts)
+    )
 
 
 def latex_table(
@@ -170,15 +208,16 @@ def latex_table(
     note: str = "",
 ) -> str:
     """A table after the IU rules (ZL S. 19): short title above (no final period), source line
-    below (`\\source` of iupaper), alignment from the class. Cells are escaped; a header or row
-    given as a string is raw LaTeX (group headings, `\\cmidrule`)."""
+    below (`\\source` of iupaper) with only the kind of creation, every explanation in a note line
+    after it (`\\anmerkung` of iupaper), alignment from the class. Cells and the note are escaped
+    except for `raw` parts; a header or row given as a string is raw LaTeX (group headings,
+    `\\cmidrule`)."""
 
     def line(cells: list[str] | str) -> str:
         if isinstance(cells, str):
             return cells
         return " & ".join(latex_escape(c) for c in cells) + r" \\"
 
-    source = "Eigene Darstellung." + (f" {latex_escape(note)}" if note else "")
     lines = [
         r"\begin{table}[htbp]",
         rf"\caption{{{latex_escape(title)}}}",
@@ -190,10 +229,21 @@ def latex_table(
         *(line(r) for r in rows),
         r"\bottomrule",
         r"\end{tabular}",
-        rf"\source{{{source}}}",
+        rf"\source{{{SOURCE}}}",
+        *([rf"\anmerkung{{{latex_escape(note)}}}"] if note else []),
         r"\end{table}",
     ]
     return "\n".join(lines) + "\n"
+
+
+def pair_label(pair: str) -> str:
+    """A strategy pair as a difference, one notation in every table: "C1-C2" -> "C1 − C2"."""
+    return f" {MINUS} ".join(pair.split("-"))
+
+
+def fmt_w(w: float | None) -> str:
+    """Kendall's W, to the decimals of the thesis text."""
+    return fmt_opt(w, REPORT_W_DECIMALS)
 
 
 def level_label(dimension: str, level: str) -> str:
@@ -617,7 +667,10 @@ def _breakdown(data, qids, awide, rwide, notes) -> dict:
 
 def _retrieval_table(results: dict, rule: str, name: str, title: str, note: str) -> str:
     block = results["retrieval"][rule]
-    header = ["Strategie", *RETRIEVAL_METRICS.values()]
+    header = ["Strategie"] + [
+        label + (" (Tokens)" if col == "context_tokens" else "")
+        for col, label in RETRIEVAL_METRICS.items()
+    ]
     rows = []
     for s, m in block.items():
         rows.append(
@@ -646,16 +699,16 @@ def _answers_table(results: dict) -> str:
         rows.append([label, *cells])
     if results.get("hybrid") is None:
         note = (
-            "Mittelwerte der Bewertung von 0 bis 2. K0 ohne Retrieval wird ohne Quellenbezug "
-            "bewertet; der Gesamtwert über die vier gemeinsamen Kriterien macht K0 mit C1 bis C3 "
-            "vergleichbar."
+            "Mittelwerte der Bewertung auf der Skala 0 bis 2. K0 ohne Retrieval wird ohne "
+            "Quellenbezug bewertet. Der Gesamtwert über die vier gemeinsamen Kriterien macht K0 "
+            "mit C1 bis C3 vergleichbar."
         )
     else:  # ADR 0051: C1-C3 mixed, K0 only by the LLM; the like-for-like comparison is control_k0
         note = (
-            "Mittelwerte der Bewertung von 0 bis 2. C1 bis C3: hybride Bewertung (manuell "
-            "bewertete Fragen und LLM). K0 ohne Retrieval wird nur vom LLM und "
-            "ohne Quellenbezug bewertet und ist hier nicht mit C1 bis C3 vergleichbar; den "
-            "Vergleich auf gleicher Grundlage zeigt die Tabelle zum Vergleich mit der Kontrolle K0."
+            "Mittelwerte der Bewertung auf der Skala 0 bis 2. C1 bis C3: hybride Bewertung "
+            "(manuell bewertete Fragen und LLM). K0 ohne Retrieval wird nur vom LLM und ohne "
+            "Quellenbezug bewertet und ist hier nicht mit C1 bis C3 vergleichbar. Den Vergleich "
+            f"auf gleicher Grundlage zeigt {cref('tab:control_k0')}."
         )
     return latex_table(
         "answers", "Antwortqualität je Kriterium und Strategie", ["Kriterium", *strategies],
@@ -675,10 +728,10 @@ def _tests_table(results: dict) -> str:
             continue
         rows.append(
             ["Friedman", fmt_de(r["statistic"], REPORT_DECIMALS), fmt_p(r["p"]),
-             fmt_p(r["p_adj"]), "W = " + fmt_de(r["kendalls_w"], REPORT_DECIMALS), DASH]
+             fmt_p(r["p_adj"]), _w(r["kendalls_w"]), DASH]
         )  # fmt: skip
         for pair, w in r.get("pairs", {}).items():
-            name = pair.replace("-", "–")
+            name = pair_label(pair)
             if not w["testable"]:
                 rows.append([name, "nicht testbar", DASH, DASH, DASH, DASH])
                 continue
@@ -690,10 +743,9 @@ def _tests_table(results: dict) -> str:
     note = (
         "Konfirmatorisch (Testplan vor dem Hauptlauf), Signifikanzniveau "
         f"{fmt_de(results['alpha'], 2)}. Friedman-Test je Hauptmetrik mit Holm-Korrektur über "
-        "die Hauptmetriken; paarweise Wilcoxon-Tests nur bei "
-        "signifikantem Gesamttest, Holm-korrigiert über alle Paare. Effekt: Kendalls W bzw. r; "
-        "Median-Differenz jeweils erste minus zweite Strategie. Übrige Maße deskriptiv in einer "
-        "eigenen Tabelle."
+        "die Hauptmetriken. Paarweise Wilcoxon-Tests nur bei signifikantem Gesamttest, "
+        "Holm-korrigiert über alle Paare. Effekt: Kendalls W beziehungsweise r. Median-Differenz "
+        "jeweils erste minus zweite Strategie."
     )
     return latex_table(
         "tests", "Tests und Effektstärken der Strategien C1 bis C3", header, rows, "lrrrrr", note
@@ -712,11 +764,11 @@ def _tests_descriptive_table(results: dict) -> str:
             rows.append(_group(f"{e['label']}{unit}", len(header), not rows))
             rows.append(["Friedman", _w(e["kendalls_w"]), DASH])
             for pair, v in e["pairs"].items():
-                rows.append([pair.replace("-", "–"), _r(v["r"]), fmt_opt(v["median_diff"])])
+                rows.append([pair_label(pair), _r(v["r"]), fmt_opt(v["median_diff"])])
     note = (
         "Deskriptiv, ohne p-Werte: Maße ohne Test (Retrieval nach der Hauptregel, Kriterien der "
-        "Antwort). Effekt: Kendalls W bzw. r; Median-Differenz jeweils erste minus zweite "
-        "Strategie, bei Kontext@5 in Tokens."
+        "Antwort). Effekt: Kendalls W beziehungsweise r. Median-Differenz jeweils erste minus "
+        f"zweite Strategie, bei Kontext@5 in Tokens. {CONTEXT_NOTE}"
     )
     return latex_table(
         "tests_descriptive", "Deskriptive Effektstärken der Strategien C1 bis C3", header, rows,
@@ -736,12 +788,13 @@ def _differences_table(results: dict) -> str:
                 if v["low"] is None
                 else f"[{fmt_de(v['low'], REPORT_DECIMALS)}; {fmt_de(v['high'], REPORT_DECIMALS)}]"
             )
-            rows.append([pair.replace("-", "–"), fmt_opt(v["mean_diff"]), interval])
+            rows.append([pair_label(pair), fmt_opt(v["mean_diff"]), interval])
     boot = results["bootstrap"]
     note = (
-        "Mittlere Differenz jeweils erste minus zweite Strategie, über alle Fragen; Intervall: "
-        f"{fmt_de(boot['level'] * 100, 0)}-%-Perzentil-Bootstrap über die Fragen "
-        f"({boot['reps']} Wiederholungen), für alle Paare unabhängig vom Testergebnis."
+        "Mittlere Differenz jeweils erste minus zweite Strategie über alle Fragen. Intervall: "
+        f"{fmt_de(boot['level'] * 100, 0)}-%-Konfidenzintervall (Perzentil-Bootstrap über die "
+        f"Fragen, {fmt_int(boot['reps'])} Wiederholungen), für alle Paare unabhängig vom "
+        "Testergebnis."
     )
     return latex_table(
         "differences", "Mittlere Differenzen der Hauptmetriken mit Konfidenzintervall", header,
@@ -750,7 +803,7 @@ def _differences_table(results: dict) -> str:
 
 
 def _w(w: float | None) -> str:
-    return DASH if w is None else "W = " + fmt_de(w, REPORT_DECIMALS)
+    return DASH if w is None else "W = " + fmt_w(w)
 
 
 def _r(r: float | None) -> str:
@@ -770,7 +823,7 @@ def _k0_table(results: dict) -> str:
     ]
     rows = [[label, *(cell(control[s]) for s in strategies)] for label, cell in lines]
     note = (
-        "Mittlere Differenz der Bewertung (Strategie minus K0, Kontrolle ohne Retrieval), "
+        f"Mittlere Differenz der Bewertung (Strategie {MINUS} K0, K0: Kontrolle ohne Retrieval), "
         "deskriptiv, ohne p-Werte."
     )
     if results.get("hybrid") is not None:
@@ -785,15 +838,15 @@ def _k0_table(results: dict) -> str:
 def _hybrid_table(results: dict) -> str:
     """Total score per strategy for the mixed set and the two sensitivity analyses (ADR 0051)."""
     hyb = results["hybrid"]
-    header = ["Bewertung", *STRATEGY_IDS, "p (Friedman; gemischt: Holm)", "n"]
+    header = ["Bewertung", *STRATEGY_IDS, "p (Friedman, gemischt nach Holm)", "n"]
     mixed = results["confirmatory"]["total_score"]
     blocks = [
-        ("gemischt", results["answers"]["means"], mixed, results["n_questions"]),
+        ("Gemischt", results["answers"]["means"], mixed, results["n_questions"]),
         *(
             (label, b["means"], b["test"], b["n_questions"])
             for label, b in (
-                ("nur manuell bewertete Fragen", hyb["sensitivity"]["human"]),
-                ("nur LLM", hyb["sensitivity"]["llm"]),
+                ("Nur manuell bewertete Fragen", hyb["sensitivity"]["human"]),
+                ("Nur LLM", hyb["sensitivity"]["llm"]),
             )
         ),
     ]
@@ -803,12 +856,10 @@ def _hybrid_table(results: dict) -> str:
         for label, means, test, n in blocks
     ]  # fmt: skip
     note = (
-        "Mittlerer Gesamtwert der Antwort je Strategie; gemischt: Hauptauswertung "
-        f"({hyb['n_human_questions']} Fragen manuell, "
-        f"{hyb['n_llm_questions']} vom LLM bewertet), nur LLM: alle Fragen mit dessen Werten. "
-        "gemischt: p nach Holm wie in der Tabelle der Tests und Effektstärken; die "
-        "Sensitivitätsanalysen sind beschreibend, "
-        "je eine eigene Familie."
+        "Mittlerer Gesamtwert der Antwort je Strategie. Gemischt: Hauptauswertung "
+        f"({hyb['n_human_questions']} Fragen manuell, {hyb['n_llm_questions']} vom LLM bewertet), "
+        f"p nach Holm wie in {cref('tab:tests')}. Nur LLM: alle Fragen mit dessen Werten. Die "
+        "Sensitivitätsanalysen sind beschreibend, je eine eigene Familie."
     )
     return latex_table(
         "hybrid_sensitivity", "Sensitivitätsanalyse der hybriden Bewertung", header,
@@ -825,11 +876,13 @@ def _correlation_table(results: dict) -> str:
             label = "gesamt" if group == "pooled" else group
             rows.append([label, fmt_opt(c["rho"]), fmt_p(c.get("p")), str(c["n"])])
     note = (
-        "Explorativ. Retrieval je Frage (Hauptregel) gegen den Gesamtwert der Antwort, je "
+        "Vorab geplant für H2, p-Werte explorativ. Retrieval je Frage (Hauptregel) gegen den "
+        "Gesamtwert der Antwort, je "
         "Strategie und über alle Strategien (gesamt: jede Frage dreifach, daher ohne p-Wert)."
     )
     return latex_table(
-        "correlation", "Rangkorrelation zwischen Retrieval- und Antwortqualität", header, rows,
+        "correlation", "Rangkorrelation zwischen Retrieval- und Antwortqualität (explorativ)",
+        header, rows,
         "lrrr", note,
     )  # fmt: skip
 
@@ -843,20 +896,20 @@ def _ragas_table(results: dict) -> str:
     for m in RAGAS_METRICS:
         rows.append(
             [RAGAS_LABELS[m], *(fmt_opt(block["means"][s][m]) for s in STRATEGY_IDS),
-             fmt_opt(block["effects"][m]["kendalls_w"])]
+             fmt_w(block["effects"][m]["kendalls_w"])]
         )  # fmt: skip
     counts = [
         f"{RAGAS_LABELS[m]} {s}: {block['nan_counts'][s][m]}"
         for m in RAGAS_METRICS for s in STRATEGY_IDS if block["nan_counts"][s][m]
     ]  # fmt: skip
     nan = (
-        "NaN der Metrik (je Metrik und Strategie): " + ", ".join(counts) + "."
+        " Fehlende Werte der Metrik (je Metrik und Strategie): " + ", ".join(counts) + "."
         if counts
-        else "Kein NaN der Metrik."
+        else ""
     )
     n = min(e["n"] for e in block["effects"].values())
     note = (
-        "Mittelwerte der RAGAS-Metriken von 0 bis 1 über die Fragen mit Wert. "
+        "Mittelwerte der RAGAS-Metriken auf der Skala 0 bis 1 über die Fragen mit Wert."
         f"{nan} Kendalls W über die Fragen mit Wert in allen Strategien (mindestens {n}), "
         "deskriptiv, ohne p-Werte. RAGAS ist eine zweite Sicht neben der regelbasierten Bewertung."
     )
@@ -869,7 +922,7 @@ def _ragas_effects_table(results: dict) -> str:
     """Per metric and pair r, median difference and n′ (the questions r rests on)."""
     effects = results["ragas"]["effects"]
     pair_names = list(dict.fromkeys(p for e in effects.values() for p in e["pairs"]))
-    header = ["Metrik", *(p.replace("-", "–") for p in pair_names)]
+    header = ["Metrik", *(pair_label(p) for p in pair_names)]
     rows: list[list[str] | str] = []
     for m in RAGAS_METRICS:
         pairs = effects[m]["pairs"]
@@ -883,9 +936,9 @@ def _ragas_effects_table(results: dict) -> str:
             ]
         )  # fmt: skip
     note = (
-        "Deskriptiv, ohne p-Werte. Je Paar Effektstärke r (Median-Differenz erste minus zweite "
-        "Strategie; n′ Fragen mit Differenz ungleich 0, auf denen r beruht, bei vielen gleichen "
-        "Werten klein)."
+        "Deskriptiv, ohne p-Werte. Je Paar die Effektstärke r, in Klammern die Median-Differenz "
+        "erste minus zweite Strategie und n′, die Zahl der Fragen mit Differenz ungleich 0, auf "
+        "denen r beruht (bei vielen gleichen Werten klein)."
     )
     return latex_table(
         "ragas_effects", "Paarweise Effekte der RAGAS-Metriken", header, rows,
@@ -909,9 +962,9 @@ def _ragas_agreement_table(results: dict) -> str:
             rows.append([shown, rho, str(c["n"])])
     note = (
         "Deskriptiv, ohne p-Werte. Spearmans ρ je Antwort zwischen RAGAS-Metrik und Bewertung "
-        "bzw. Retrieval (Hauptregel), je Strategie und über alle Strategien (gesamt: jede Frage "
-        "dreifach). Fragen ohne RAGAS-Wert entfallen im jeweiligen Paar; „nicht bestimmbar“: "
-        "eine Seite ist konstant."
+        "beziehungsweise Retrieval (Hauptregel), je Strategie und über alle Strategien (gesamt: "
+        "jede Frage dreifach). Fragen ohne RAGAS-Wert entfallen im jeweiligen Paar. „nicht "
+        "bestimmbar“: eine Seite ist konstant."
     )
     return latex_table(
         "ragas_agreement", "Übereinstimmung von RAGAS mit Bewertung und Retrieval", header, rows,
@@ -952,11 +1005,10 @@ def _agreement_table(results: dict, key: str, title: str, lead: str) -> str:
     note = (
         f"{lead} {block['n_codes']} Antworten ({block['n_questions']} "
         "Fragen, je C1 bis C3). n: Antworten, bei den Kernpunkten alle Kernpunkt-Markierungen. "
-        "AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: mit ordinalen "
-        "Gewichten für „Durch Passagen gestützt“, „Halluzination“ und die Kriterien. α: "
-        "Krippendorffs Alpha, "
-        f"ordinal. Intervalle: Perzentil-Bootstrap über die Fragen ({block['reps']} "
-        f"Wiederholungen, {level} %-Niveau)."
+        "AC1: Gwets Koeffizient für Ja/Nein-Prüffragen und Kernpunkte, AC2: derselbe mit "
+        f"ordinalen Gewichten für „{CHECK_LABELS['grounded']}“, „{CHECK_LABELS['hallucination']}“ "
+        "und die Kriterien. α: Krippendorffs Alpha, ordinal. Intervalle: Perzentil-Bootstrap "
+        f"über die Fragen ({fmt_int(block['reps'])} Wiederholungen, {level}-%-Niveau)."
         + (
             f" Bei α blieben bis zu {dropped} Stichproben unberücksichtigt, in denen α nicht "
             "bestimmbar war."
@@ -995,7 +1047,7 @@ def _efficiency_table(results: dict) -> str:
     ]
     note = (
         "Ohne zusammengefasste Kennzahl. Indexgröße und Embedding einmalig, Generierung je "
-        "Antwort; K1 nur Retrieval, K0 nur Generierung."
+        f"Antwort. K1 nur Retrieval, K0 nur Generierung. {CONTEXT_NOTE}"
     )
     return latex_table(
         "efficiency", "Aufwand und Kosten je Strategie", ["Kennzahl", *strategies], rows,
@@ -1026,8 +1078,9 @@ def _breakdown_table(results: dict) -> str:
                 ]
             rows.append(row)
     note = (
-        "Antwort: Gesamtwert der Antwort; R@5 nach der Hauptregel. Rein deskriptiv: je Gruppe zu "
-        "wenige Fragen für Tests."
+        "Antwort: Gesamtwert der Antwort. R@5 nach der Hauptregel. Rein deskriptiv, je Gruppe zu "
+        "wenige Fragen für Tests. Closed-Book-Urteil: ob das Antwortmodell die Frage ohne Kontext "
+        "beantwortet (gewusst) oder nicht (nicht gewusst)."
     )
     return latex_table(
         "breakdown", "Antwortqualität und R@5 je Fragegruppe", header, rows,
@@ -1043,14 +1096,15 @@ def write_tables(results: dict, out_dir: Path) -> list[Path]:
             ANALYSIS_RULE,
             "retrieval",
             "Retrieval-Qualität je Strategie (Hauptregel der Relevanz)",
-            "Mittelwerte über alle Fragen; K1 ist die Kontrolle mit gleich langen Fenstern.",
+            f"Mittelwerte über alle Fragen. K1 ist die Kontrolle mit gleich langen Fenstern. "
+            f"{CONTEXT_NOTE}",
         ),
         "retrieval_sensitivity.tex": lambda: _retrieval_table(
             results,
             "sensitivity",
             "retrieval_sensitivity",
             "Retrieval-Qualität je Strategie (Sensitivitätsregel der Relevanz)",
-            "Mittelwerte über alle Fragen.",
+            f"Mittelwerte über alle Fragen. {CONTEXT_NOTE}",
         ),
         "answers.tex": lambda: _answers_table(results),
         "tests.tex": lambda: _tests_table(results),
@@ -1080,8 +1134,8 @@ def write_tables(results: dict, out_dir: Path) -> list[Path]:
             "agreement_llm",
             "Übereinstimmung zwischen manueller Bewertung und LLM-Bewerter",
             "Manuelle Bewertung und Bewertung der Prüffragen durch das Modell "
-            f"{(results['agreement_llm'] or {}).get('model')} (LLM-Bewerter, ohne Kenntnis der "
-            "manuellen Bewertung) derselben",
+            f"{model_name((results['agreement_llm'] or {}).get('model'))} (LLM-Bewerter, ohne "
+            "Kenntnis der manuellen Bewertung) derselben",
         ),
         "differences.tex": lambda: _differences_table(results),
         "hybrid_sensitivity.tex": lambda: _hybrid_table(results),

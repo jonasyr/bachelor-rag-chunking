@@ -250,7 +250,7 @@ def test_group_levels_get_the_thesis_names():
     assert level_label("type", "limitation") == "Einschränkung"
     assert level_label("difficulty", "multi-section") == "mehrere Abschnitte"
     assert level_label("difficulty", "single") == "ein Abschnitt"
-    assert level_label("verdict", "known") == "bekannt (hit)"
+    assert level_label("verdict", "known") == "bekannt (gewusst)"
     assert level_label("type", "multi_part") == "multi_part"  # unknown levels pass through
 
 
@@ -389,7 +389,7 @@ def test_ragas_tables_follow_the_iu_rules(tmp_path):
         align = text.split(r"\begin{tabular}{")[1].split("}")[0]
         assert len(align) <= 5, (name, align)
     note = (tmp_path / "ragas.tex").read_text(encoding="utf-8").split(r"\end{tabular}")[1]
-    assert "NaN" in note and "Faithfulness C2: 1" in note
+    assert "Fehlende Werte" in note and "Faithfulness C2: 1" in note and "NaN" not in note
     pooled = [
         line
         for line in (tmp_path / "ragas_agreement.tex").read_text(encoding="utf-8").splitlines()
@@ -401,7 +401,7 @@ def test_ragas_tables_follow_the_iu_rules(tmp_path):
     assert "n′" not in means and "Kendalls W" in means  # pairwise block moved out
     effects = (tmp_path / "ragas_effects.tex").read_text(encoding="utf-8")
     # r rests on the differences not equal to 0; with heavy ties n' can be tiny, so it is shown
-    assert "n′ = " in effects and "C1–C2" in effects
+    assert "n′ = " in effects and "C1 − C2" in effects
 
 
 def test_ragas_tables_skipped_without_ragas(tmp_path):
@@ -498,9 +498,7 @@ def test_agreement_table_iu_rules(tmp_path, monkeypatch):
         assert word in text
     assert "100 Wiederholungen" in text
     note = text.split(r"\end{tabular}")[1]
-    assert (
-        "„Durch Passagen gestützt“" in note and "Quellenbezug" not in note
-    )  # check, not criterion
+    assert "„Belegt“" in note and "Quellenbezug" not in note  # check, not criterion
     align = text.split(r"\begin{tabular}{")[1].split("}")[0]
     assert len(align) <= 5
 
@@ -548,7 +546,8 @@ def test_differences_table(tmp_path):
 
 def test_agreement_table_unchanged_for_r2(tmp_path, monkeypatch):
     """The R2 table is byte-identical to what the code wrote before the repeat rating existed
-    (header "[Intervall]" since the review: KI means AI in the thesis)."""
+    (header "[Intervall]" since the review: KI means AI in the thesis; the explanations in the
+    note line after the source line since 22.12.2026)."""
     import hashlib
 
     import agreement
@@ -556,7 +555,7 @@ def test_agreement_table_unchanged_for_r2(tmp_path, monkeypatch):
     monkeypatch.setattr(agreement, "AGREEMENT_BOOTSTRAP_REPS", 100)
     write_tables(build_results(agreement_data(), 0.05), tmp_path)
     digest = hashlib.sha256((tmp_path / "agreement.tex").read_bytes()).hexdigest()
-    assert digest == "2630caf41941c42d053a1a0ec7513104f019060983a993c22cac92ab93d0d2a7"
+    assert digest == "9a35a06007aadafde26fe92f74de9270c7fd1db1d746d70d8ad2e2cff0c90529"
     assert not (tmp_path / "agreement_intra.tex").exists()
 
 
@@ -737,7 +736,7 @@ def test_write_hybrid_sensitivity_table(tmp_path):
     text = (tmp_path / "h" / "hybrid_sensitivity.tex").read_text(encoding="utf-8")
     assert r"\label{tab:hybrid_sensitivity}" in text
     assert r"\caption{Sensitivitätsanalyse der hybriden Bewertung}" in text
-    for label in ("gemischt", "nur manuell bewertete Fragen", "nur LLM"):
+    for label in ("Gemischt", "Nur manuell bewertete Fragen", "Nur LLM"):
         assert label in text
     assert "beschreibend" in text and r"\hline" not in text
     assert fmt_de(results["hybrid"]["sensitivity"]["llm"]["means"]["C2"]["total_score"], 2) in text
@@ -777,12 +776,12 @@ def test_hybrid_table_shows_holm_adjusted_p(tmp_path):
         b["test"].update(p=p, p_adj=p_adj, testable=True)
     write_tables(results, tmp_path)
     text = (tmp_path / "hybrid_sensitivity.tex").read_text(encoding="utf-8")
-    assert "p (Friedman; gemischt: Holm)" in text
+    assert "p (Friedman, gemischt nach Holm)" in text
     rows = {line.split(" & ")[0]: line.split(" & ") for line in text.splitlines() if " & " in line}
-    assert rows["gemischt"][4] == fmt_de(0.06, 3)
-    assert rows["nur manuell bewertete Fragen"][4] == fmt_de(0.21, 3)
-    assert rows["nur LLM"][4] == fmt_de(0.41, 3)
-    assert "gemischt: p nach Holm wie in der Tabelle der Tests und Effektstärken" in text
+    assert rows["Gemischt"][4] == fmt_de(0.06, 3)
+    assert rows["Nur manuell bewertete Fragen"][4] == fmt_de(0.21, 3)
+    assert rows["Nur LLM"][4] == fmt_de(0.41, 3)
+    assert r"p nach Holm wie in \cref{tab:tests}" in text
 
 
 def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
@@ -791,7 +790,7 @@ def test_hybrid_answers_table_does_not_call_k0_comparable(tmp_path):
     write_tables(build_results(hybrid_data(), 0.05), tmp_path)
     text = (tmp_path / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" not in text
-    assert "nur vom LLM" in text and "Kontrolle K0" in text
+    assert "nur vom LLM" in text and r"\cref{tab:control_k0}" in text
     write_tables(build_results(make_data(), 0.05), tmp_path / "plain")
     plain = (tmp_path / "plain" / "answers.tex").read_text(encoding="utf-8")
     assert "macht K0 mit C1 bis C3 vergleichbar" in plain
@@ -807,7 +806,8 @@ def test_fmt_de_rounds_halves_away_from_zero_after_json_precision():
     assert fmt_de(-0.025, 2) == "−0,03"
     assert fmt_de(0.0049, 2) == "0,00"
     assert fmt_de(-0.004, 2) == "0,00"
-    assert fmt_de(1234.5, 0) == "1235"
+    assert fmt_de(1234.5, 0) == "1.235"  # thousands point from 1.000 on, as the thesis text
+    assert fmt_de(-2361.84, 1) == "−2.361,8" and fmt_de(999.4, 0) == "999"
 
 
 def test_fmt_p_uses_the_same_rounding_as_fmt_de():
@@ -816,3 +816,23 @@ def test_fmt_p_uses_the_same_rounding_as_fmt_de():
     assert fmt_p(0.0004999999) == fmt_de(0.0004999999, 3) == "0,001"
     assert fmt_p(0.00049) == "<0,001"
     assert fmt_p(0.0315) == "0,032"
+
+
+def test_source_line_holds_only_the_kind_of_creation(tmp_path):
+    """IU rule (ZL S. 19): the source line names only the kind of creation; every explanation
+    goes into the note line directly after it, without prose semicolons or internal codes."""
+    for p in write_tables(build_results(hybrid_data(), 0.05), tmp_path):
+        tail = p.read_text(encoding="utf-8").split(r"\end{tabular}")[1].splitlines()
+        assert tail[1] == r"\source{Eigene Darstellung.}", p.name
+        assert tail[2].startswith(r"\anmerkung{") and tail[3] == r"\end{table}", p.name
+        note = tail[2]
+        for leftover in ("NaN", "(miss)", "(hit)", "Richter", "bzw."):
+            assert leftover not in note, (p.name, leftover)
+        assert ";" not in re.sub(r"\[[^]]*\]", "", note), p.name  # only in "[a; b]"
+
+
+def test_raw_parts_pass_the_escaping():
+    from report_tables import cref, latex_escape, model_name
+
+    assert latex_escape(f"50 % wie in {cref('tab:a_b')}") == r"50 \% wie in \cref{tab:a_b}"
+    assert latex_escape(model_name("gpt-4o-mini-2024-07-18")) == r"\texttt{gpt-4o-mini}"

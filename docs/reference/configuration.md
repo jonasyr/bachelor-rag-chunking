@@ -241,6 +241,7 @@ beschrieben.
 | `ANALYSIS_SEED` | `20261026` | Seed dieses Bootstraps; vor dem Hauptlauf fest, nie getunt | [ADR 0044](../adr/0044-statistische-auswertung.md#nachtrag-26102026-konfidenzintervalle-der-differenzen) |
 | `REPORT_DECIMALS` | `2` | Nachkommastellen von Werten, Kennzahlen, Teststatistiken und Effektstärken in den Tabellen | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `REPORT_P_DECIMALS` | `3` | Nachkommastellen der p-Werte; kleinere erscheinen als `<0,001` | [ADR 0044](../adr/0044-statistische-auswertung.md) |
+| `REPORT_W_DECIMALS` | `3` | Nachkommastellen von Kendalls W in den Tabellen (wie im Text der Arbeit) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `REPORT_COST_DECIMALS` | `5` | Nachkommastellen der Kosten (USD) in der Effizienztabelle | [ADR 0044](../adr/0044-statistische-auswertung.md) |
 | `REPORT_CLASSES_LABEL_WIDTH_CM` | `2.3` | Breite der umbrechenden Gruppenspalte in `explore_classes.tex` (Gruppennamen deutsch, die Tabelle bleibt im Satzspiegel) | [ADR 0052](../adr/0052-explorative-auswertung-und-stresstest.md) |
 | `BYTES_PER_MB` | `1000000` | Indexgröße in MB (dezimal) | [ADR 0044](../adr/0044-statistische-auswertung.md) |
@@ -365,7 +366,7 @@ Alles hier ist explorativ und lässt die Werte oben unberührt (`TOP_K`, `LLM_MO
 | `EXPLORE_CLASS_SEED` | `20261130` | Seed dieser Permutationen, nie angepasst | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `EXPLORE_CLASS_RECALL_KS` | `(1, 3, 5)` | k des Recalls je Gruppe (Präfixe der Rangliste) | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `EXPLORE_CLASS_TOKEN_KS` | `(1, 5)` | k der Tokensumme der ersten Chunks je Gruppe | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
-| `EXPLORE_CLASS_JUDGE_DECIMALS` | `3` | Nachkommastellen des Richtereffekts in der Quellenzeile von `explore_classes.tex` | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
+| `EXPLORE_CLASS_JUDGE_DECIMALS` | `3` | Nachkommastellen des Bewertereffekts in der Anmerkung von `explore_classes.tex` | [ADR 0052, Nachtrag 30.11.2026](../adr/0052-explorative-auswertung-und-stresstest.md#nachtrag-30112026-h3-nach-fragetyp-und-konstruktionsklasse) |
 | `ROBUST_DIR` | `data/explore/robust` | Ordner der Robustheitsläufe; nur sie zählen für ihr Budget | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `ROBUST_BUDGET_USD` | `9.0` | Ausgabengrenze der Robustheitsläufe (Aufschlag `STRESS_COST_MARGIN`) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |
 | `ROBUST_PREFLIGHT_FILE`, `ROBUST_LEDGER_FILE_NAME` | `data/explore/robust/preflight.json`, `"spending.jsonl"` | Vorabprüfung; Ausgaben-Protokoll (nur angehängt) | [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md) |

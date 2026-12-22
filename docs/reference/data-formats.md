@@ -629,8 +629,10 @@ entfallene Tabelle löscht `analyse.py` aus einem früheren Lauf, eine entfallen
 die ersetzten Abbildungen `recall.pdf` und `mrr.pdf` (`report_figures.SUPERSEDED_FIGURES`) entfernt jeder Lauf.
 
 **Tabellen** (`output/tables/<Name>.tex`): je eine `table`-Umgebung nach den IU-Regeln mit kurzem Titel ohne
-Schlusspunkt, Label `tab:<Name>`, darunter `\source{Eigene Darstellung. …}` mit den Anmerkungen; Ausrichtung aus der
-Klasse; negative Werte mit typografischem Minus.
+Schlusspunkt, Label `tab:<Name>`, darunter nur `\source{Eigene Darstellung.}` (ZL S. 19: Erstellungsart, Kurzbeleg,
+Lizenz) und direkt danach `\anmerkung{…}` (Klasse iupaper) mit Legenden, Verfahren und Abkürzungen, ohne Semikolons;
+Verweise auf andere Tabellen als `\cref{tab:…}`, Modellnamen in `\texttt` ohne Datum des Snapshots; Ausrichtung aus der
+Klasse; negative Werte mit typografischem Minus, Tausenderpunkt ab 1.000, Differenzen als „C3 − C1“.
 
 | Name | Inhalt | entfällt wenn |
 |---|---|---|
@@ -719,7 +721,7 @@ dazu für die [Robustheitsläufe](#robustheitsläufe-dataexplorerobust) `runs-pr
 `runs-generate`, `runs-rate`, `runs-embed`, `runs-analyse`, [ADR 0053](../adr/0053-explorative-robustheitslaeufe.md)); Verfahren:
 [Evaluation](evaluation.md#explorative-auswertung). `src/explore.py` schreibt nur nach `config.EXPLORE_OUTPUT_DIR` =
 `output/explore/` und nie in die Ordner von `analyse.py`; die Ausgaben von `analyse.py` bleiben bytegleich. Tabellen
-und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}`), und
+und Abbildungen folgen den Regeln von [Auswertung](#auswertung-output) (Endgröße, IU-Tabellen, `\source{…}` und `\anmerkung{…}`), und
 jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es klein oben rechts).
 
 **Tabellen** (`output/explore/tables/<Name>.tex`):
@@ -736,7 +738,7 @@ jeder Titel oder jede Anmerkung enthält „explorativ“ (Abbildungen tragen es
 | `explore_stress_answers` | je Generator und k: Gesamtwert je Strategie, Kendalls W, p und p (Holm über die Zellen), Paardifferenzen mit 95-%-Intervall (zweite Zeile), n; nur Werte des Sprachmodells | `analyse` |
 | `explore_stress_ragas` | Faithfulness und Response Relevancy je Generator und k (Mittel je Strategie, W); darunter Context Precision und Context Recall einmal je k | `analyse` |
 | `explore_stress_k0` | je Generator und k: Strategie minus K0 über die vier gemeinsamen Kriterien mit 95-%-Intervall, n; Mittel von K0 in der Gruppenzeile | `analyse` |
-| `explore_classes` | je Fragetyp und Konstruktionsklasse (n): C3 − C1 und C3 − C2 in der Hauptzelle und im gemischten Satz mit 90-%-Intervall, vorn/hinten über die sechs Zellen; Quellenzeile mit den vier globalen Tests und dem Richtereffekt | `classes` |
+| `explore_classes` | je Fragetyp und Konstruktionsklasse (n): C3 − C1 und C3 − C2 in der Hauptzelle und im gemischten Satz mit 90-%-Intervall, vorn/hinten über die sechs Zellen; Anmerkung mit den vier globalen Tests und dem Bewertereffekt | `classes` |
 | `explore_classes_retrieval` | Langformat je Gruppe und Strategie: R@1, R@3, R@5, Tokens bei k = 1 und k = 5 | `classes` |
 | `explore_classes_criteria` | Langformat je Gruppe und Strategie: die fünf Kriterien und der Gesamtwert, Mittel über die Zellen | `classes` |
 | `explore_h2_within` | je Bedingung (gemischter Satz k = 5, sechs Zellen): Vorzeichentafel ΔRecall × ΔGesamtwert über alle Paare, Anteile folgt/gleich/gegenläufig bei ΔRecall ≠ 0, ρ | `robustness` |

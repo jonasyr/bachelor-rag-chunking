@@ -480,6 +480,7 @@ ANALYSIS_CI_LEVEL = 0.95  # percentile interval of the mean differences
 ANALYSIS_SEED = 20261026  # seed of that bootstrap; fixed before the main run, never tuned
 REPORT_DECIMALS = 2  # decimals of scores, metrics, test statistics and effect sizes in the tables
 REPORT_P_DECIMALS = 3  # decimals of p-values; smaller ones are shown as "<0,001"
+REPORT_W_DECIMALS = 3  # decimals of Kendall's W in the tables (the thesis text gives it to three)
 REPORT_COST_DECIMALS = 5  # decimals of costs in USD in the efficiency table
 # width of the wrapping group column of explore_classes.tex: "mehrere Abschnitte" breaks, the
 # longest one-word group name ("Einschränkung") stays on one line, and the table fits the page

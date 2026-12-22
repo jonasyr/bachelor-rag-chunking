@@ -24,7 +24,7 @@ from explore_report import (
     pair_key,
 )
 from explore_robust import NOT_EVENT, SIGNS
-from report_tables import CHECK_LABELS, DASH, MINUS, fmt_de, fmt_p, latex_table
+from report_tables import CHECK_LABELS, DASH, MINUS, fmt_de, fmt_p, latex_table, model_name
 from scoring_rules import CHECKS
 
 ROBUST_TABLE_NAMES = [
@@ -37,6 +37,8 @@ POINTS_LABEL = "Kernpunkte (gepoolt)"
 RATER_SHORT = {"manuell": "manuell", "LLM": "LLM"}
 AGREEMENT_SHORT = "PÜ"
 MIXED_LABEL = "Hauptlauf, gemischter Satz"
+# German names of the answer options of the three-level checks (Tab. "Prüffragen" of the thesis)
+OPTION_LABELS = {"all": "alle", "some": "einige", "none": "keine"}
 
 
 def _level(block: dict) -> str:
@@ -44,7 +46,7 @@ def _level(block: dict) -> str:
 
 
 def _pair(a: str, b: str) -> str:
-    return f"{a}{MINUS}{b}"
+    return f"{a} {MINUS} {b}"
 
 
 # ---------------------------------------------------------------- explore_h2_within.tex
@@ -71,7 +73,7 @@ def _h2_table(block: dict) -> str:
     rows: list = [report_tables._group(MIXED_LABEL, H2_COLUMNS, True)]
     rows.append(_h2_row(f"k = {h2['mixed']['k']}", h2["mixed"]))
     for generator, model in block["generators"].items():
-        rows.append(report_tables._group(model, H2_COLUMNS, False))
+        rows.append(report_tables._group(model_name(model), H2_COLUMNS, False))
         for name, cell in h2["cells"].items():
             if name.split("-k")[0] == generator:
                 rows.append(_h2_row(f"k = {name.split('-k')[1]}", cell))
@@ -83,13 +85,13 @@ def _h2_table(block: dict) -> str:
         "l" + "r" * (H2_COLUMNS - 1),
         f"{EXPLORATIVE}. Je Frage und Strategiepaar ({len(PAIRS)} Paare je Frage, erste minus "
         "zweite Strategie) die Differenz im Recall bei dem k der Zeile (Präfix der Rangliste des "
-        "Hauptlaufs) und im Gesamtwert; n: Zahl dieser Paare. Spalten "
+        "Hauptlaufs) und im Gesamtwert. n: Zahl dieser Paare. Spalten "
         f"{MINUS}/0/+ unter ΔRecall: Vorzeichen der Differenz des Gesamtwerts (volle "
         "Vorzeichentafel). Anteile unter den Paaren mit unterschiedlichem Recall (Nenner: alle "
         "diese Paare): Antwort folgt dem Retrieval (gleiche Richtung), bleibt gleich oder geht "
         "gegenläufig. ρ: Spearmans Korrelation der beiden Differenzen, rein beschreibend, ohne p "
         "(die drei Paare einer Frage sind abhängig), nicht definiert bei konstanter Differenz. "
-        "Ohne Paar mit unterschiedlichem Recall keine Anteile. Hauptlauf: gemischter Satz; "
+        "Ohne Paar mit unterschiedlichem Recall keine Anteile. Hauptlauf: gemischter Satz. "
         "Stresstest: nur Werte des LLM je Generator.",
     )
 
@@ -133,13 +135,14 @@ def _judge_checks_table(block: dict) -> str:
         rows,
         "ll" + "r" * (JUDGE_CHECK_COLUMNS - 2),
         f"{EXPLORATIVE}. Auf den {answers} Antworten, die manuell und vom LLM "
-        "bewertet wurden: Vierfeldertafel je Prüffrage auf ihrem Ereignis. Ja/Nein-Prüffragen: "
-        "ja; die dreistufigen Prüffragen dichotomisiert auf das kritische Ereignis, "
-        f"{CHECK_LABELS['grounded']} nicht „{NOT_EVENT['grounded']}“ (nicht voll belegt), "
-        f"{CHECK_LABELS['hallucination']} nicht „{NOT_EVENT['hallucination']}“ (vorhanden); "
-        "Kernpunkte über alle Punkte gepoolt, Ereignis „fehlt“ (n: Zahl der Punkte). "
+        "bewertet wurden: Vierfeldertafel je Prüffrage auf ihrem Ereignis. Ereignis der "
+        "Ja/Nein-Prüffragen: ja. Die dreistufigen Prüffragen sind auf das kritische Ereignis "
+        f"verdichtet: {CHECK_LABELS['grounded']} nicht „{OPTION_LABELS[NOT_EVENT['grounded']]}“ "
+        f"(nicht voll belegt), {CHECK_LABELS['hallucination']} nicht "
+        f"„{OPTION_LABELS[NOT_EVENT['hallucination']]}“ (vorhanden). Kernpunkte über alle Punkte "
+        "gepoolt, Ereignis „fehlt“ (n: Zahl der Punkte). "
         f"{AGREEMENT_SHORT}: Positivübereinstimmung, 2 · beide "
-        "/ (Ereignisse laut manueller Bewertung + Ereignisse laut LLM); ohne Ereignis bei beiden "
+        "/ (Ereignisse laut manueller Bewertung + Ereignisse laut LLM), ohne Ereignis bei beiden "
         f"nicht definiert ({DASH}).",
     )  # fmt: skip
 
@@ -171,7 +174,7 @@ def _judge_strategy_table(block: dict) -> str:
         f"{EXPLORATIVE}. Auf den Fragen, die manuell und vom LLM bewertet wurden (n). Je "
         f"Strategie: mittlerer Gesamtwert (Skala 0 bis {RUBRIC_MAX_SCORE}) laut LLM "
         "minus laut manueller Bewertung. Je Paar: Differenz erste minus zweite Strategie laut LLM "
-        "minus dieselbe Differenz laut manueller Bewertung; ein positiver Wert heißt, das LLM "
+        "minus dieselbe Differenz laut manueller Bewertung. Ein positiver Wert heißt, das LLM "
         "bewertet die erste Strategie günstiger als die manuelle Bewertung. "
         f"{level}-%-Bootstrap-Intervall über die Fragen "
         f"({_int_de(ANALYSIS_BOOTSTRAP_REPS)} Wiederholungen).",
@@ -216,11 +219,11 @@ def _finer_table(block: dict) -> str:
         rows,
         "l" + "r" * (FINER_COLUMNS - 1),
         f"{EXPLORATIVE}. Kernpunkte: mittlerer Anteil abgedeckter Kernpunkte je Antwort, eine "
-        "Ablehnung zählt 0; Ablehnungen: Anteil der Antworten mit Ablehnung; n: Zahl der "
+        "Ablehnung zählt 0. Ablehnungen: Anteil der Antworten mit Ablehnung. n: Zahl der "
         "Antworten. Je Paar der exakte zweiseitige Vorzeichentest (Binomialtest) des "
-        "Gesamtwerts über die Fragen mit ungleichem Wert (n), Gleichstände bleiben draußen; p "
-        "unkorrigiert. Gemischter Satz: Prüfzeilen hinter den Werten der Hauptauswertung; Nur LLM: "
-        "Werte des LLM für alle Antworten.",
+        "Gesamtwerts über die Fragen mit ungleichem Wert (n), Gleichstände bleiben draußen, p "
+        "unkorrigiert. Gemischter Satz: Prüfzeilen hinter den Werten der Hauptauswertung. Nur "
+        "LLM: Werte des LLM für alle Antworten.",
     )  # fmt: skip
 
 

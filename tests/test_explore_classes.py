@@ -503,8 +503,9 @@ def test_classes_tables_written(class_block, tmp_path):
         title = _caption(text)
         assert len(title) <= MAX_TITLE and title.endswith("(explorativ)"), p.name
         assert not set(title) & set("ÄÖÜ"), p.name
-        source = re.search(r"\\source\{(.*)\}", text).group(1)
-        assert EXPLORATIVE in source and "nach Sicht der Daten" in source, p.name
+        assert r"\source{Eigene Darstellung.}" in text, p.name
+        note = re.search(r"\\anmerkung\{(.*)\}", text).group(1)
+        assert EXPLORATIVE in note and "nach Sicht der Daten" in note, p.name
 
 
 def test_classes_table_has_both_groupings_and_the_global_tests(class_block, tmp_path):
@@ -744,7 +745,7 @@ def test_block_carries_the_judge_effect(class_block):
 def _classes_source(block: dict, folder: Path) -> str:
     write_classes_tables(block, folder)
     text = (folder / "explore_classes.tex").read_text(encoding="utf-8")
-    return re.search(r"\\source\{(.*)\}", text).group(1)
+    return re.search(r"\\anmerkung\{(.*)\}", text).group(1)
 
 
 def test_classes_source_line_shows_the_computed_judge_effect(class_block, tmp_path):
