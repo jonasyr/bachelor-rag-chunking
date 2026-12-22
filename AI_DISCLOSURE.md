@@ -1,50 +1,50 @@
-# Nutzung KI-gestützter Werkzeuge
+# Use of AI-assisted tools
 
-Diese Datei legt offen, welche KI-gestützten Werkzeuge beim Code und bei der Bachelorarbeit halfen. Sie gibt Anhang F
-der Arbeit („Nutzung KI-gestützter Werkzeuge“) wieder und ergänzt die Fundstellen im Repo. Die Sprachmodelle, die im
-Experiment Antworten erzeugen und bewerten, sind Teil der Methode und kein Hilfsmittel; sie stehen in
-[`src/config.py`](src/config.py) und in der [Konfiguration](docs/reference/configuration.md).
+This file discloses which AI-assisted tools helped with the code and with the bachelor thesis. It is the English
+counterpart of appendix F of the thesis ("Nutzung KI-gestützter Werkzeuge") and adds where each item can be found in
+this repository. The language models that generate and score answers in the experiment are part of the method, not
+a tool; they are listed in [`src/config.py`](src/config.py) and in the [configuration](docs/reference/configuration.md).
 
-## Grundsatz
+## Principle
 
-KI-gestützte Werkzeuge dienten als Hilfsmittel und nicht als Informationsquelle. Jede Aussage über Fachliteratur in
-der Arbeit ist am Original belegt. Die Pläne und Entwürfe zum Code liegen versioniert in
-[`docs/superpowers/`](docs/superpowers/README.md); Vorschläge der Werkzeuge zur Methodik sind in den
-[Entscheidungsprotokollen (ADR)](docs/adr/README.md) mit ihrer Herkunft vermerkt.
+AI-assisted tools served as aids, not as a source of information. Every statement about the literature in the thesis
+was checked against the original. The plans and designs for the code are versioned in
+[`docs/superpowers/`](docs/superpowers/README.md). Proposals from the tools on the methodology are recorded with their
+origin in the [decision records (ADR)](docs/adr/README.md).
 
-## Werkzeuge
+## Tools
 
-### ChatGPT (OpenAI) mit dem Modell GPT-5.5 Thinking, Denkaufwand hoch
+### ChatGPT (OpenAI) with the model GPT-5.5 Thinking, high reasoning effort
 
-| Bereich | Unterstützung durch das Werkzeug | Eigene Leistung und Prüfung |
+| Area | Support by the tool | Own work and review |
 |---|---|---|
-| Ideenfindung | Erste Ideen im Juni 2026 zu Thema, Forschungsfrage und Methodik (Herkunft „Chat“ in ADR 0001 bis 0018) | Thema, Forschungsfrage und Methodik aus den Vorschlägen selbst festgelegt |
+| Ideas | First ideas in June 2026 on topic, research question and method (origin "Chat" in ADR 0001 to 0018) | Topic, research question and method chosen from the proposals by the author |
 
-### Claude Code 2.1 (Anthropic) mit dem Modell Claude Opus 5.5
+### Claude Code 2.1 (Anthropic) with the model Claude Opus 5.5
 
-| Bereich | Unterstützung durch das Werkzeug | Eigene Leistung und Prüfung |
+| Area | Support by the tool | Own work and review |
 |---|---|---|
-| Code | Code des Experiments und der Auswertung nach schriftlichen Spezifikationen und Plänen, Abbildungen und Tabellen aus dem Code | Spezifikationen und Pläne freigegeben, ab dem 13.10.2026 jede Änderung per Pull Request erst nach bestandenen Tests und eigener Freigabe übernommen |
-| Fragenkatalog | Durchsicht in 9 Runden mit 103 Vorschlägen ([`catalogue_review.csv`](data/evaluation/catalogue_review.csv), [ADR 0031](docs/adr/0031-stichprobenplan-und-ki-durchsicht.md)), Entwurf der Pilotfragen samt Referenzen und Kernpunkten, Diagnose des Korpus, Vorbereitungsblätter je Schreibblock ([`catalogue_prep_block1.md`](data/evaluation/catalogue_prep_block1.md) bis [`catalogue_prep_block6.md`](data/evaluation/catalogue_prep_block6.md)), Liste inhaltlicher Überschneidungen ([`catalogue_overlap.csv`](data/evaluation/catalogue_overlap.csv), [ADR 0049](docs/adr/0049-schreibhilfen-im-editor.md)) | Fragen, Referenzantworten und Relevanzurteile selbst verfasst, 80 Vorschläge angenommen und 23 mit Begründung abgelehnt, Treffer der Überschneidungsliste nur per eigenem Klick übernommen, Kernpunkte geprüft und eingefroren, Closed-Book-Urteil selbst gefällt ([ADR 0040](docs/adr/0040-closed-book-pruefung.md)), Pilotfragen nicht ausgewertet |
-| Methodik | Vorschläge zu Übereinstimmungsmaß, Schichtung der Zusatzziehung, Vergleichsbasis von K0, zweiter Sensitivitätsanalyse und vielen Einzelheiten der explorativen Analysen, Spickzettel der Bewertung ([`scoring_cheatsheet.md`](data/evaluation/scoring_cheatsheet.md)) | jeden Vorschlag selbst entschieden und mit Status im ADR vermerkt (z. B. [ADR 0051](docs/adr/0051-hybride-bewertung.md)), die Antworten zu 24 Fragen selbst und verblindet bewertet |
-| Text | Vorschläge zur Gliederung, Unterstützung bei der Literaturrecherche ([Protokoll der Literatursuche](docs/reference/literature-search.md)), Formulierungsentwürfe nach eigenen Vorgaben, Prüfung von Zitatstellen und Schreibregeln, Rückmeldungen zu Methodik und Text | Gliederung, Seitenbudget und Kernaussagen je Kapitel selbst festgelegt, Quellen selbst ausgewählt und Volltexte beschafft, Entwürfe nur als Ausgangspunkt genutzt und den gesamten Text selbst überarbeitet und in eigene Worte gefasst, jede Zitatstelle am Original nachgelesen, jede Rückmeldung selbst bewertet, volle Verantwortung für Inhalt und Fehler |
-| Erweiterungen | Superpowers 7.0 für den Ablauf von Spezifikation über Plan zu getestetem Code (lokale Arbeitsdateien in `.superpowers/`, nicht versioniert), Academic Research Skills 3.24 zum Planen und Prüfen des Textes und für ein simuliertes Gutachten zur Methodik vom 30.11.2026, Serena 2.1 und codebase-memory-mcp 0.12 zur Navigation im Code, Context7 für aktuelle Dokumentation der Bibliotheken | Hilfsmittel innerhalb der übrigen Bereiche, Hinweise selbst angenommen oder verworfen |
+| Code | Code of the experiment and the analysis, written from specifications and plans; figures and tables generated by the code | Specifications and plans approved by the author; from 13.10.2026 every change merged through a pull request only after passing tests and the author's approval |
+| Question catalogue | Review in 9 rounds with 103 proposals ([`catalogue_review.csv`](data/evaluation/catalogue_review.csv), [ADR 0031](docs/adr/0031-stichprobenplan-und-ki-durchsicht.md)), drafts of the pilot questions with references and key points, a diagnosis of the corpus, preparation sheets for each writing block ([`catalogue_prep_block1.md`](data/evaluation/catalogue_prep_block1.md) to [`catalogue_prep_block6.md`](data/evaluation/catalogue_prep_block6.md)), a list of content overlaps ([`catalogue_overlap.csv`](data/evaluation/catalogue_overlap.csv), [ADR 0049](docs/adr/0049-schreibhilfen-im-editor.md)) | Questions, reference answers and relevance judgements written by the author; 80 proposals accepted and 23 rejected with a reason; hits of the overlap list adopted only one by one by hand; key points checked and frozen; closed-book judgement made by the author ([ADR 0040](docs/adr/0040-closed-book-pruefung.md)); pilot questions not analysed |
+| Method | Proposals on the agreement measure, the stratification of the additional sample, the baseline of K0, the second sensitivity analysis and many details of the exploratory analyses; scoring cheat sheet ([`scoring_cheatsheet.md`](data/evaluation/scoring_cheatsheet.md)) | Every proposal decided by the author and recorded with its status in the ADR (e.g. [ADR 0051](docs/adr/0051-hybride-bewertung.md)); the answers to 24 questions scored by the author, blinded |
+| Text | Proposals on the outline, support with the literature search ([search log](docs/reference/literature-search.md)), draft wording following the author's instructions, checks of cited passages and writing rules, feedback on method and text | Outline, page budget and key messages of each chapter set by the author; sources chosen and full texts obtained by the author; drafts used only as a starting point, and the whole text revised and put into the author's own words; every cited passage read in the original; every piece of feedback judged by the author; full responsibility for content and errors |
+| Extensions | Superpowers 7.0 for the workflow from specification to plan to tested code (local working files in `.superpowers/`, not versioned), Academic Research Skills 3.24 for planning and checking the text and for a simulated review of the method on 30.11.2026, Serena 2.1 and codebase-memory-mcp 0.12 for code navigation, Context7 for current library documentation | Aids within the other areas; suggestions accepted or rejected by the author |
 
 ### Codex (OpenAI)
 
-| Bereich | Unterstützung durch das Werkzeug | Eigene Leistung und Prüfung |
+| Area | Support by the tool | Own work and review |
 |---|---|---|
-| Codeprüfung | Durchsicht der Änderungen am Code vor der Übernahme, seit Beginn der Arbeit mit Pull Requests am 13.10.2026, alle Änderungen bis auf drei (57 von 60 Pull Requests mit Code; ohne Durchsicht: #55, #66, #67); `@codex review` auf GitHub, bei erschöpftem Kontingent der Ersatz-Agent [`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md) mit Codex' Rubrik | Hinweise selbst geprüft und angenommen oder verworfen |
+| Code review | Review of code changes before merging, since pull requests were introduced on 13.10.2026, all changes except three (57 of 60 pull requests with code; not reviewed: #55, #66, #67); `@codex review` on GitHub, and when the quota was used up the substitute agent [`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md) with Codex' rubric | Findings checked and accepted or rejected by the author |
 
-Version bei ChatGPT zur Zeit der Nutzung, sonst zum Stand der Abgabe.
+Versions: for ChatGPT at the time of use, otherwise as of submission.
 
-## Konfiguration der Agenten im Repo
+## Agent configuration in the repository
 
-- [`AGENTS.md`](AGENTS.md) (und [`CLAUDE.md`](CLAUDE.md), das nur `@AGENTS.md` enthält): Regeln für die Agenten,
-  darunter die Code-Review-Regeln, die Codex und der Ersatz-Agent anwenden.
-- [`.claude/`](.claude/settings.json) und [`.codex/`](.codex/config.toml): aktivierte Plugins
-  (`.claude/settings.json`, `.codex/config.toml`) und der Ersatz-Agent für das Codex-Review
-  ([`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md)). Die Plugins `deepeval` und
-  `huggingface-skills` sind dort aktiviert, wurden für diese Arbeit aber nicht genutzt.
-- [`.serena/`](.serena/memories/core.md): Projektkonfiguration und Arbeitsnotizen von Serena (Einstieg `core`).
-- [`docs/superpowers/`](docs/superpowers/README.md): Spezifikationen und Pläne zum Code (historisch, nicht gepflegt).
+- [`AGENTS.md`](AGENTS.md) (and [`CLAUDE.md`](CLAUDE.md), which contains only `@AGENTS.md`): rules for the agents,
+  including the code review rules that Codex and the substitute agent apply.
+- [`.claude/`](.claude/settings.json) and [`.codex/`](.codex/config.toml): enabled plugins
+  (`.claude/settings.json`, `.codex/config.toml`) and the substitute agent for the Codex review
+  ([`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md)). The plugins `deepeval` and
+  `huggingface-skills` are enabled there but were not used for this work.
+- [`.serena/`](.serena/memories/core.md): Serena's project configuration and working notes (entry `core`).
+- [`docs/superpowers/`](docs/superpowers/README.md): specifications and plans for the code (historical, not maintained).
