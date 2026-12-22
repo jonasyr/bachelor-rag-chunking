@@ -34,7 +34,7 @@ der Arbeit ist am Original belegt. Die Pläne und Entwürfe zum Code liegen vers
 
 | Bereich | Unterstützung durch das Werkzeug | Eigene Leistung und Prüfung |
 |---|---|---|
-| Code-Durchsicht | Durchsicht der Änderungen am Code vor der Übernahme, seit Beginn der Arbeit mit Pull Requests am 13.10.2026, alle Änderungen bis auf drei (57 von 60 Pull Requests mit Code; ohne Durchsicht: #55, #66, #67); `@codex review` auf GitHub, bei erschöpftem Kontingent der Ersatz-Agent [`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md) mit Codex' Rubrik | Hinweise selbst geprüft und angenommen oder verworfen |
+| Codeprüfung | Durchsicht der Änderungen am Code vor der Übernahme, seit Beginn der Arbeit mit Pull Requests am 13.10.2026, alle Änderungen bis auf drei (57 von 60 Pull Requests mit Code; ohne Durchsicht: #55, #66, #67); `@codex review` auf GitHub, bei erschöpftem Kontingent der Ersatz-Agent [`.claude/agents/codex-reviewer.md`](.claude/agents/codex-reviewer.md) mit Codex' Rubrik | Hinweise selbst geprüft und angenommen oder verworfen |
 
 Version bei ChatGPT zur Zeit der Nutzung, sonst zum Stand der Abgabe.
 
