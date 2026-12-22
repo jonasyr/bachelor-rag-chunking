@@ -535,6 +535,10 @@ FIGURE_MEDIAN_OFFSET = -0.45  # median tick of the answer distribution: centre l
 FIGURE_MEDIAN_HALF_WIDTH = 0.07  # its half length (x units): beside the dot rows, never across them
 FIGURE_MEDIAN_WIDTH = 2.0  # its line width (points)
 FIGURE_SCATTER_AREA = 14  # marker area per question in the retrieval-answer scatter (points^2)
+# size legend of that scatter (font-size units): room between the largest marker and its label
+FIGURE_SCATTER_LEGEND_TEXTPAD = 1.0  # marker to label
+FIGURE_SCATTER_LEGEND_SPACING = 1.6  # between the rows
+FIGURE_SCATTER_LEGEND_BORDERPAD = 0.8  # inside the legend frame
 FIGURE_TOP_LABEL_PAD = 6  # gap between a top axis label and its tick labels (points)
 FIGURE_HISTOGRAM_HEADROOM = 1.18  # chunk-length panels: y axis up to this factor of the tallest bar
 FIGURE_LINE_WIDTH = 1.5  # line width of the exploratory line and interval plots (D52)

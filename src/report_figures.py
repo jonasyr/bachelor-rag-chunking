@@ -67,6 +67,9 @@ from config import (  # noqa: E402
     FIGURE_RETRIEVAL_X,
     FIGURE_RETRIEVAL_X_PAD,
     FIGURE_SCATTER_AREA,
+    FIGURE_SCATTER_LEGEND_BORDERPAD,
+    FIGURE_SCATTER_LEGEND_SPACING,
+    FIGURE_SCATTER_LEGEND_TEXTPAD,
     FIGURE_SEQUENTIAL,
     FIGURE_TOP_LABEL_PAD,
     FIGURE_WIDTH_CM,
@@ -435,7 +438,12 @@ def _scatter(data: AnalysisData, qids: list[str], results: dict, path: Path) -> 
         axes[-1].scatter([], [], s=FIGURE_SCATTER_AREA * n, color=FIGURE_MUTED,
                          label=f"{n} Frage{'n' * (n > 1)}")  # fmt: skip
     # the largest marker is wide: room between marker and label and between the rows
-    axes[-1].legend(loc="lower right", handletextpad=1.0, labelspacing=1.6, borderpad=0.8)
+    axes[-1].legend(
+        loc="lower right",
+        handletextpad=FIGURE_SCATTER_LEGEND_TEXTPAD,
+        labelspacing=FIGURE_SCATTER_LEGEND_SPACING,
+        borderpad=FIGURE_SCATTER_LEGEND_BORDERPAD,
+    )
     # a diamond reaches further than a circle of the same area: its half diagonal
     radius = math.sqrt(FIGURE_SCATTER_AREA * largest / 2)
     _fit_markers(fig, axes, (0.0, 1.0), (0.0, float(RUBRIC_MAX_SCORE)), radius)
