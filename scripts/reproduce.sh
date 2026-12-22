@@ -24,6 +24,8 @@ py src/ingest.py
 py src/preprocess.py
 py src/chunking.py
 py src/embed.py
+retrieve_log=data/processed/embedding_runs.jsonl
+log_lines=$(wc -l < "$retrieve_log")
 py src/retrieve.py
 py src/retrieve.py --control
 retrieval=(data/evaluation/retrieved_results.csv data/evaluation/retrieved_results_control.csv)
@@ -47,6 +49,9 @@ sys.exit(0 if same else 1)
 ' "$f" || { git diff -U0 -- "$f" | head -40 >&2; exit 1; }
   done
   git checkout -- "${retrieval[@]}"
+  # Drop the two retrieve records written above: they hash the re-rounded files, so the latest
+  # retrieve run would no longer match the restored ones and explore.py would stop.
+  head -n "$log_lines" "$retrieve_log" > "$retrieve_log.tmp" && mv "$retrieve_log.tmp" "$retrieve_log"
 fi
 py src/evaluate_retrieval.py
 py src/evaluate_retrieval.py --control
