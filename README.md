@@ -58,7 +58,7 @@ Repository layout: [`docs/reference/tooling.md`](docs/reference/tooling.md#repos
 ## Citation, glossary and AI use
 
 - How to cite: [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository"); the Zenodo DOI follows with the
-  release v1.0.0.
+  release v1.0.1 (v1.0.0 has the same code; Zenodo rejected its citation metadata).
 - Terms and abbreviations of the repository and the thesis (German): [`GLOSSARY.md`](GLOSSARY.md).
 - Which AI tools helped with the code and the thesis, and what was Jonas' own work (German):
   [`AI_DISCLOSURE.md`](AI_DISCLOSURE.md).
