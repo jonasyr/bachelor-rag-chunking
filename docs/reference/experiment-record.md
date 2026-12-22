@@ -130,6 +130,8 @@ prüfbar war, zeigte ein Prüfaufruf am selben Abend (Skript außerhalb des Repo
 Schritte 0–4 aus [Experiment durchführen](../how-to/run-the-experiment.md#hauptlauf-auf-einen-blick) am Abend des
 16.11.2026 auf Branch `run/hauptlauf`, direkt nach dem Einfrieren; Ergebnisse je Schritt committet (`2b4e26d` bis
 `f23e5f1`, 23:42–23:49 Uhr). Werte aus den Laufeinträgen (`generation_runs.jsonl`, `embedding_runs.jsonl`).
+Die Lauf-Commits aller API-Läufe sind über die Tags `run-*` erreichbar
+([Zitierbare Lauf-Commits](../how-to/reproduce-the-results.md#zitierbare-lauf-commits)).
 
 | Feld | Wert |
 |---|---|
