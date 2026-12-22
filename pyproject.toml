@@ -1,6 +1,6 @@
 [project]
 name = "bachelor-rag-chunking"
-version = "1.0.0"
+version = "1.0.1"
 description = "Einfluss von Chunking-Strategien auf die Retrieval- und Antwortqualität eines Retrieval-Augmented-Generation-Systems für technische Projektdokumentation"
 readme = "README.md"
 authors = [{ name = "Jonas Weirauch" }]
