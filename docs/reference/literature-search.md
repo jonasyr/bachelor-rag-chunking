@@ -96,3 +96,42 @@ Geprüft und ohne Einfluss auf die Lücke (Preprints, andere Domäne oder andere
 (2026, arXiv:2605.04763), Caspari et al. (2026; am Volltext geprüft: keine Variante ohne Überlappung, kein
 strukturbasiertes Chunking). Zwei Quellen aus Zeitschriften mit nicht nachvollziehbarer Begutachtung wurden
 verworfen.
+
+## Nachprüfung am 22.12.2026
+
+*Nachträglich dokumentiert am 24.12.2026. Dieser Abschnitt ist nicht Teil der archivierten Version 1.0.1; die Abschnitte
+oben sind unverändert.*
+
+**Anlass:** Prüfung vor der Abgabe, ob seit der Wiederholung am 01.12.2026 eine Studie zur Leitfrage erschienen ist oder
+übersehen wurde. Kein vollständiger dritter Suchlauf: Crossref und arXiv wurden nur nach neuen Einträgen gefragt. Die
+Abfragen und die erste Sichtung nach Titeln und Kurzfassungen führte Claude Code aus.
+
+| Quelle | Suchbegriffe | Filter | Treffer |
+|---|---|---|---|
+| Crossref | chunking documentation retrieval-augmented generation; heading chunking retrieval-augmented generation; structure-aware chunking RAG; chunk overlap retrieval-augmented generation; chunking strategies RAG evaluation; markdown chunking RAG; chunking software documentation question answering; chunking technical documentation RAG | erfasst ab 01.11.2026, je Suche die ersten 40 | 20 verschiedene mit Chunking und Retrieval im Titel |
+| arXiv | `abs:chunking AND abs:documentation AND abs:retrieval` / `abs:chunking AND abs:heading` / `abs:chunking AND abs:overlap` | eingereicht ab 15.11.2026, je Suche die neuesten 60 | 18 / 50 / 39 |
+| arXiv | `ti:chunking AND abs:RAG` / `abs:"structure-aware" AND abs:chunking` | wie oben | 1 / 1 |
+| arXiv | `abs:chunking AND abs:markdown` / `"software documentation"` / `"technical documentation"` / `"API documentation"` | wie oben | 0 / 0 / 0 / 0 |
+| Websuche | heading-based chunking vs fixed-size chunking overlap software documentation RAG evaluation 2026; structure-aware Markdown chunking developer documentation retrieval-augmented generation answer quality statistical test December 2026 | – | nicht gezählt |
+| Websuche (ACL Anthology) | `site:aclanthology.org` 2026 chunking documentation retrieval-augmented generation heading structure | – | nicht gezählt |
+
+**Ausfälle:** OpenAlex lehnte die Themensuche ab (HTTP 403). Semantic Scholar beantwortete von vier Suchen nur zwei
+(HTTP 429), ohne passenden Treffer. Beide sind für diese Nachprüfung deshalb nicht abgedeckt.
+
+**Ergebnis:** keine Studie, die die Leitfrage erfüllt. Die meisten arXiv-Treffer betreffen „action chunks“ aus der
+Robotik. Engste Kandidaten, nach Titel und Kurzfassung beurteilt:
+
+- Muhammad und Darmanto (2026, [doi:10.31961/eltikom.v10i2.2013](https://doi.org/10.31961/eltikom.v10i2.2013)): feste
+  Fenster verschiedener Größe und Überlappung gegen Chunks an Dokumentabschnitten, aber auf Hochschuldokumenten und nur
+  Retrieval.
+- Khalib et al. (2026, [doi:10.14569/ijacsa.2026.0170854](https://doi.org/10.14569/ijacsa.2026.0170854)): strukturbewusstes
+  Chunking auf Hochschuldokumenten, Antworten nur über lexikalische und Ähnlichkeitsmaße.
+- Lima und Almeida (2026, [doi:10.5753/eniac.2026.31065](https://doi.org/10.5753/eniac.2026.31065)): Finanzdokumente.
+- Trisnandi et al. (2026, [doi:10.1109/icitee71123.2026.11831702](https://doi.org/10.1109/icitee71123.2026.11831702)):
+  Rechtstexte.
+- Sim und Choi (2026, [doi:10.1109/gcce70022.2026.11819822](https://doi.org/10.1109/gcce70022.2026.11819822)):
+  Benutzerhandbücher, zweiseitiger Kurzbeitrag.
+- Ganeshkumar und Krishnaveni (2026, [doi:10.48084/etasr.21237](https://doi.org/10.48084/etasr.21237)): Übersicht über 109
+  Studien, kein eigener Vergleich; ob eine der 109 Studien Entwicklerdokumentation betrifft, ist nicht geprüft.
+- Baek und Choi (2026, [doi:10.33778/kcsa.2026.26.5.231](https://doi.org/10.33778/kcsa.2026.26.5.231)): Volltext und
+  Kurzfassung nicht zugänglich, Dokumentart und Strategien deshalb ungeprüft.
