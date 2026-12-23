@@ -10,13 +10,10 @@
 *The influence of chunking strategies on the retrieval and answer quality of a retrieval-augmented generation system
 for technical project documentation*
 
-| | |
-|---|---|
-| Type | Bachelor's thesis, B.Sc. Informatik (Computer Science), IU Internationale Hochschule |
-| Author | Jonas Weirauch |
-| Supervisor | Prof. Klaus Quibeldey-Cirkel |
-| Submission | 24.12.2026 (thesis text in German, code and data in English) |
-| Status | [`docs/plan.md`](docs/plan.md#stand) · documentation index: [`docs/README.md`](docs/README.md) |
+**Bachelor's thesis** · B.Sc. Informatik (Computer Science) · IU Internationale Hochschule<br>
+**Author:** Jonas Weirauch · **Supervisor:** Prof. Klaus Quibeldey-Cirkel · **Submission:** 24.12.2026<br>
+Thesis text in German; code, data and documentation in English. Status: [`docs/plan.md`](docs/plan.md#stand) ·
+documentation index: [`docs/README.md`](docs/README.md)
 
 ## Research question
 
@@ -34,19 +31,16 @@ differences carry over to the answers (H2), and the role of the question type (H
 - **Questions:** 48 hand-written questions whose relevant sections were fixed and frozen before the first retrieval;
   every question was also asked without context.
 - **Single factor:** only the chunking strategy (C1–C3) varies; corpus, embedding model, retriever, prompt, answer
-  model, `temperature = 0` and `top_k = 5` are held constant.
-- **Controls:** K0 answers without retrieval; K1, in retrieval only, uses fixed windows of the mean chunk length of C3.
+  model, `temperature = 0` and `top_k = 5` are held constant ([ADR 0006](docs/adr/0006-nur-chunking-variiert.md)).
+- **Controls:** K0 answers without retrieval ([ADR 0041](docs/adr/0041-kontrolle-k0.md)); K1, in retrieval only, uses
+  fixed windows of the mean chunk length of C3 ([ADR 0026](docs/adr/0026-c3-vergleichbarkeit.md)).
 - **Measures:** Recall@5, MRR and Hit@5 for retrieval; answers scored with a frozen rubric by hand on a sample and by
   an LLM rater on all answers, with measured agreement; RAGAS as a secondary view.
 - **Reproducibility:** `scripts/reproduce.sh` rebuilds every table and number of the thesis byte for byte from the
   versioned data, without an API key; the figures match once the original font is available
   ([how-to](docs/how-to/reproduce-the-results.md)).
 
-## Overview
-
-Controlled comparison of chunking strategies in a RAG pipeline on the documentation of the e2e testing
-framework ([ADR 0038](docs/adr/0038-korpus-e2e.md)). Only the chunking strategy
-varies; every other component is held constant ([ADR 0006](docs/adr/0006-nur-chunking-variiert.md)).
+## Chunking strategies
 
 | Strategy | Description |
 |----------|-------------|
@@ -55,9 +49,7 @@ varies; every other component is held constant ([ADR 0006](docs/adr/0006-nur-chu
 | C3 | Structure-based: sections between H1–H3 headings, with a size floor and ceiling |
 
 Decisions: [ADR 0005](docs/adr/0005-drei-chunking-strategien.md), [ADR 0021](docs/adr/0021-c3-grenzen.md); parameter
-values: [`docs/reference/configuration.md`](docs/reference/configuration.md) (set only in `src/config.py`). K1 is a
-size-matched control for C3, used in retrieval only ([ADR 0026](docs/adr/0026-c3-vergleichbarkeit.md)); K0 answers the
-same questions without retrieval ([ADR 0041](docs/adr/0041-kontrolle-k0.md)).
+values: [`docs/reference/configuration.md`](docs/reference/configuration.md) (set only in `src/config.py`).
 
 ## Install
 
