@@ -99,8 +99,8 @@ verworfen.
 
 ## Nachprüfung am 22.12.2026
 
-*Nachträglich dokumentiert am 24.12.2026. Dieser Abschnitt ist nicht Teil der archivierten Version 1.0.1; die Abschnitte
-oben sind unverändert.*
+*Nachträglich dokumentiert am 24.12.2026. Dieser Abschnitt ist ab Version 1.0.2 enthalten, in Version 1.0.1 fehlt er; die
+Abschnitte oben sind unverändert.*
 
 **Anlass:** Prüfung vor der Abgabe, ob seit der Wiederholung am 01.12.2026 eine Studie zur Leitfrage erschienen ist oder
 übersehen wurde. Kein vollständiger dritter Suchlauf: Crossref und arXiv wurden nur nach neuen Einträgen gefragt. Die

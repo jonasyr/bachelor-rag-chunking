@@ -85,18 +85,18 @@ Repository layout: [`docs/reference/tooling.md`](docs/reference/tooling.md#repos
 ## Citation, glossary and AI use
 
 - How to cite: [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository"); archived on Zenodo: [10.5281/zenodo.25542719](https://doi.org/10.5281/zenodo.25542719)
-  (all versions; v1.0.1: [10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720)). v1.0.0 has the same
-  code; Zenodo rejected its citation metadata.
+  (all versions, resolves to the latest; the Zenodo page lists the DOI of each version). v1.0.2 is the version for the
+  thesis submission. v1.0.1 ([10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720)) has the same code, data and results.
 - BibTeX:
 
   ```bibtex
   @software{weirauch2026code,
     author    = {Weirauch, Jonas},
     title     = {bachelor-rag-chunking},
-    version   = {1.0.1},
+    version   = {1.0.2},
     year      = {2026},
     publisher = {Zenodo},
-    doi       = {10.5281/zenodo.25542720}
+    doi       = {10.5281/zenodo.25542719}
   }
   ```
 

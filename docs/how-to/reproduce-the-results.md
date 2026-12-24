@@ -134,5 +134,5 @@ später); sie sind per SHA-256 an die Chunks gebunden, und Schritt 3 prüft das.
 keine Code-Ausführung; Kernpunkte und Werte nennt das [Experiment-Protokoll](../reference/experiment-record.md).
 Ergebnisse auf `main`: PR #75 (Hauptlauf), PR #80 (Stresstest) und PR #86 (Robustheitsläufe). Die API-Schritte lassen sich mit neuerem
 Code nicht bitgleich wiederholen (Modelle); alle Auswertungen ohne API (`output/`, `output/explore/`) erzeugt Version
-1.0.1 (DOI [10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720); 1.0.0 mit gleichem Code) aus den
+1.0.2 (DOI aller Versionen [10.5281/zenodo.25542719](https://doi.org/10.5281/zenodo.25542719); 1.0.0 und 1.0.1 mit gleichem Code) aus den
 versionierten Primärdaten bitgleich neu (Schritte oben).

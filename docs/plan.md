@@ -4,9 +4,9 @@
 
 ## Stand
 
-Dieser Plan schließt mit der Abgabe der Arbeit (Upload 23.12.2026) und wird danach nicht mehr fortgeschrieben.
+Dieser Plan schließt mit der Abgabe der Arbeit (Upload 24.12.2026) und wird danach nicht mehr fortgeschrieben.
 
-Stand 22.12.2026. **Experiment, Auswertung und Code abgeschlossen, Release v1.0.1 mit DOI veröffentlicht.** Hauptlauf mit hybrider Bewertung
+Stand 24.12.2026. **Experiment, Auswertung und Code abgeschlossen, Release v1.0.2 für die Abgabe.** Hauptlauf mit hybrider Bewertung
 ([ADR 0051](adr/0051-hybride-bewertung.md)), RAGAS und vorregistrierte Auswertung (PR #74, #75); explorativ
 ([ADR 0052](adr/0052-explorative-auswertung-und-stresstest.md)): Neuauswertung (PR #76), Stresstest mit k = 1 und 3
 und `gpt-4o-mini` (PR #77–#80), Fragegruppen (H3) und Router (PR #83), Robustheit der Auswertung mit der fairen
@@ -28,8 +28,9 @@ K0. Tabellen und Abbildungen liegen in `output/` und `output/explore/`; die Arbe
 Reproduktionsskript [`scripts/reproduce.sh`](how-to/reproduce-the-results.md), Zitierangaben). Release erledigt
 (22.12.2026): v1.0.1 ist bei Zenodo archiviert, DOI [10.5281/zenodo.25542720](https://doi.org/10.5281/zenodo.25542720) (Konzept-DOI über alle Versionen [10.5281/zenodo.25542719](https://doi.org/10.5281/zenodo.25542719)).
 v1.0.0 hat denselben Code; Zenodo lehnte seine Zitierangaben ab (Lizenzliste in `CITATION.cff`, behoben in PR #100).
+v1.0.2 (24.12.2026) ergänzt nur Dokumentation: Nachprüfung der Literatursuche, KI-Angaben, Versionsangaben.
 Lauf-Tags `run-*` gesetzt ([Zitierbare Lauf-Commits](how-to/reproduce-the-results.md#zitierbare-lauf-commits)). Offen:
-Upload der Arbeit 23.12.2026 (Frist 24.12.2026, [ADR 0004](adr/0004-zeitraum-und-abgabe.md)).
+Upload der Arbeit 24.12.2026 (Fristende, [ADR 0004](adr/0004-zeitraum-und-abgabe.md)).
 
 ## Zeitplan
 
@@ -203,3 +204,5 @@ Entschiedenes mit Begründung: [ADRs](adr/README.md).
 - 22.12.2026: Release v1.0.0 (`4bde68c`); Zenodo lehnte die Zitierangaben ab (mehrere Lizenzen in `CITATION.cff`).
   v1.0.1 (`9bf7d6d`, PR #100, eine Lizenz) archiviert: DOI 10.5281/zenodo.25542720, Konzept-DOI 10.5281/zenodo.25542719;
   DOI in README und `CITATION.cff` (PR #101). Lauf-Tags `run-*` auf die Lauf-Commits gesetzt.
+- 24.12.2026: Nachprüfung der Literatursuche vom 22.12.2026 dokumentiert (PR #104), KI-Angaben an Anhang F der Arbeit
+  angeglichen, Release v1.0.2 vorbereitet. Code, Daten und Ergebnisse wie in v1.0.1.
